@@ -246,3 +246,57 @@ Format: each entry has a date, a one-line decision, the context that forced it, 
 **Status:** Active. Verified with full module-import smoke test.
 
 ---
+
+## 2026-05-06 — Correct HuggingFace model ID: `allenai/Molmo2-ER-4B`
+
+**Decision:** Use `allenai/Molmo2-ER-4B` as the canonical model ID, not `allenai/Molmo2-ER`.
+
+**Context:** Reading the full MolmoAct2 paper (Part 1) revealed the actual published model ID. Our Modal app had the wrong name.
+
+**Rationale:** Confirmed against the paper's link list. The 4B suffix is part of the canonical name on HuggingFace.
+
+**Status:** Active. `modal_app/inference.py` updated.
+
+---
+
+## 2026-05-06 — Add pointing-based prompts as primary reasoning primitive
+
+**Decision:** Use Molmo2-ER's pointing capability (pixel-accurate (x, y) outputs) as the primary grounding mechanism, alongside text-based classification.
+
+**Context:** The paper makes clear that pointing is heavily oversampled in training (RoboPoint-QA, RefSpatial, full RoboPoint corpus = 700K (x, y) targets). This is a structural strength of the model, not just a side capability.
+
+**Rationale:**
+- Pointing output is **structured** (parseable coordinates) vs. free-form text reasoning that can drift
+- Geometric reasoning over points is more robust than asking the LLM to verbally describe distances
+- Composite query: "point at people, packages, hands" → compute hand-to-package proximity locally → cleaner threat signal
+- Aligns with how the model was trained (better in-distribution behavior)
+
+**How to apply:** `modal_app/prompts.py` now exposes both:
+1. `THREAT_ASSESSMENT_PROMPT` — single-pass text classifier (baseline)
+2. `COMPOSITE_POINTING` — structured per-object pointing for downstream geometric reasoning
+
+We'll evaluate both on the staged test images and pick the better-performing path (or combine).
+
+**Status:** Active. Prompts module updated; classifier may need an additional pointing-output parser.
+
+---
+
+## 2026-05-06 — Defer video-clip input to v2
+
+**Decision:** Stay with single-frame input for v1. Don't send 8-frame video clips even though the model supports up to 8 frames at 2 FPS.
+
+**Context:** The paper documents native video support (up to 8 frames, 2 FPS, ~4 seconds of context).
+
+**Rationale:**
+- Theft is intrinsically motion-defined, so video would help
+- BUT: 8 frames per inference = ~8x more tokens, ~8x more inference time, ~8x more bandwidth
+- v1 needs to ship; single-frame is the simpler, faster path
+- Static-guard scenario (Phase A) gets useful signal from single frames
+
+**Trade-off accepted:** May have higher false-positive rate on ambiguous single frames where motion would clarify.
+
+**Revisit if:** v1 single-frame accuracy is below ~75% on staged scenarios. Video clips are a clear lever to pull.
+
+**Status:** Active.
+
+---

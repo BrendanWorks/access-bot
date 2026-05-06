@@ -20,7 +20,7 @@ from .classifier import Decision, parse_response
 
 
 APP_NAME = "porch-patrol-inference"
-MODEL_NAME = "allenai/Molmo2-ER"
+MODEL_NAME = "allenai/Molmo2-ER-4B"
 GPU_TYPE = "A10G"
 KEEP_WARM = 0  # Set to 1 during active test sessions; 0 for idle/cost savings.
 
