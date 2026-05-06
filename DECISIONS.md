@@ -300,3 +300,67 @@ We'll evaluate both on the staged test images and pick the better-performing pat
 **Status:** Active.
 
 ---
+
+## 2026-05-06 — Realistic accuracy expectations: target ≥70% on staged, document OOD
+
+**Decision:** Set v1 success metric at ≥70% accuracy on staged scenarios (revised down from 75%). Report OOD performance separately and honestly.
+
+**Context:** The MolmoAct2 paper reports MolmoAct2-Think OOD robustness at 50.69% average across 4 perturbation types: spatial 26%, lighting 62%, language rephrasing 60%, distractors 54%. In-distribution real-world performance is 87.1% on DROID tasks.
+
+**Rationale:**
+- Spatial variance (camera angle / object placement) is the model's weakest dimension at 26%
+- Our porch deployment will inherently have spatial variance every time the bot is repositioned
+- Setting an honest, achievable target makes the writeup more credible to AI2 than overclaiming
+- AI2 will value *honest deployment data* — failure modes are part of the contribution
+
+**How to apply:** Stage test photos under controlled conditions for the headline number (target ≥70%). Then explicitly stress-test under different lighting / angles / distractors and report those numbers separately. The narrative becomes: "Strong in-distribution; here's what breaks under perturbation; here's what AI2 should consider when releasing v3."
+
+**Status:** Active.
+
+---
+
+## 2026-05-06 — Model specs locked: ~4.4B params, fits A10G bf16
+
+**Fact:** Molmo2-ER-4B comprises:
+- SigLIP2 ViT encoder: 380M params, 27 layers, 384×384 input, 14×14 patches
+- V/L Connector: 57M params
+- LLM: 4.0B params, 36 layers, embed dim 2560, 32 heads / 8 KV heads
+- (Action expert: 621M params — we DO NOT load this)
+
+Total active: **~4.4B params in bf16 ≈ 9 GB VRAM**, comfortable on A10G (24 GB).
+
+**How to apply:** Confirms Modal A10G is well-sized. No quantization needed for v1. Could downsize to L4 or T4 if cost becomes an issue, with quantization.
+
+**Status:** Active.
+
+---
+
+## 2026-05-06 — Skip action-expert tokens; use plain chat template
+
+**Decision:** Format prompts using Molmo2's standard chat template (`<|im_start|>user ... <|im_end|> <|im_start|>assistant`). Do NOT include the robot-control special tokens (`<setup_start>`, `<control_start>`, `<state_start>`, `<action_output>`, etc.).
+
+**Context:** The robot-control tokens are used only when conditioning on the action expert (which we're not loading). The base VLM can be queried directly.
+
+**Rationale:** Cleaner code, no risk of triggering action-output paths in the model. Standard chat template is what the model expects for general VQA / reasoning / pointing.
+
+**Status:** Active. Need to verify the Modal app's `processor.process(...)` call uses plain chat formatting (not robot prompt template). If wrong, need to construct chat-template input directly.
+
+---
+
+## 2026-05-06 — Add OOD stress testing to evaluation plan
+
+**Decision:** Beyond the 16 staged scenarios in `docs/TEST_SCENARIOS.md`, deliberately stress-test under perturbations matching the paper's OOD framework.
+
+**Context:** The paper measures OOD robustness across 4 perturbation axes: spatial, lighting, language, distractors.
+
+**How to apply:** Add a stress-test pass:
+- **Spatial:** vary bot position / camera angle by ±30°
+- **Lighting:** capture demos at morning, midday, dusk, night (with porch light)
+- **Language:** prompt-rephrasing — vary the threat-assessment prompt and measure consistency
+- **Distractors:** stage scenes with extra objects (chairs, plants, other people in background)
+
+Document each perturbation's accuracy delta. **This is the core data AI2 will care about** — it's exactly the kind of deployment data they don't currently have.
+
+**Status:** Active. Will create `docs/OOD_TEST_PLAN.md` after Phase 1 lands.
+
+---
