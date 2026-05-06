@@ -1,0 +1,14 @@
+# Bot deps — install ON THE JETSON only (some are arm64-specific).
+# Python 3.10 (JetPack 6.x default).
+requests>=2.31.0
+pillow>=10.0.0
+python-dotenv>=1.0.0
+
+# Hardware libraries
+Jetson.GPIO>=2.1.0
+adafruit-blinka>=8.0.0
+adafruit-circuitpython-servokit>=1.3.0
+adafruit-circuitpython-neopixel-spi>=1.0.0
+
+# OpenCV is provided by JetPack — DO NOT pip install opencv on the Jetson.
+# If missing, install with: sudo apt install python3-opencv
