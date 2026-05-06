@@ -335,15 +335,39 @@ Total active: **~4.4B params in bf16 ≈ 9 GB VRAM**, comfortable on A10G (24 GB
 
 ---
 
-## 2026-05-06 — Skip action-expert tokens; use plain chat template
+## 2026-05-06 — Use HuggingFace chat-template API for Molmo2-ER-4B
 
-**Decision:** Format prompts using Molmo2's standard chat template (`<|im_start|>user ... <|im_end|> <|im_start|>assistant`). Do NOT include the robot-control special tokens (`<setup_start>`, `<control_start>`, `<state_start>`, `<action_output>`, etc.).
+**Decision:** Load model via `AutoModelForImageTextToText`, pass prompts via `processor.apply_chat_template(messages, ...)`, generate via `model.generate(**inputs, ...)`.
 
-**Context:** The robot-control tokens are used only when conditioning on the action expert (which we're not loading). The base VLM can be queried directly.
+**Context:** Verified against [allenai/molmo2 GitHub](https://github.com/allenai/molmo2) and the model card. Initial scaffolding was using a Molmo-1-style API (`AutoModelForCausalLM`, `processor.process(...)`, `model.generate_from_batch(...)`) that does NOT work for Molmo2-ER-4B.
 
-**Rationale:** Cleaner code, no risk of triggering action-output paths in the model. Standard chat template is what the model expects for general VQA / reasoning / pointing.
+**Correct API:**
+```python
+from transformers import AutoModelForImageTextToText, AutoProcessor
 
-**Status:** Active. Need to verify the Modal app's `processor.process(...)` call uses plain chat formatting (not robot prompt template). If wrong, need to construct chat-template input directly.
+processor = AutoProcessor.from_pretrained(MODEL_NAME, trust_remote_code=True, padding_side="left")
+model = AutoModelForImageTextToText.from_pretrained(
+    MODEL_NAME, trust_remote_code=True, dtype="auto", device_map="auto"
+)
+
+messages = [{"role": "user", "content": [
+    {"type": "text", "text": prompt},
+    {"type": "image", "image": pil_image},
+]}]
+
+inputs = processor.apply_chat_template(
+    messages, tokenize=True, add_generation_prompt=True,
+    return_tensors="pt", return_dict=True, padding=True,
+)
+inputs = {k: v.to(model.device) for k, v in inputs.items()}
+
+with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+    output = model.generate(**inputs, max_new_tokens=300, do_sample=False)
+
+text = processor.decode(output[0, inputs["input_ids"].size(1):], skip_special_tokens=True)
+```
+
+**Status:** Active. `modal_app/inference.py` updated to match.
 
 ---
 

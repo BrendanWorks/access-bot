@@ -1,9 +1,13 @@
-"""Modal app: Molmo2-ER inference endpoint for porch security reasoning.
+"""Modal app: Molmo2-ER-4B inference endpoint for porch security reasoning.
 
-Deploy with:
+Deploy:
     modal deploy modal_app/inference.py
 
-Test:
+Quick test (uses Modal's local entrypoint):
+    modal run modal_app/inference.py::main --image-path data/test_images/example.jpg
+
+Test the deployed HTTP endpoint:
+    export PORCH_ENDPOINT_URL=https://...modal.run
     python scripts/test_inference.py data/test_images/example.jpg
 """
 
@@ -16,13 +20,13 @@ from typing import Optional
 import modal
 
 from . import prompts
-from .classifier import Decision, parse_response
+from .classifier import parse_response
 
 
 APP_NAME = "porch-patrol-inference"
 MODEL_NAME = "allenai/Molmo2-ER-4B"
 GPU_TYPE = "A10G"
-KEEP_WARM = 0  # Set to 1 during active test sessions; 0 for idle/cost savings.
+KEEP_WARM = 0  # set to 1 during active testing; 0 saves cost
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
@@ -54,7 +58,7 @@ class PorchVision:
     @modal.enter()
     def load_model(self):
         import torch
-        from transformers import AutoModelForCausalLM, AutoProcessor
+        from transformers import AutoModelForImageTextToText, AutoProcessor
 
         os.environ["HF_HOME"] = CACHE_DIR
         os.environ["TRANSFORMERS_CACHE"] = CACHE_DIR
@@ -62,13 +66,16 @@ class PorchVision:
         print(f"Loading {MODEL_NAME}...")
         t0 = time.time()
         self.processor = AutoProcessor.from_pretrained(
-            MODEL_NAME, trust_remote_code=True, cache_dir=CACHE_DIR
-        )
-        self.model = AutoModelForCausalLM.from_pretrained(
             MODEL_NAME,
             trust_remote_code=True,
-            torch_dtype=torch.bfloat16,
-            device_map="cuda",
+            padding_side="left",
+            cache_dir=CACHE_DIR,
+        )
+        self.model = AutoModelForImageTextToText.from_pretrained(
+            MODEL_NAME,
+            trust_remote_code=True,
+            dtype="auto",
+            device_map="auto",
             cache_dir=CACHE_DIR,
         )
         self.model.eval()
@@ -76,34 +83,47 @@ class PorchVision:
 
     @modal.method()
     def reason(self, image_b64: str, prompt: Optional[str] = None) -> dict:
-        """Run threat-assessment reasoning on a base64-encoded image.
+        """Run threat-assessment reasoning on a base64-encoded JPEG.
 
-        Returns a dict containing the raw response, parsed decision, and timing.
+        Returns a dict with parsed decision + raw response + timing.
         """
         from PIL import Image
         import torch
 
-        if prompt is None:
-            prompt = prompts.THREAT_ASSESSMENT_PROMPT
+        prompt_text = prompt or prompts.THREAT_ASSESSMENT_PROMPT
+        img = Image.open(io.BytesIO(base64.b64decode(image_b64))).convert("RGB")
 
-        img_bytes = base64.b64decode(image_b64)
-        img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt_text},
+                    {"type": "image", "image": img},
+                ],
+            }
+        ]
 
         t0 = time.time()
-        inputs = self.processor.process(images=[img], text=prompt)
-        inputs = {k: v.to(self.model.device).unsqueeze(0) for k, v in inputs.items()}
+        inputs = self.processor.apply_chat_template(
+            messages,
+            tokenize=True,
+            add_generation_prompt=True,
+            return_tensors="pt",
+            return_dict=True,
+            padding=True,
+        )
+        inputs = {k: v.to(self.model.device) for k, v in inputs.items()}
 
-        with torch.inference_mode():
-            output = self.model.generate_from_batch(
-                inputs,
+        with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+            output = self.model.generate(
+                **inputs,
                 max_new_tokens=300,
                 do_sample=False,
-                stop_strings="<|endoftext|>",
-                tokenizer=self.processor.tokenizer,
             )
 
-        generated_tokens = output[0, inputs["input_ids"].size(1):]
-        text = self.processor.tokenizer.decode(generated_tokens, skip_special_tokens=True)
+        prompt_len = inputs["input_ids"].size(1)
+        generated_tokens = output[0, prompt_len:]
+        text = self.processor.decode(generated_tokens, skip_special_tokens=True).strip()
         latency_ms = (time.time() - t0) * 1000
 
         decision = parse_response(text)
@@ -120,24 +140,22 @@ class PorchVision:
 @app.function(image=image)
 @modal.fastapi_endpoint(method="POST")
 def porch_endpoint(payload: dict) -> dict:
-    """HTTPS endpoint for the bot to POST images and receive decisions.
-
-    Expected payload: {"image_b64": "<base64>"}
-    """
+    """HTTPS endpoint for the bot. POST {"image_b64": "<base64 jpeg>"}."""
     image_b64 = payload.get("image_b64")
     if not image_b64:
         return {"error": "missing image_b64"}
 
+    prompt = payload.get("prompt")  # optional override
+
     vision = PorchVision()
-    result = vision.reason.remote(image_b64)
-    return result
+    return vision.reason.remote(image_b64, prompt)
 
 
 @app.local_entrypoint()
 def main(image_path: str):
-    """Local CLI for ad-hoc testing.
+    """CLI for ad-hoc testing.
 
-    Usage: modal run modal_app/inference.py --image-path data/test_images/example.jpg
+    Usage: modal run modal_app/inference.py::main --image-path data/test_images/example.jpg
     """
     with open(image_path, "rb") as f:
         image_b64 = base64.b64encode(f.read()).decode("ascii")
@@ -147,8 +165,8 @@ def main(image_path: str):
 
     print("\n=== Result ===")
     print(f"Classification: {result['classification']}")
-    print(f"Confidence: {result['confidence']}")
-    print(f"Reasoning: {result['reasoning']}")
-    print(f"Actions: {result['actions']}")
-    print(f"Latency: {result['latency_ms']}ms")
+    print(f"Confidence:     {result['confidence']}")
+    print(f"Reasoning:      {result['reasoning']}")
+    print(f"Actions:        {result['actions']}")
+    print(f"Latency:        {result['latency_ms']}ms")
     print(f"\nRaw response:\n{result['raw_response']}")
