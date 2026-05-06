@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# Modal
+.modal/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Project
+data/logs/*
+!data/logs/.gitkeep
+data/test_images/*.jpg
+data/test_images/*.png
+!data/test_images/.gitkeep
+
+# Secrets
+.env
+*.key
+*.pem
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
