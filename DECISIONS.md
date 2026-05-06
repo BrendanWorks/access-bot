@@ -1,0 +1,248 @@
+# Decision Log
+
+A running record of project decisions and the rationale behind them. Append new decisions to the bottom; never silently rewrite old ones — supersede with a new entry that links back.
+
+Format: each entry has a date, a one-line decision, the context that forced it, the rationale, and what we considered and rejected.
+
+---
+
+## 2026-05-05 — Project Goal: AI2 portfolio piece
+
+**Decision:** Build a real-world MolmoAct2 deployment as a portfolio piece to land a job at AI2.
+
+**Context:** User wants to demonstrate strong, self-directed embodied-AI engineering work. AI2 explicitly values open deployment of their models.
+
+**Rationale:** AI2 hires people who take their open releases into the real world. A working deployment with honest data on failure modes is more compelling than a "ran the demo notebook" project.
+
+**Status:** Active.
+
+---
+
+## 2026-05-05 — Domain: Porch Pirate Patrol (not alley patrol)
+
+**Decision:** Build a static porch security bot, not a roaming alley patrol bot.
+
+**Context:** User considered two scenarios: porch theft deterrence vs. random alley patrol.
+
+**Rationale:**
+- Bounded, controllable test environment (own porch)
+- Specific, measurable problem ($9B+ pain point)
+- Visual reasoning task is *perfect* for Molmo2-ER (delivery vs. pickup vs. theft = context-dependent social judgments)
+- Cleaner ethics — own property, own decisions
+- Better demo footage — stageable scenarios
+- Avoids dystopian-surveillance optics
+
+**Alternatives considered & rejected:**
+- *Alley patrol:* legal/privacy issues filming public spaces, real safety risk of bot being attacked, vague "bad guys" framing isn't measurable, looks dystopian to AI2 audience.
+
+**Status:** Active.
+
+---
+
+## 2026-05-05 — Scope: Phase A only (Static Guard) for v1
+
+**Decision:** Ship only Phase A — bot sits near package, reasons, alerts, deters. Drop patrol mode (Phase B) and active deterrence/tracking (Phase C) for v1.
+
+**Context:** 30-day timeline forces hard cuts.
+
+**Rationale:** Phase A still demonstrates a real MolmoAct2 deployment. Phase B/C add risk and complexity that don't fit the timeline. Ship something polished over something ambitious and broken.
+
+**Alternatives considered & rejected:**
+- Full 10-week plan with all three phases — incompatible with 30-day deadline.
+
+**Status:** Active. Phase B/C deferred to v2.
+
+---
+
+## 2026-05-05 — Compute: Modal serverless GPU (not local Shuttle PC)
+
+**Decision:** Run Molmo2-ER inference on Modal (A10G) rather than building out the user's Shuttle SH170R6 with a discrete GPU + SSD.
+
+**Context:** User has a Shuttle SH170R6 needing an SSD ($60) and GPU ($200+). Already has a Modal account and experience.
+
+**Rationale:**
+- No CUDA/driver setup hell on a 10-year-old box
+- A10G > any GPU that fits in the Shuttle PSU/case
+- ~$110–220 dev-phase cost vs. ~$260 hardware purchase — comparable
+- Better "production architecture" story for AI2 (serverless GPU + edge bot)
+- Reproducible deployment (container) — important when sharing with AI2
+
+**Trade-off accepted:** Bot needs reliable Wi-Fi. Bot can't run while internet is down (mitigated by quantized onboard fallback as a future option).
+
+**Alternatives considered & rejected:**
+- *Local Shuttle PC + GPU:* hardware risk, slower iteration, ages-old platform.
+- *Pure onboard inference on Jetson:* 4B-param VLM won't run usefully fast on Orin Nano.
+
+**Status:** Active.
+
+---
+
+## 2026-05-05 — Model: Molmo2-ER backbone (not full MolmoAct2 stack)
+
+**Decision:** Use Molmo2-ER (the embodied-reasoning VLM backbone) directly. Skip the action expert.
+
+**Context:** Full MolmoAct2 = backbone + flow-matching action expert. Action expert is built for fine manipulation; we don't manipulate anything.
+
+**Rationale:**
+- Our "actions" are high-level decisions (alert/alarm/no-op), not joint trajectories
+- Molmo2-ER alone scores 63.8 on 13 embodied-reasoning benchmarks (beats GPT-5 / Gemini ER-1.5)
+- Smaller surface area to integrate
+- Reduces inference latency
+
+**Trade-off:** We lose the visual-trace steering capability for navigation in Phase A. If we add Phase B (patrol), revisit using full MolmoAct2.
+
+**Status:** Active.
+
+---
+
+## 2026-05-05 — Compute Platform: Jetson Orin Nano Super 8GB
+
+**Decision:** Buy NVIDIA Jetson Orin Nano Super Developer Kit (8GB) — $249 from Amazon.
+
+**Context:** Need on-bot compute for motor control, camera capture, and (optionally) fallback inference.
+
+**Rationale:**
+- "Super" variant gives 67 TOPS sparse / 40 TOPS dense (upgrade over original Orin Nano)
+- Native CSI camera support
+- Mature Jetson software stack (JetPack 6.x)
+- 8GB RAM is enough for camera + motor + comms (we don't run the model onboard in v1)
+- Sold by Amazon.com directly = no counterfeit risk; Prime 2-day = arrives May 7
+
+**Alternatives considered & rejected:**
+- *Raspberry Pi 5:* Weaker, no native NVMe + AI accelerator, no Jetson SDK if we want onboard inference fallback.
+- *Jetson Orin Nano (non-Super):* Same price point would mean an older revision; Super is current.
+
+**Status:** Active. Order placed (or to be placed today).
+
+---
+
+## 2026-05-05 — Hardware Budget: $607 (not $500)
+
+**Decision:** Spend full $607 on the BOM rather than trim to a "sub-$500" headline.
+
+**Context:** Original framing was "sub-$500 bot." Adding pan-tilt servos + PCA9685 pushed total to $607.
+
+**Rationale:**
+- The "$500" framing isn't load-bearing — what matters for AI2 is "fraction of a Franka rig," and $607 is still ~1/8 the price
+- User has no reusable webcam / battery / charger — every line item is real
+- Pan-tilt provides genuine value for a security bot (silent scanning, faster than rotating chassis)
+
+**Status:** Active. BOM locked in [PORCH_PATROL_PLAN.md](PORCH_PATROL_PLAN.md).
+
+---
+
+## 2026-05-05 — Chassis: Yahboom 4WD aluminum
+
+**Decision:** Yahboom 4WD aluminum chassis (~$90), motors in parallel pairs (left front+rear, right front+rear).
+
+**Rationale:**
+- Aluminum frame holds up to outdoor porch use
+- Includes motors and wheels — fewer SKUs to source
+- Plenty of mounting space for Jetson + sensors
+- Parallel-pair wiring lets us drive 4 motors from a single L298N
+
+**Alternatives considered & rejected:**
+- *Plastic 4WD smart car kit ($60):* less durable, would compromise outdoor reliability.
+- *RC truck (HSP/Redcat 1/10 scale, $120+):* overkill, harder to mod, designed for speed not stability.
+
+**Status:** Active.
+
+---
+
+## 2026-05-05 — Camera: Arducam IMX219 Wide-Angle (CSI)
+
+**Decision:** Arducam IMX219 8MP 160° wide-angle CSI camera ($35).
+
+**Rationale:**
+- Native Jetson support, hardware-accelerated capture via gstreamer / nvarguscamerasrc
+- Wide field of view covers the porch in a single frame
+- Cheap, well-documented
+
+**Trade-off:** Mediocre low-light. If night demos matter, may need to add an IR illuminator.
+
+**Status:** Active. Note: requires a 22-pin → 15-pin CSI ribbon for the Orin Nano.
+
+---
+
+## 2026-05-05 — Pan-tilt: MG90S metal-gear via PCA9685
+
+**Decision:** Metal-gear MG90S servos on a pan-tilt mount, controlled via PCA9685 over I2C.
+
+**Rationale:**
+- Metal gears for outdoor durability — plastic SG90 servos strip too easily
+- PCA9685 isolates servo PWM from Jetson, frees up GPIO, keeps timing clean
+- Clean expansion path if we add more servos later
+
+**Alternatives considered & rejected:**
+- *Direct Jetson PWM:* hardware PWM channels are limited; software PWM is jittery; Jetson 5V rail brownouts on servo spikes.
+
+**Status:** Active.
+
+---
+
+## 2026-05-05 — Notifications: ntfy.sh
+
+**Decision:** Use ntfy.sh (free, public-topic) for push notifications to user's phone.
+
+**Rationale:**
+- No account or API key needed
+- Works on iOS + Android
+- Trivial to integrate (single HTTP POST)
+- Topic security via unguessable name
+
+**Alternatives considered & rejected:**
+- *Pushover:* paid, ~$5 one-time per platform.
+- *Twilio SMS:* overkill, costs money, slower.
+
+**Status:** Active.
+
+---
+
+## 2026-05-05 — Project Folder: Standalone /Users/brendanworks/porch-patrol/
+
+**Decision:** Create a fresh project folder at `/Users/brendanworks/porch-patrol/` separate from the existing `fbi-most-wanted` React project.
+
+**Context:** Original cwd was `fbi-most-wanted/src` which contains an unrelated React PWA.
+
+**Rationale:** Mixing Python/Modal/robotics code with abandoned React scaffolding would be confusing and noisy. Clean repo == clean GitHub release for AI2.
+
+**Status:** Active.
+
+---
+
+## 2026-05-05 — Architecture: Hybrid bot + cloud (Wi-Fi dependent)
+
+**Decision:** Bot streams images to Modal over Wi-Fi; reasoning happens in the cloud; bot executes returned decisions locally.
+
+**Trade-offs accepted:**
+- Wi-Fi outage = no inference (mitigated by mock fallback for safe state)
+- ~400–600ms round-trip latency (acceptable for porch-scale decisions, gives ~2 Hz)
+- Modal cost scales with active hours (mitigated by `min_containers=0` when idle)
+
+**Rationale:** See [Compute decision](#2026-05-05--compute-modal-serverless-gpu-not-local-shuttle-pc).
+
+**Status:** Active.
+
+---
+
+## 2026-05-05 — Timeline: Ship by June 4, 2026
+
+**Decision:** 30-day deadline, with 3-day Memorial Day (May 23–26) build sprint.
+
+**Rationale:** User wants to apply to AI2 in 30 days. Memorial Day weekend is the only block of full-time hours available. Hardware orders today land before then with margin.
+
+**Risk:** Tight. If hardware ships late or Modal integration takes longer than expected, fall-back is a software-only demo using staged photos + the Modal app, with the bot showcased post-application.
+
+**Status:** Active.
+
+---
+
+## 2026-05-05 — Mock-hardware mode (`PORCH_MOCK=1`)
+
+**Decision:** Every bot module gracefully no-ops to console output when `PORCH_MOCK=1` or required hardware libs aren't available.
+
+**Rationale:** Lets us develop the entire bot stack on a laptop without a Jetson present. Critical for the pre-Memorial Day software work.
+
+**Status:** Active. Verified with full module-import smoke test.
+
+---

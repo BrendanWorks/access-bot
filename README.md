@@ -57,5 +57,11 @@ python scripts/test_inference.py data/test_images/example.jpg
 ## See Also
 
 - [PORCH_PATROL_PLAN.md](PORCH_PATROL_PLAN.md) — Full project plan, BOM, milestones
+- [DECISIONS.md](DECISIONS.md) — Running log of decisions and rationale
+- [READY_FOR_HARDWARE.md](READY_FOR_HARDWARE.md) — Day-by-day checklist for build week
+- [docs/HARDWARE_ASSEMBLY.md](docs/HARDWARE_ASSEMBLY.md) — Wiring + assembly guide
+- [docs/JETSON_SETUP.md](docs/JETSON_SETUP.md) — JetPack flashing + GPIO/I2C/SPI
+- [docs/TEST_SCENARIOS.md](docs/TEST_SCENARIOS.md) — Staged photo plan
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Modal deploy + cost mgmt + troubleshooting
 - [MolmoAct2 (AI2)](https://allenai.org/blog/molmoact2)
 - [Molmo2-ER on HuggingFace](https://huggingface.co/allenai/Molmo2-ER)
