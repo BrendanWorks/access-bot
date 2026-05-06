@@ -335,6 +335,71 @@ Total active: **~4.4B params in bf16 ≈ 9 GB VRAM**, comfortable on A10G (24 GB
 
 ---
 
+## 2026-05-06 — Phase 0: Nest validation before hardware build (science gate)
+
+**Decision:** Insert a Nest-camera validation phase before any hardware purchase. The robot build is now contingent on a measured success criterion ("decision gate") evaluated on real Nest footage.
+
+**Context:** The user already has a Nest camera on the porch capturing real deliveries, real pickups, and real activity. Building a $607 robot to capture porch images that already exist is a non-problem. The hard problem is the AI, and we can validate the AI on real data for $0.
+
+**Hypothesis:** Molmo2-ER-4B can classify porch events (delivery / pickup / suspicious / theft) on real Nest footage with ≥70% accuracy on a balanced ~30-event labeled set.
+
+**Method:**
+1. Capture Nest event clips over ~7 days, label them by ground truth class
+2. Extract 1–2 representative frames per event
+3. Run through deployed Modal endpoint with our threat-assessment prompt
+4. Measure: per-class accuracy, confusion matrix, failure modes
+5. Iterate prompts until plateau
+
+**Pre-registered decision gate (evaluated ~May 13):**
+- **≥70% balanced accuracy:** PROCEED with robot build (Path B). Prompts validated on real data; bot becomes the demo embodiment with a strong story.
+- **50–70%:** Iterate prompts another week. Re-evaluate. Hardware order remains paused.
+- **<50%:** Hardware build aborted. Pivot to a Nest-only deployment as v1, document findings honestly. Still a defensible AI2 application.
+
+**Why this strengthens the AI2 pitch:**
+- Demonstrates engineering discipline: validate the hard part first, then build embodiment
+- Produces real-world deployment data on day 1, not week 4
+- The narrative "I tested your model on my actual porch for a week before deciding to build hardware" is exactly what AI2 wants to see
+- We get to show our work, not just our final demo
+
+**Status:** Active. Replaces the "Phase 1: order hardware day 1" milestone in the original plan.
+
+---
+
+## 2026-05-06 — Pause hardware ordering until decision gate
+
+**Decision:** Do not order any hardware until the Phase 0 decision gate is evaluated (target: May 13).
+
+**Context:** The Jetson and other parts have ~2-3 day Prime shipping. Even with a May 13 gate, we can have full hardware by ~May 16, leaving 7+ days before Memorial Day for build work — still feasible.
+
+**Rationale:**
+- Saves $607 if we discover Nest-only is the right answer
+- Saves the cost of a wasted build if the AI doesn't generalize
+- If gate passes, we order with prompts already validated on real data — much higher confidence
+
+**Risk:** Tighter Memorial Day timeline if hardware ships slow. Mitigation: order the Jetson first the moment the gate passes, since it has the longest potential delay.
+
+**Status:** Active.
+
+---
+
+## 2026-05-06 — Final demo target: hybrid Nest + robot (Path B)
+
+**Decision:** End-state goal remains a "robot-y" demo. The Nest is for AI validation; the robot is for embodiment, deterrence, and the AI2 narrative.
+
+**Context:** Even with Nest doing the camera work, a robot adds:
+- Physical deterrent (audio + lights with presence)
+- Mobility (turn toward events, vary angle)
+- Demo wow-factor for the AI2 video
+- Embodiment story that aligns with AI2's robotics focus
+
+**Architecture vision:** Nest streams events → Modal reasons → bot reacts physically (sound, light, optionally moves) → owner is alerted. The bot is the *actuator* / *embodiment*; Nest is just one possible *sensor*.
+
+**Trade-off:** Slightly more complex story to tell ("why both?") but more compelling than either alone.
+
+**Status:** Active, contingent on Phase 0 gate.
+
+---
+
 ## 2026-05-06 — Use HuggingFace chat-template API for Molmo2-ER-4B
 
 **Decision:** Load model via `AutoModelForImageTextToText`, pass prompts via `processor.apply_chat_template(messages, ...)`, generate via `model.generate(**inputs, ...)`.

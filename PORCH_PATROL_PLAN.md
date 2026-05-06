@@ -105,44 +105,64 @@ Tracks suspicious individuals. Audio warnings ("Hello, owner has been notified."
 
 ---
 
-## Phases & Milestones (30-Day Compressed Plan)
+## Phases & Milestones (Nest-First, Decision-Gated Plan)
 
-**Constraint:** Apply to AI2 in 30 days. Scope cut to Phase A (Static Guard) only.
+**Approach:** Validate the AI on real Nest footage before committing to hardware. Robot build is contingent on Phase 0 decision gate. Final demo target remains a hybrid Nest + robot system ("Path B").
 
-### Week 1 — Software Prep & Hardware Ordering (May 5–12)
-- [ ] **Day 1: Order all hardware** (no delays — this is critical)
-- [ ] Set up Modal account + verify GPU access (A10G)
-- [ ] Get Molmo2-ER running on Modal — first inference call
-- [ ] Build prompting framework for security scenarios (delivery/pickup/theft classification)
-- [ ] Set up GitHub repo + project skeleton
-- [ ] Write image classification test cases against staged photos
+### Phase 0 — Nest Validation (May 6–13) — ~7 days
 
-### Week 2 — Software Foundation (May 13–22)
-- [ ] Bot software stack scaffolded (even before hardware arrives)
-- [ ] Motor control library prepped + tested in simulation
-- [ ] Video streaming pipeline (bot → Modal endpoint)
-- [ ] Audio output module (text-to-speech for warnings)
-- [ ] Push notification system (Pushover/ntfy.sh)
-- [ ] Mock end-to-end pipeline using laptop webcam
+**Hypothesis:** Molmo2-ER-4B can classify real porch events (delivery / pickup / suspicious / theft) at ≥70% balanced accuracy on a labeled test set drawn from the user's actual Nest camera.
 
-### Week 3 — Memorial Day Build Sprint (May 23–26)
+- [ ] Set up Modal account + deploy `inference.py`
+- [ ] Capture ~30 Nest event clips covering all classes (deliveries, pickups, passersby, ideally one staged "theft")
+- [ ] Extract 1–2 frames per event into `data/test_images/`
+- [ ] Label each frame with ground-truth class
+- [ ] Run `scripts/batch_classify.py`; record per-class accuracy + confusion matrix
+- [ ] Iterate `modal_app/prompts.py` based on failure modes
+- [ ] **Decision gate evaluation (target: May 13)**
+
+**Decision gate outcomes (pre-registered):**
+
+| Result | Action |
+|--------|--------|
+| ≥70% balanced accuracy | ✅ Proceed to Phase 1 — order hardware |
+| 50–70% | 🔄 One more week of prompt iteration; gate re-evaluated May 20 |
+| <50% | ❌ Pivot to Nest-only deployment as v1 |
+
+### Phase 1 — Hardware Order + Software Prep (May 13–22) — ~10 days
+
+*Contingent on Phase 0 gate passing.*
+
+- [ ] Order all hardware (Jetson FIRST — see [BOM](#hardware-bom-locked))
+- [ ] Polish Modal app + prompts based on real Nest data findings
+- [ ] Verify bot software stack against finalized prompts
+- [ ] Mock end-to-end pipeline using laptop webcam (covers `bot/main.py`)
+- [ ] Pre-build prep: print/order any custom mounts, prep wiring harnesses
+
+### Phase 2 — Memorial Day Build Sprint (May 23–26) — 3 full days
+
 **Full-time push with retired ME/EE engineer**
-- [ ] Day 1: Chassis assembly + Jetson mounting
-- [ ] Day 1: Power system + emergency stop wired
-- [ ] Day 2: Camera, audio, lights mounted + wired
-- [ ] Day 2: First teleop drive
-- [ ] Day 3: End-to-end integration — bot to Modal to alerts
-- [ ] Day 3: First real porch test
 
-### Week 4 — Test, Polish, Ship (May 27–Jun 4)
-- [ ] Stage 8–10 test scenarios (delivery/pickup/theft variants)
-- [ ] Capture clean demo footage
+- [ ] Day 1: Chassis + Jetson mount, power system, e-stop
+- [ ] Day 2: Camera, audio, lights, pan-tilt mount + wired
+- [ ] Day 3: End-to-end test — bot → Modal → alerts → reaction
+
+### Phase 3 — Hybrid Demo & Polish (May 27–Jun 4) — ~9 days
+
+- [ ] Run hybrid system on porch (Nest streams events → Modal reasons → bot reacts physically)
+- [ ] Capture clean demo footage with real and staged scenarios
 - [ ] Edit 3–5 min demo video
-- [ ] Clean GitHub repo (README, BOM, build guide, code)
-- [ ] Write technical blog post (deployment lessons, latency, failure modes)
-- [ ] AI2 outreach: email + apply via standard channels
+- [ ] Clean GitHub repo
+- [ ] Technical blog post including Phase 0 validation data + decision-gate methodology
+- [ ] AI2 outreach + standard application
 
 **Target ship date: June 4, 2026.**
+
+### Fallback (if Phase 0 gate fails)
+
+- v1 ships as Nest-only AI deployment (no robot build)
+- Honest writeup of accuracy ceiling, failure modes, what AI2 should improve
+- Still a credible AI2 application demonstrating engineering judgment over sunk-cost commitment
 
 ---
 
@@ -172,7 +192,6 @@ Tracks suspicious individuals. Audio warnings ("Hello, owner has been notified."
 
 ## Next Steps
 
-Once questions above are answered:
-1. Finalize BOM and order hardware
-2. Set up dev environment in parallel
-3. Begin Phase 1
+1. Set up Modal + deploy `inference.py`
+2. Begin Nest event capture (Phase 0)
+3. Hardware order remains paused until decision gate (target May 13)

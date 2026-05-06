@@ -6,7 +6,9 @@ Sub-$600 autonomous bot deploying AI2's MolmoAct2 / Molmo2-ER for context-aware 
 
 ## Status
 
-🚧 Phase 1 — Software scaffolding + hardware ordering (May 5–12, 2026).
+🔬 **Phase 0 — Nest validation** (May 6–13, 2026). Validating Molmo2-ER-4B on real Nest footage before committing to hardware. See [PHASE_0_NEST_VALIDATION.md](docs/PHASE_0_NEST_VALIDATION.md).
+
+Hardware build (Phase 1+) is gated on a measured ≥70% balanced-accuracy threshold from Phase 0.
 
 ## Architecture
 
@@ -58,10 +60,11 @@ python scripts/test_inference.py data/test_images/example.jpg
 
 - [PORCH_PATROL_PLAN.md](PORCH_PATROL_PLAN.md) — Full project plan, BOM, milestones
 - [DECISIONS.md](DECISIONS.md) — Running log of decisions and rationale
-- [READY_FOR_HARDWARE.md](READY_FOR_HARDWARE.md) — Day-by-day checklist for build week
+- [docs/PHASE_0_NEST_VALIDATION.md](docs/PHASE_0_NEST_VALIDATION.md) — Current phase: Nest validation playbook
+- [READY_FOR_HARDWARE.md](READY_FOR_HARDWARE.md) — Day-by-day checklist for build week (Phase 2+)
 - [docs/HARDWARE_ASSEMBLY.md](docs/HARDWARE_ASSEMBLY.md) — Wiring + assembly guide
 - [docs/JETSON_SETUP.md](docs/JETSON_SETUP.md) — JetPack flashing + GPIO/I2C/SPI
-- [docs/TEST_SCENARIOS.md](docs/TEST_SCENARIOS.md) — Staged photo plan
+- [docs/TEST_SCENARIOS.md](docs/TEST_SCENARIOS.md) — Staged photo plan (used in Phase 0 + later)
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Modal deploy + cost mgmt + troubleshooting
 - [MolmoAct2 (AI2)](https://allenai.org/blog/molmoact2)
-- [Molmo2-ER on HuggingFace](https://huggingface.co/allenai/Molmo2-ER)
+- [Molmo2-ER-4B on HuggingFace](https://huggingface.co/allenai/Molmo2-ER-4B)
