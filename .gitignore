@@ -25,7 +25,11 @@ data/logs/*
 !data/logs/.gitkeep
 data/test_images/*.jpg
 data/test_images/*.png
+data/test_images/*.JPG
+data/test_images/*.PNG
 !data/test_images/.gitkeep
+data/processed.json
+data/results_running.md
 
 # Secrets
 .env

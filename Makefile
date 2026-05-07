@@ -9,7 +9,11 @@ help:
 	@echo "  make install         Install local Python deps"
 	@echo "  make test            Run pytest"
 	@echo "  make modal-deploy    Deploy the Modal inference app"
-	@echo "  make modal-test      Hit the deployed endpoint with a test image"
+	@echo "  make modal-deploy-fresh  Stop running app + redeploy (forces fresh container)"
+	@echo "  make modal-test IMG=...  Hit endpoint with a test image"
+	@echo "  make watch           Auto-classify new images in data/test_images/ (continuous)"
+	@echo "  make watch-once      Process new images and exit"
+	@echo "  make watch-reprocess Clear cache and reclassify everything"
 	@echo ""
 	@echo "Jetson (bot):"
 	@echo "  make install-bot     Install bot deps on the Jetson"
@@ -39,6 +43,19 @@ modal-deploy:
 modal-test:
 	@if [ -z "$$IMG" ]; then echo "Usage: make modal-test IMG=path/to/image.jpg"; exit 1; fi
 	python scripts/test_inference.py $$IMG
+
+modal-deploy-fresh:
+	modal app stop -y porch-patrol-inference || true
+	modal deploy -m modal_app.inference
+
+watch:
+	python scripts/watch_and_classify.py
+
+watch-once:
+	python scripts/watch_and_classify.py --once
+
+watch-reprocess:
+	python scripts/watch_and_classify.py --once --reprocess-all
 
 bot-test-camera:
 	python3 scripts/test_camera.py
