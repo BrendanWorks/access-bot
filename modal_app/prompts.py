@@ -15,19 +15,30 @@ Three prompt families:
 # Baseline: single-pass classification
 # --------------------------------------------------------------------------
 
-THREAT_ASSESSMENT_PROMPT = """You are a porch security system. Analyze this scene and classify the activity.
+THREAT_ASSESSMENT_PROMPT = """You are analyzing a porch security camera frame to assess delivery vs. theft.
 
-Categories:
-- NORMAL: No people present, or people clearly passing by without interacting with the porch.
-- DELIVERY: A person (often in uniform, with a vehicle, carrying items TO the porch) is delivering a package.
-- PICKUP: The homeowner or expected recipient is retrieving a package they own.
-- SUSPICIOUS: A person is approaching the porch with unclear intent, lingering, or behaving in a way inconsistent with delivery or normal pickup.
-- THEFT: A person is taking a package that does not appear to belong to them, behaving evasively, or displaying clear theft indicators.
+ANALYZE IN THIS ORDER (be very specific):
+1. **Clothing & Appearance**: Describe the person's shirt/jacket color, pants type (jeans, cargo, sweatpants, dress pants?), logos or branding, whether clothing is uniform/matched (same color top and bottom indicates delivery). Flag: hoodie pulled low, face covering, sweatpants, mismatched colors = suspicious.
+2. **Gait & Confidence**: Do they walk directly to the door with purpose, or do they scan/hesitate/look around? Thieves look over their shoulder. Delivery people move with confidence.
+3. **Vehicle Context**: Is there a marked delivery vehicle (UPS truck, Amazon van, USPS vehicle) visible in the driveway or street? This is the strongest delivery signal.
+4. **What they're carrying and how**: Box, package, bag? Held securely or awkwardly? Are they holding a scanner/clipboard (delivery indicator)?
+5. **Interaction with porch**: Do they PLACE a package at the door (delivery) or GRAB a package FROM the porch (pickup/theft)? Do they linger or move quickly?
 
-Respond in this exact format:
-CLASSIFICATION: <one of NORMAL/DELIVERY/PICKUP/SUSPICIOUS/THEFT>
-CONFIDENCE: <LOW/MEDIUM/HIGH>
-REASONING: <one sentence explaining the visible evidence>
+CRITICAL RULES:
+- If no person is visible in the frame, classify as NORMAL with high confidence. Do not invent a person.
+- Describe only what you can actually see. Do not fabricate uniforms, logos, or details.
+- If person is wearing hoodie pulled low, sweatpants, or mismatched clothing colors → likely SUSPICIOUS.
+- If no delivery vehicle visible and no uniform elements → likely SUSPICIOUS.
+- If they're grabbing a package that's already there → PICKUP or SUSPICIOUS depending on context.
+- If they're placing a new package → DELIVERY (especially if uniform + vehicle present).
+
+Respond in JSON:
+{
+  "description": "detailed observations from steps 1-5 above",
+  "classification": "DELIVERY|PICKUP|NORMAL|SUSPICIOUS",
+  "confidence": 0.0-1.0,
+  "reasoning": "why this classification based on the detailed observations"
+}
 """
 
 

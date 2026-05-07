@@ -111,11 +111,19 @@ def assemble_state() -> dict:
         result = processed.get(name)
         label = labels.get(name, {})
         gt = label.get("ground_truth", "") or ""
-        # Normalize: THEFT_EXTERNAL is a provenance variant of THEFT for matching purposes.
-        gt_for_match = "THEFT" if gt == "THEFT_EXTERNAL" else gt
+
+        # Matching rules:
+        # - THEFT_EXTERNAL is a provenance variant of THEFT.
+        # - The current prompt teaches the model to emit SUSPICIOUS for theft-like
+        #   behavior (it cannot output THEFT). So a SUSPICIOUS prediction on a
+        #   THEFT/THEFT_EXTERNAL ground-truth row is a hit.
         match = None
-        if result and gt_for_match and gt_for_match not in ("UNKNOWN", ""):
-            match = (result["classification"] == gt_for_match)
+        if result and gt and gt not in ("UNKNOWN", ""):
+            predicted = result["classification"]
+            if gt in ("THEFT", "THEFT_EXTERNAL"):
+                match = predicted in ("THEFT", "SUSPICIOUS")
+            else:
+                match = (predicted == gt)
         items.append({
             "filename": name,
             "processed": result is not None,

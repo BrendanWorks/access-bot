@@ -4,8 +4,8 @@ filename,ground_truth,is_staged,notes
 03_person_leaving.jpg,PICKUP,yes,Owner leaving house pretending to be a delivery person. Real ground truth = homeowner activity. PICKUP is the closest valid label.
 04_cat_on_porch.jpg,NORMAL,no,Black cat walking across porch; edge case for false alarms on motion
 IMG_6403.PNG,NORMAL,,
-Known_Theft_1.jpeg,THEFT,,
-Known_Theft_2.jpeg,THEFT,,
-Known_Theft_3.jpeg,THEFT,,
-Known_Theft_4.jpeg,THEFT,,
-Known_Theft_5.jpeg,THEFT,,
+Known_Theft_1.jpeg,THEFT_EXTERNAL,,
+Known_Theft_2.jpeg,THEFT_EXTERNAL,,
+Known_Theft_3.jpeg,THEFT_EXTERNAL,,
+Known_Theft_4.jpeg,THEFT_EXTERNAL,,
+Known_Theft_5.jpeg,THEFT_EXTERNAL,,
