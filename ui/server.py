@@ -39,7 +39,7 @@ PROCESSED_FILE = ROOT / "data" / "processed.json"
 LABELS_FILE = ROOT / "data" / "labels.csv"
 INDEX_HTML = Path(__file__).resolve().parent / "index.html"
 
-VALID_LABELS = ["NORMAL", "DELIVERY", "PICKUP", "SUSPICIOUS", "THEFT", "UNKNOWN", ""]
+VALID_LABELS = ["NORMAL", "DELIVERY", "PICKUP", "SUSPICIOUS", "THEFT", "THEFT_EXTERNAL", "UNKNOWN", ""]
 EXTENSIONS = (".jpg", ".jpeg", ".png")
 REQUEST_TIMEOUT_SEC = 900
 
@@ -111,9 +111,11 @@ def assemble_state() -> dict:
         result = processed.get(name)
         label = labels.get(name, {})
         gt = label.get("ground_truth", "") or ""
+        # Normalize: THEFT_EXTERNAL is a provenance variant of THEFT for matching purposes.
+        gt_for_match = "THEFT" if gt == "THEFT_EXTERNAL" else gt
         match = None
-        if result and gt and gt not in ("UNKNOWN", ""):
-            match = (result["classification"] == gt)
+        if result and gt_for_match and gt_for_match not in ("UNKNOWN", ""):
+            match = (result["classification"] == gt_for_match)
         items.append({
             "filename": name,
             "processed": result is not None,
@@ -122,6 +124,7 @@ def assemble_state() -> dict:
             "reasoning": result["reasoning"] if result else None,
             "latency_ms": result["latency_ms"] if result else None,
             "ground_truth": gt,
+            "is_external": (gt == "THEFT_EXTERNAL"),
             "is_staged": (label.get("is_staged", "") == "yes"),
             "notes": label.get("notes", ""),
             "match": match,

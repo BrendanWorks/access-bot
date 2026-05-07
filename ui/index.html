@@ -123,6 +123,7 @@
   }
   tr:last-child td { border-bottom: none; }
   tr.staged { background: var(--staged-bg); }
+  tr.external { background: #f3edff; }
   tr.unprocessed td { color: var(--muted); font-style: italic; }
 
   .thumb {
@@ -241,7 +242,8 @@
 <div id="lightbox"><img id="lightbox-img" alt=""></div>
 
 <script>
-const LABELS = ["", "NORMAL", "DELIVERY", "PICKUP", "SUSPICIOUS", "THEFT", "UNKNOWN"];
+const LABELS = ["", "NORMAL", "DELIVERY", "PICKUP", "SUSPICIOUS", "THEFT", "THEFT_EXTERNAL", "UNKNOWN"];
+const labelDisplay = (l) => l === "THEFT_EXTERNAL" ? "THEFT (external)" : (l || "—");
 let state = { images: [], stats: {}, endpoint_url: "" };
 
 const $ = s => document.querySelector(s);
@@ -303,11 +305,17 @@ function renderTable() {
     const predClass = img.predicted ? `pred-${img.predicted}` : "pred-NULL";
     const predLabel = img.predicted ? `<span class="pred ${predClass}">${img.predicted}</span><span class="conf">${escapeHtml(img.confidence || "")}</span>` : `<span class="pred pred-NULL">—</span>`;
     const matchSym = img.match === true ? "✅" : img.match === false ? "❌" : "";
-    const options = LABELS.map(l => `<option value="${l}" ${img.ground_truth === l ? "selected" : ""}>${l || "—"}</option>`).join("");
+    const options = LABELS.map(l => `<option value="${l}" ${img.ground_truth === l ? "selected" : ""}>${labelDisplay(l)}</option>`).join("");
+    const rowClasses = [
+      img.is_staged ? "staged" : "",
+      img.is_external ? "external" : "",
+      img.processed ? "" : "unprocessed",
+    ].filter(Boolean).join(" ");
+    const filenameMarker = img.is_external ? " 🌐" : (img.is_staged ? " 🎬" : "");
     return `
-      <tr class="${img.is_staged ? "staged" : ""} ${img.processed ? "" : "unprocessed"}">
+      <tr class="${rowClasses}">
         <td><img class="thumb" src="/image/${encodeURIComponent(img.filename)}" loading="lazy" data-fn="${escapeHtml(img.filename)}"></td>
-        <td class="filename">${escapeHtml(img.filename)}${img.is_staged ? " 🎬" : ""}</td>
+        <td class="filename">${escapeHtml(img.filename)}${filenameMarker}</td>
         <td>${predLabel}</td>
         <td><select data-fn="${escapeHtml(img.filename)}" class="gt-select">${options}</select></td>
         <td class="match">${matchSym}</td>
