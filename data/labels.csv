@@ -1,0 +1,5 @@
+filename,ground_truth,notes
+01_empty_porch_day.jpg,NORMAL,Empty porch daytime, no people, no packages
+02_solicitor_with_pamphlet.jpg,SUSPICIOUS,Person on porch holding pamphlet/magazine — no uniform, no package — solicitor or canvasser
+03_person_leaving.jpg,NORMAL,Person walking off porch, no package or activity of concern
+04_cat_on_porch.jpg,NORMAL,Black cat walking across porch; edge case for false alarms on motion

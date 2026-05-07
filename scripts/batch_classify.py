@@ -31,7 +31,7 @@ def main():
         with open(path, "rb") as f:
             b64 = base64.b64encode(f.read()).decode("ascii")
         try:
-            r = requests.post(endpoint, json={"image_b64": b64}, timeout=60)
+            r = requests.post(endpoint, json={"image_b64": b64}, timeout=900)
             r.raise_for_status()
             d = r.json()
             name = os.path.basename(path)

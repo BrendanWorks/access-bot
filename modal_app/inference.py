@@ -25,19 +25,20 @@ from .classifier import parse_response
 
 APP_NAME = "porch-patrol-inference"
 MODEL_NAME = "allenai/Molmo2-ER-4B"
-GPU_TYPE = "A10G"
+GPU_TYPE = "A100-40GB"
 KEEP_WARM = 0  # set to 1 during active testing; 0 saves cost
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install("git")
     .pip_install(
-        "torch==2.4.0",
-        "torchvision==0.19.0",
-        "transformers>=4.45.0",
-        "accelerate>=0.34.0",
+        "torch==2.6.0",
+        "torchvision==0.21.0",
+        "transformers==4.57.1",
+        "accelerate==1.4.0",
         "pillow>=10.0.0",
         "einops>=0.8.0",
+        "requests>=2.31.0",
         "fastapi[standard]>=0.110.0",
     )
 )
@@ -74,11 +75,15 @@ class PorchVision:
         self.model = AutoModelForImageTextToText.from_pretrained(
             MODEL_NAME,
             trust_remote_code=True,
-            dtype="auto",
+            torch_dtype=torch.bfloat16,
             device_map="auto",
             cache_dir=CACHE_DIR,
+            low_cpu_mem_usage=True,
         )
         self.model.eval()
+        print(f"Model dtype: {next(self.model.parameters()).dtype}")
+        if torch.cuda.is_available():
+            print(f"GPU memory after load: {torch.cuda.memory_allocated() / 1e9:.2f} GB")
         print(f"Model loaded in {time.time() - t0:.1f}s")
 
     @modal.method()

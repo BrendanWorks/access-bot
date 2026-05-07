@@ -28,7 +28,8 @@ def main():
         image_b64 = base64.b64encode(f.read()).decode("ascii")
 
     print(f"POSTing {image_path} to {endpoint_url}...")
-    response = requests.post(endpoint_url, json={"image_b64": image_b64}, timeout=60)
+    print("(First call after deploy may take 3-10 min for cold start + model download.)")
+    response = requests.post(endpoint_url, json={"image_b64": image_b64}, timeout=900)
     response.raise_for_status()
     result = response.json()
 
