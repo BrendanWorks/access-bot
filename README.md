@@ -6,9 +6,9 @@ Sub-$600 autonomous bot deploying AI2's MolmoAct2 / Molmo2-ER for context-aware 
 
 ## Status
 
-🔬 **Phase 0 — Nest validation** (May 6–13, 2026). Validating Molmo2-ER-4B on real Nest footage before committing to hardware. See [PHASE_0_NEST_VALIDATION.md](docs/PHASE_0_NEST_VALIDATION.md).
+✅ **Working POC** as of 2026-05-06. Modal-hosted Molmo2-ER-4B is classifying real porch images via a browser UI. See [POC_VALIDATION.md](POC_VALIDATION.md) for everything — what works, the stack, the cost, the failure modes, and what's next.
 
-Hardware build (Phase 1+) is gated on a measured ≥70% balanced-accuracy threshold from Phase 0.
+🔬 **Phase 0 — Nest validation** is in progress (May 6–13, 2026). Hardware build (Phase 1+) is gated on a measured ≥70% balanced-accuracy threshold on real Nest data.
 
 ## Architecture
 
@@ -58,6 +58,7 @@ python scripts/test_inference.py data/test_images/example.jpg
 
 ## See Also
 
+- [POC_VALIDATION.md](POC_VALIDATION.md) — **Start here.** What's working, the stack, the cost, the failure modes
 - [PORCH_PATROL_PLAN.md](PORCH_PATROL_PLAN.md) — Full project plan, BOM, milestones
 - [DECISIONS.md](DECISIONS.md) — Running log of decisions and rationale
 - [docs/PHASE_0_NEST_VALIDATION.md](docs/PHASE_0_NEST_VALIDATION.md) — Current phase: Nest validation playbook

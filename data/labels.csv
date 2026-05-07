@@ -1,5 +1,6 @@
 filename,ground_truth,is_staged,notes
-01_empty_porch_day.jpg,NORMAL,no,Empty porch daytime, no people, no packages
+01_empty_porch_day.jpg,NORMAL,no,Empty porch daytime
 02_solicitor_with_pamphlet.jpg,DELIVERY,yes,Owner staged delivery (carrying a real box). Filename misleading — kept for git history. Originally mislabeled as SUSPICIOUS thinking object was a pamphlet.
 03_person_leaving.jpg,PICKUP,yes,Owner leaving house pretending to be a delivery person. Real ground truth = homeowner activity. PICKUP is the closest valid label.
 04_cat_on_porch.jpg,NORMAL,no,Black cat walking across porch; edge case for false alarms on motion
+IMG_6403.PNG,NORMAL,,
