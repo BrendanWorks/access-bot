@@ -6,13 +6,13 @@ Format: each entry has a date, a one-line decision, the context that forced it, 
 
 ---
 
-## 2026-05-05 — Project Goal: AI2 portfolio piece
+## 2026-05-05 — Project Goal: real-world deployment of an open VLM
 
-**Decision:** Build a real-world MolmoAct2 deployment as a portfolio piece to land a job at AI2.
+**Decision:** Build a real-world MolmoAct2 / Molmo2-ER deployment with measurable performance data on a security task.
 
-**Context:** User wants to demonstrate strong, self-directed embodied-AI engineering work. AI2 explicitly values open deployment of their models.
+**Context:** Most published evaluations of embodied-reasoning VLMs focus on manipulation. Security/social reasoning on real footage is undertested. AI2 has explicitly framed the open-source release as encouraging real-world deployment.
 
-**Rationale:** AI2 hires people who take their open releases into the real world. A working deployment with honest data on failure modes is more compelling than a "ran the demo notebook" project.
+**Rationale:** A working deployment with honest failure-mode data is a more interesting public artifact than yet another model-card reproduction. The deliverable is a reproducible pipeline + a labeled porch dataset + a writeup of what worked and what didn't.
 
 **Status:** Active.
 
@@ -33,7 +33,7 @@ Format: each entry has a date, a one-line decision, the context that forced it, 
 - Avoids dystopian-surveillance optics
 
 **Alternatives considered & rejected:**
-- *Alley patrol:* legal/privacy issues filming public spaces, real safety risk of bot being attacked, vague "bad guys" framing isn't measurable, looks dystopian to AI2 audience.
+- *Alley patrol:* legal/privacy issues filming public spaces, real safety risk of bot being attacked, vague "bad guys" framing isn't measurable, ethically uncomfortable framing for autonomous surveillance.
 
 **Status:** Active.
 
@@ -64,8 +64,8 @@ Format: each entry has a date, a one-line decision, the context that forced it, 
 - No CUDA/driver setup hell on a 10-year-old box
 - A10G > any GPU that fits in the Shuttle PSU/case
 - ~$110–220 dev-phase cost vs. ~$260 hardware purchase — comparable
-- Better "production architecture" story for AI2 (serverless GPU + edge bot)
-- Reproducible deployment (container) — important when sharing with AI2
+- Better "production architecture" story (serverless GPU + edge bot) for the public writeup
+- Reproducible deployment (container) — important for anyone trying to follow along
 
 **Trade-off accepted:** Bot needs reliable Wi-Fi. Bot can't run while internet is down (mitigated by quantized onboard fallback as a future option).
 
@@ -123,7 +123,7 @@ Format: each entry has a date, a one-line decision, the context that forced it, 
 **Context:** Original framing was "sub-$500 bot." Adding pan-tilt servos + PCA9685 pushed total to $607.
 
 **Rationale:**
-- The "$500" framing isn't load-bearing — what matters for AI2 is "fraction of a Franka rig," and $607 is still ~1/8 the price
+- The "$500" framing isn't load-bearing — what matters is "fraction of a Franka rig," and $607 is still ~1/8 the price
 - User has no reusable webcam / battery / charger — every line item is real
 - Pan-tilt provides genuine value for a security bot (silent scanning, faster than rotating chassis)
 
@@ -204,7 +204,7 @@ Format: each entry has a date, a one-line decision, the context that forced it, 
 
 **Context:** Original cwd was `fbi-most-wanted/src` which contains an unrelated React PWA.
 
-**Rationale:** Mixing Python/Modal/robotics code with abandoned React scaffolding would be confusing and noisy. Clean repo == clean GitHub release for AI2.
+**Rationale:** Mixing Python/Modal/robotics code with abandoned React scaffolding would be confusing and noisy. Clean repo == clean public release.
 
 **Status:** Active.
 
@@ -229,7 +229,7 @@ Format: each entry has a date, a one-line decision, the context that forced it, 
 
 **Decision:** 30-day deadline, with 3-day Memorial Day (May 23–26) build sprint.
 
-**Rationale:** User wants to apply to AI2 in 30 days. Memorial Day weekend is the only block of full-time hours available. Hardware orders today land before then with margin.
+**Rationale:** Targeting a public ship date 30 days out. Memorial Day weekend is the only block of full-time hours available. Hardware orders today land before then with margin.
 
 **Risk:** Tight. If hardware ships late or Modal integration takes longer than expected, fall-back is a software-only demo using staged photos + the Modal app, with the bot showcased post-application.
 
@@ -310,10 +310,10 @@ We'll evaluate both on the staged test images and pick the better-performing pat
 **Rationale:**
 - Spatial variance (camera angle / object placement) is the model's weakest dimension at 26%
 - Our porch deployment will inherently have spatial variance every time the bot is repositioned
-- Setting an honest, achievable target makes the writeup more credible to AI2 than overclaiming
-- AI2 will value *honest deployment data* — failure modes are part of the contribution
+- Setting an honest, achievable target makes the writeup more credible than overclaiming
+- Honest deployment data — failure modes included — is the actual contribution
 
-**How to apply:** Stage test photos under controlled conditions for the headline number (target ≥70%). Then explicitly stress-test under different lighting / angles / distractors and report those numbers separately. The narrative becomes: "Strong in-distribution; here's what breaks under perturbation; here's what AI2 should consider when releasing v3."
+**How to apply:** Stage test photos under controlled conditions for the headline number (target ≥70%). Then explicitly stress-test under different lighting / angles / distractors and report those numbers separately. The narrative becomes: "Strong in-distribution; here's what breaks under perturbation; here's what could be improved in the next release."
 
 **Status:** Active.
 
@@ -353,12 +353,12 @@ Total active: **~4.4B params in bf16 ≈ 9 GB VRAM**, comfortable on A10G (24 GB
 **Pre-registered decision gate (evaluated ~May 13):**
 - **≥70% balanced accuracy:** PROCEED with robot build (Path B). Prompts validated on real data; bot becomes the demo embodiment with a strong story.
 - **50–70%:** Iterate prompts another week. Re-evaluate. Hardware order remains paused.
-- **<50%:** Hardware build aborted. Pivot to a Nest-only deployment as v1, document findings honestly. Still a defensible AI2 application.
+- **<50%:** Hardware build aborted. Pivot to a Nest-only deployment as v1, document findings honestly. Still a useful public artifact.
 
-**Why this strengthens the AI2 pitch:**
-- Demonstrates engineering discipline: validate the hard part first, then build embodiment
+**Why this strengthens the project:**
+- Engineering discipline: validate the hard part first, then build embodiment
 - Produces real-world deployment data on day 1, not week 4
-- The narrative "I tested your model on my actual porch for a week before deciding to build hardware" is exactly what AI2 wants to see
+- The narrative "tested the model on real porch footage for a week before deciding to build hardware" is more credible than just shipping a demo
 - We get to show our work, not just our final demo
 
 **Status:** Active. Replaces the "Phase 1: order hardware day 1" milestone in the original plan.
@@ -384,13 +384,13 @@ Total active: **~4.4B params in bf16 ≈ 9 GB VRAM**, comfortable on A10G (24 GB
 
 ## 2026-05-06 — Final demo target: hybrid Nest + robot (Path B)
 
-**Decision:** End-state goal remains a "robot-y" demo. The Nest is for AI validation; the robot is for embodiment, deterrence, and the AI2 narrative.
+**Decision:** End-state goal remains a "robot-y" demo. The Nest is for AI validation; the robot is for embodiment, deterrence, and demonstrating an actual physical-AI deployment.
 
 **Context:** Even with Nest doing the camera work, a robot adds:
 - Physical deterrent (audio + lights with presence)
 - Mobility (turn toward events, vary angle)
-- Demo wow-factor for the AI2 video
-- Embodiment story that aligns with AI2's robotics focus
+- Demo wow-factor for the writeup video
+- Embodiment story — moves this from "smart camera" to "physical AI deployment"
 
 **Architecture vision:** Nest streams events → Modal reasons → bot reacts physically (sound, light, optionally moves) → owner is alerted. The bot is the *actuator* / *embodiment*; Nest is just one possible *sensor*.
 
@@ -448,7 +448,7 @@ text = processor.decode(output[0, inputs["input_ids"].size(1):], skip_special_to
 - **Language:** prompt-rephrasing — vary the threat-assessment prompt and measure consistency
 - **Distractors:** stage scenes with extra objects (chairs, plants, other people in background)
 
-Document each perturbation's accuracy delta. **This is the core data AI2 will care about** — it's exactly the kind of deployment data they don't currently have.
+Document each perturbation's accuracy delta. **This is the core deployment data the public release doesn't currently have** — exactly the kind of empirical evaluation that's missing.
 
 **Status:** Active. Will create `docs/OOD_TEST_PLAN.md` after Phase 1 lands.
 

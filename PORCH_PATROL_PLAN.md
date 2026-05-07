@@ -1,19 +1,19 @@
-# Porch Patrol — MolmoAct2 Security Bot
+# Porch Patrol — Open VLM Security Bot
 
-A sub-$500 autonomous bot deploying AI2's MolmoAct2 to detect and deter porch theft via context-aware embodied reasoning.
+A sub-$600 autonomous bot deploying AI2's MolmoAct2 / Molmo2-ER for context-aware porch theft detection.
 
 ## Why This Project
 
-**Goal:** Portfolio piece to land a job at AI2.
+**Goal:** Validate an open-source embodied-reasoning model in a real-world security scenario, on constrained hardware.
 
-**The pitch to AI2:** "I deployed MolmoAct2 on a $500 mobile platform to solve porch theft — a real, common problem requiring context-dependent social judgments (delivery vs. pickup vs. theft). Here's what worked, what failed, and what I think MolmoAct2 needs next."
+**The thesis:** Porch theft detection requires *context-dependent social judgments* (delivery vs. pickup vs. theft) that are exactly the kind of task an embodied-reasoning VLM should be good at. Most published evaluations of these models focus on manipulation tasks; this project tests a different application class on real-world data.
 
-**Why AI2 will care:**
-- New domain — they've validated manipulation, not security/social reasoning
-- Constrained hardware — they showcase $5k+ rigs; this proves it works on cheap kit
-- Real deployment data — failure modes, latency, sim-to-real gap
-- Visual trace steering applied to navigation, not just manipulation
-- Demonstrates self-directed engineering with their open release
+**What's interesting here:**
+- New domain — most VLA/VLM evaluations focus on manipulation. Security / social reasoning is undertested.
+- Constrained hardware — frontier robotics demos use $5k+ rigs; this targets sub-$600 kit.
+- Real deployment data — failure modes, latency, sim-to-real gap, all measured on real porch events.
+- Visual trace steering applied to navigation rather than manipulation.
+- A reproducible pipeline that anyone with a porch camera can replicate.
 
 ---
 
@@ -97,11 +97,10 @@ Tracks suspicious individuals. Audio warnings ("Hello, owner has been notified."
 - Total BOM under $550
 - Operates in real outdoor conditions (porch/driveway)
 
-### AI2-Facing Deliverables
+### Public Deliverables
 - Public GitHub repo with code, BOM, build instructions
 - 3–5 min video demo with real test scenarios
-- Technical blog post documenting findings (latency, failure modes, prompt engineering, generalization)
-- Direct outreach to AI2 robotics team with the package
+- Technical writeup documenting findings (latency, failure modes, prompt engineering, generalization)
 
 ---
 
@@ -153,16 +152,16 @@ Tracks suspicious individuals. Audio warnings ("Hello, owner has been notified."
 - [ ] Capture clean demo footage with real and staged scenarios
 - [ ] Edit 3–5 min demo video
 - [ ] Clean GitHub repo
-- [ ] Technical blog post including Phase 0 validation data + decision-gate methodology
-- [ ] AI2 outreach + standard application
+- [ ] Technical writeup including Phase 0 validation data + decision-gate methodology
+- [ ] Publish
 
 **Target ship date: June 4, 2026.**
 
 ### Fallback (if Phase 0 gate fails)
 
 - v1 ships as Nest-only AI deployment (no robot build)
-- Honest writeup of accuracy ceiling, failure modes, what AI2 should improve
-- Still a credible AI2 application demonstrating engineering judgment over sunk-cost commitment
+- Honest writeup of accuracy ceiling, failure modes, and limits of the underlying model on this task
+- Still a useful contribution: a labeled real-world porch dataset + benchmark a published model against it
 
 ---
 
@@ -173,7 +172,7 @@ Tracks suspicious individuals. Audio warnings ("Hello, owner has been notified."
 | Inference too slow even on desktop GPU | Quantization (INT8/INT4), or use smaller Molmo variant |
 | Outdoor lighting/weather breaks vision | Phase A indoor demo as fallback |
 | Hardware integration delays | Use proven chassis (well-documented kits) |
-| MolmoAct2 doesn't generalize to security context | Pivot to clearly-staged demos; document the gap honestly — AI2 will still value the data |
+| Model doesn't generalize to security context | Pivot to clearly-staged demos; document the gap honestly — the failure-mode data is itself a useful contribution |
 | Time overrun | Ship Phase A only; cut B/C if needed |
 | Demo coverage too narrow | Stage diverse scenarios with friends/family acting |
 
@@ -186,7 +185,7 @@ Tracks suspicious individuals. Audio warnings ("Hello, owner has been notified."
 - ✅ **Time:** Evenings + weekends, plus full-time Memorial Day weekend (May 23–26)
 - ✅ **Hardware help:** Retired ME/EE engineer mentor
 - ✅ **Background:** Some robotics experience
-- ✅ **Deadline:** Apply to AI2 by ~June 4, 2026 (30 days)
+- ✅ **Deadline:** Ship publicly by ~June 4, 2026 (30 days)
 
 ---
 

@@ -175,13 +175,15 @@ pkill -f "uvicorn ui.server"
 
 ---
 
-## What we learned about the AI2 pitch
+## Project framing
 
-The strongest framing of this work for AI2 is *not* "I built a robot with your model" — it's:
+This work is fundamentally about **validating an open-source embodied-reasoning model on a real-world deployment**, not just running its demos. The discipline:
 
-> "I had hardware money in hand and a $607 BOM ready. Before ordering, I validated MolmoAct2/Molmo2-ER on a week of real footage from my Nest. Here's the labeled dataset, the confusion matrix, the failure modes I found, the prompt iteration log, and the engineering judgment behind whether to build or not. Based on that, I [built the bot / shipped a Nest-only deployment]. Here's what I think AI2 should fix next."
+1. Define a measurable hypothesis (≥70% accuracy on real porch events).
+2. Validate the cheap-and-easy components first (cloud inference, real images from existing camera) before committing capital to the expensive ones (custom hardware).
+3. Document the failure modes honestly — what the model gets right, where it breaks, and what specific characteristics of porch security its training distribution doesn't fully cover.
 
-Engineering discipline > sunk-cost commitment. Real deployment data > toy demos.
+Engineering discipline over sunk-cost commitment. Real deployment data over toy demos.
 
 ---
 
@@ -203,10 +205,9 @@ Engineering discipline > sunk-cost commitment. Real deployment data > toy demos.
 - [ ] **50–70%:** one more week of prompt work
 - [ ] **<50%:** pivot to Nest-only deployment as v1
 
-### Either way: AI2 application by ~June 4
+### Either way: ship publicly by ~June 4
 - Public GitHub repo with code, data, results
 - Technical writeup including Phase 0 methodology + findings
-- Direct outreach to AI2 robotics team
 
 ---
 

@@ -58,7 +58,7 @@ A condensed checklist so you can move fast on Memorial Day.
 - [ ] Record 3–5 min demo video
 - [ ] Polish GitHub README, push public
 - [ ] Write technical blog post
-- [ ] Apply to AI2 + send package via direct outreach
+- [ ] Publish + share
 
 ---
 

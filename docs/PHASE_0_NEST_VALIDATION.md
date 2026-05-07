@@ -111,12 +111,12 @@ This gate is **pre-registered** — meaning the decision criterion was set BEFOR
 ## What This Phase Produces (Either Way)
 
 Even if the gate fails, Phase 0 produces:
-1. **Real-world deployment data** AI2 doesn't have
+1. **Real-world deployment data** that doesn't yet exist publicly for this model
 2. **A labeled porch event dataset** (~30 examples) that's potentially shareable
 3. **Failure mode documentation** — what categories of porch events break the model
 4. **Validated or invalidated prompts** for future work
 
-All of these are part of the AI2 application even if we never build the robot.
+All of these are useful artifacts whether or not we go on to build the robot.
 
 ---
 
