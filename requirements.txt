@@ -1,6 +1,9 @@
-# Local dev dependencies for testing and Modal client
+# Local dev dependencies for testing, Modal client, and the local UI
 modal>=0.64.0
 pillow>=10.0.0
 requests>=2.31.0
 python-dotenv>=1.0.0
 pytest>=7.4.0
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.9

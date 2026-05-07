@@ -14,6 +14,7 @@ help:
 	@echo "  make watch           Auto-classify new images in data/test_images/ (continuous)"
 	@echo "  make watch-once      Process new images and exit"
 	@echo "  make watch-reprocess Clear cache and reclassify everything"
+	@echo "  make ui              Launch local browser UI at http://localhost:8000"
 	@echo ""
 	@echo "Jetson (bot):"
 	@echo "  make install-bot     Install bot deps on the Jetson"
@@ -56,6 +57,10 @@ watch-once:
 
 watch-reprocess:
 	python scripts/watch_and_classify.py --once --reprocess-all
+
+ui:
+	@command -v open >/dev/null && (sleep 1 && open http://localhost:8000) &
+	uvicorn ui.server:app --host 127.0.0.1 --port 8000 --reload
 
 bot-test-camera:
 	python3 scripts/test_camera.py
