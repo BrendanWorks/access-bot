@@ -27,18 +27,18 @@ import modal
 @dataclass
 class DroppedObjectDetection:
     object_type: str
-    object_description: str
     location: str
     surface_type: str
     obstacles: str
     grasp_point: str
+    approach_angle: str
     confidence: float
     reasoning: str
     raw_response: str
 
 
 def parse_dropped_object_response(response: str) -> DroppedObjectDetection:
-    """Parse a dropped object detection response into structured data."""
+    """Parse a dropped object grasp strategy response into structured data."""
     match = re.search(r"\{.*\}", response, re.DOTALL)
     parsed = {}
     if match:
@@ -46,11 +46,11 @@ def parse_dropped_object_response(response: str) -> DroppedObjectDetection:
             data = json.loads(match.group(0))
             parsed = {
                 "object_type": str(data.get("object_type", "unknown")).lower().strip(),
-                "object_description": str(data.get("object_description", "")).strip(),
                 "location": str(data.get("location", "")).strip(),
                 "surface_type": str(data.get("surface_type", "unknown")).lower().strip(),
                 "obstacles": str(data.get("obstacles", "")).strip(),
                 "grasp_point": str(data.get("grasp_point", "")).strip(),
+                "approach_angle": str(data.get("approach_angle", "")).strip(),
                 "confidence": float(data.get("confidence", 0.0)),
                 "reasoning": str(data.get("reasoning", "")).strip(),
             }
@@ -59,11 +59,11 @@ def parse_dropped_object_response(response: str) -> DroppedObjectDetection:
 
     return DroppedObjectDetection(
         object_type=parsed.get("object_type", "unknown"),
-        object_description=parsed.get("object_description", ""),
         location=parsed.get("location", ""),
         surface_type=parsed.get("surface_type", "unknown"),
         obstacles=parsed.get("obstacles", ""),
         grasp_point=parsed.get("grasp_point", ""),
+        approach_angle=parsed.get("approach_angle", ""),
         confidence=parsed.get("confidence", 0.0),
         reasoning=parsed.get("reasoning", ""),
         raw_response=response,
@@ -104,53 +104,60 @@ Respond in JSON:
 
 DROPPED_OBJECT_PROMPT = """You are analyzing a floor/surface image to help a mobile robot retrieve a dropped object.
 
-CRITICAL: Before you answer anything, you MUST identify the specific object. Do not guess. Do not default to common categories. Look carefully at every detail.
+The object type has already been identified as: [OBJECT_TYPE]
 
-STEP 1 - OBJECT IDENTIFICATION (mandatory, must complete before proceeding):
-Examine the object in detail:
-- Shape: Is it round, rectangular, cylindrical, irregular?
-- Size: Estimate relative to surrounding context (small coin-sized, hand-sized, larger?)
-- Color(s): What specific colors do you see?
-- Texture: Smooth, ridged, metallic, plastic, fabric, rubber?
-- Distinguishing features: Any text, logos, buttons, patterns, openings?
-- Material indicators: Does it appear metal, plastic, glass, organic (food)?
+Your job is to determine the optimal grasp strategy for this specific object.
 
-Based on these observations, what is this object? Choose from: banana, keys, phone, pen, glasses, wallet, remote_control, flashlight, game_controller, bottle, salt_shaker, scissors, spoon, tape, tomato, or OTHER.
-
-Do not say "looks like it could be a banana" — commit: "This is a [SPECIFIC OBJECT]."
-
-STEP 2 - LOCATION & SURFACE:
+STEP 1 - LOCATE THE OBJECT:
 - Where is it on the floor/surface? (center, edge, corner, under furniture?)
 - What surface type? (tile, carpet, hardwood, concrete?)
 - Estimated distance from camera?
 - Any obstacles blocking access?
 
-STEP 3 - GRASP STRATEGY:
-Based on the object type identified in Step 1, what's the optimal grasp point?
-- For keys: grab the keyring loop
-- For phone: approach from the side, avoid the screen
-- For banana: approach the stem area
-- For pen: pinch grip on the barrel
-- For bottle: top of the cap or the neck
-- For glasses: from the side of the frame
-- Etc.
+STEP 2 - ANALYZE THE OBJECT FOR GRASPING:
+Look at the [OBJECT_TYPE] in this image and determine:
+- What material is it? (ceramic, plastic, metal, glass, fabric, rubber?)
+- What's the most stable grip point?
+- Are there any fragile areas to avoid?
+- What approach angle works best?
+
+STEP 3 - GRASP STRATEGY (object-specific):
+Based on the [OBJECT_TYPE], recommend the grasp approach:
+
+- **banana**: Approach the stem end, pinch grip
+- **keys**: Grab the keyring loop or largest key
+- **phone**: Side grip, avoid screen
+- **pen**: Barrel pinch grip, avoid the tip
+- **glasses**: Pinch from the bridge or temple
+- **wallet**: Flat grip from the edge, avoid opening
+- **remote_control**: Side grip, avoid buttons
+- **flashlight**: Barrel grip below the lens
+- **game_controller**: Two-hand grip on sides or handles
+- **bottle**: Top of cap or neck
+- **salt_shaker**: Top of the cap/shaker head
+- **scissors**: Handle grip (avoid blades)
+- **spoon**: Handle grip at the end
+- **tape**: Edge grip to unroll or grab the spool
+- **tomato**: Gentle pinch to avoid bruising
+- **mug**: Handle grip or rim pinch
+- **[OBJECT_TYPE]**: [Use visual analysis to infer safe grasp point]
 
 STEP 4 - CONFIDENCE:
-How confident are you in this identification? (0.0-1.0)
-- High (0.8+): Clear, distinct object with no ambiguity
-- Medium (0.5-0.8): Recognizable but some uncertainty due to angle/lighting/clutter
-- Low (<0.5): Ambiguous or partially hidden
+How confident are you in this grasp strategy? (0.0-1.0)
+- High (0.8+): Clear approach, no obstacles, stable grip point visible
+- Medium (0.5-0.8): Workable but some uncertainty due to angle/clutter
+- Low (<0.5): Difficult to grasp or significant obstacles
 
 Respond in JSON only:
 {
-  "object_type": "[EXACT OBJECT NAME]",
-  "object_description": "[detailed description from Step 1]",
-  "location": "[position and distance from Step 2]",
+  "object_type": "[OBJECT_TYPE]",
+  "location": "[position and distance]",
   "surface_type": "tile|carpet|hardwood|concrete|other",
   "obstacles": "none or description",
-  "grasp_point": "[specific grasp strategy from Step 3]",
+  "grasp_point": "[specific grasp strategy]",
+  "approach_angle": "[direction to approach from]",
   "confidence": 0.0-1.0,
-  "reasoning": "[why you're confident or uncertain in this identification]"
+  "reasoning": "[why this grasp strategy and confidence level]"
 }
 """
 
@@ -213,15 +220,20 @@ class PorchVision:
         print(f"Model loaded in {time.time() - t0:.1f}s")
 
     @modal.method()
-    def reason(self, image_b64: str, prompt: Optional[str] = None) -> dict:
+    def reason(self, image_b64: str, prompt: Optional[str] = None, object_type: Optional[str] = None) -> dict:
         """Run reasoning on a base64-encoded JPEG.
 
+        If object_type is provided, it will be injected into the prompt as [OBJECT_TYPE].
         Returns dict with raw response + timing. Parsing is done by the caller.
         """
         from PIL import Image
         import torch
 
         prompt_text = prompt or THREAT_ASSESSMENT_PROMPT
+
+        # Inject object_type into prompt if provided
+        if object_type:
+            prompt_text = prompt_text.replace("[OBJECT_TYPE]", object_type)
         img = Image.open(io.BytesIO(base64.b64decode(image_b64))).convert("RGB")
 
         messages = [
@@ -280,29 +292,35 @@ def porch_endpoint(payload: dict) -> dict:
 @app.function(image=image)
 @modal.fastapi_endpoint(method="POST")
 def dropped_object_endpoint(payload: dict) -> dict:
-    """HTTPS endpoint for dropped object detection and retrieval.
-    POST {"image_b64": "<base64 jpeg>", "prompt": "<optional custom prompt>"}
-    Returns object type, location, surface, obstacles, grasp point, and confidence.
+    """HTTPS endpoint for dropped object grasp planning.
+    POST {"image_b64": "<base64 jpeg>", "object_type": "<object name>", "prompt": "<optional custom prompt>"}
+
+    object_type: Required. The object to grasp (banana, phone, mug, etc.)
+    Returns location, surface, obstacles, grasp point, approach angle, and confidence.
     """
     image_b64 = payload.get("image_b64")
+    object_type = payload.get("object_type")
+
     if not image_b64:
         return {"error": "missing image_b64"}
+    if not object_type:
+        return {"error": "missing object_type"}
 
     prompt = payload.get("prompt") or DROPPED_OBJECT_PROMPT
 
     vision = PorchVision()
-    result = vision.reason.remote(image_b64, prompt)
+    result = vision.reason.remote(image_b64, prompt, object_type)
 
     # Parse the dropped object specific JSON response
     detection = parse_dropped_object_response(result["raw_response"])
 
     return {
         "object_type": detection.object_type,
-        "object_description": detection.object_description,
         "location": detection.location,
         "surface_type": detection.surface_type,
         "obstacles": detection.obstacles,
         "grasp_point": detection.grasp_point,
+        "approach_angle": getattr(detection, "approach_angle", ""),
         "confidence": detection.confidence,
         "reasoning": detection.reasoning,
         "latency_ms": result["latency_ms"],
@@ -310,14 +328,14 @@ def dropped_object_endpoint(payload: dict) -> dict:
 
 
 @app.local_entrypoint()
-def main(image_path: str, mode: str = "porch"):
+def main(image_path: str, mode: str = "porch", object_type: str = ""):
     """CLI for ad-hoc testing.
 
     Usage (porch detection):
         modal run modal_app/inference.py::main --image-path data/test_images/example.jpg
 
-    Usage (dropped object detection):
-        modal run modal_app/inference.py::main --image-path data/test_images/example.jpg --mode dropped-object
+    Usage (dropped object grasp planning):
+        modal run modal_app/inference.py::main --image-path data/test_images/example.jpg --mode dropped-object --object-type mug
     """
     with open(image_path, "rb") as f:
         image_b64 = base64.b64encode(f.read()).decode("ascii")
@@ -325,16 +343,20 @@ def main(image_path: str, mode: str = "porch"):
     vision = PorchVision()
 
     if mode == "dropped-object":
-        result = vision.reason.remote(image_b64, DROPPED_OBJECT_PROMPT)
+        if not object_type:
+            print("Error: --object-type required for dropped-object mode")
+            return
+
+        result = vision.reason.remote(image_b64, DROPPED_OBJECT_PROMPT, object_type)
         detection = parse_dropped_object_response(result["raw_response"])
 
-        print("\n=== Dropped Object Detection Result ===")
+        print("\n=== Dropped Object Grasp Planning Result ===")
         print(f"Object Type:    {detection.object_type}")
-        print(f"Description:    {detection.object_description}")
         print(f"Location:       {detection.location}")
         print(f"Surface Type:   {detection.surface_type}")
         print(f"Obstacles:      {detection.obstacles}")
         print(f"Grasp Point:    {detection.grasp_point}")
+        print(f"Approach Angle: {detection.approach_angle}")
         print(f"Confidence:     {detection.confidence}")
         print(f"Reasoning:      {detection.reasoning}")
         print(f"Latency:        {result['latency_ms']}ms")
