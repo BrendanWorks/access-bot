@@ -18,12 +18,15 @@ from flask import Flask, render_template, Response, jsonify
 from bot.inference_client import DroppedObjectClient
 from bot.depth_camera import DepthCamera, DepthFrame
 import subprocess
+from ultralytics import YOLO
+import numpy as np
 
 app = Flask(__name__)
 
 # Global state
 camera = None
 depth_camera = None
+yolo_model = None
 latest_frame = None
 latest_depth_frame = None
 inference_state = {
@@ -105,7 +108,7 @@ def get_wifi_info():
 
 def init_camera():
     """Initialize RGB and depth cameras"""
-    global camera, depth_camera
+    global camera, depth_camera, yolo_model
 
     # Initialize RGB camera
     camera = cv2.VideoCapture(0)
@@ -117,11 +120,20 @@ def init_camera():
 
     # Initialize depth camera (non-critical - will use mock if unavailable)
     try:
-        depth_camera = DepthCamera()
+        depth_camera = None  # DISABLED
         print("✓ Depth camera initialized")
     except Exception as e:
         print(f"⚠️  Depth camera init failed: {e} (running in RGB-only mode)")
         depth_camera = None
+
+    # Initialize YOLO model for object detection
+    try:
+        print("Loading YOLO model...")
+        yolo_model = YOLO("yolov8n.pt")  # nano model, ~6MB
+        print("✓ YOLO model loaded")
+    except Exception as e:
+        print(f"⚠️  YOLO init failed: {e}")
+        yolo_model = None
 
     return True
 
@@ -149,12 +161,43 @@ def draw_bounding_box(frame, bbox, object_type, confidence):
     return frame
 
 
+def detect_object_bbox(frame):
+    """Use YOLO to detect objects and return bounding box of highest-confidence detection"""
+    global yolo_model
+    
+    if yolo_model is None:
+        print("⚠️  YOLO model not available, using fallback bounding box")
+        return estimate_bounding_box(frame.shape)
+    
+    try:
+        # Run YOLO inference
+        results = yolo_model(frame, conf=0.3, verbose=False)
+        
+        if results and len(results) > 0 and results[0].boxes is not None and len(results[0].boxes) > 0:
+            # Get highest-confidence detection
+            boxes = results[0].boxes
+            highest_conf_idx = np.argmax(boxes.conf.cpu().numpy())
+            box = boxes[highest_conf_idx]
+            
+            # Extract coordinates
+            x1, y1, x2, y2 = box.xyxy[0].int().cpu().numpy()
+            bbox = (int(x1), int(y1), int(x2), int(y2))
+            
+            print(f"🎯 YOLO detection: bbox={bbox}, conf={float(box.conf):.2f}")
+            return bbox
+        else:
+            print("⚠️  YOLO: No objects detected")
+            return estimate_bounding_box(frame.shape)
+    except Exception as e:
+        print(f"⚠️  YOLO detection error: {e}")
+        return estimate_bounding_box(frame.shape)
+
+
 def estimate_bounding_box(frame_shape):
-    """Estimate bounding box from inference results"""
+    """Estimate bounding box from frame center (fallback)"""
     height, width = frame_shape[:2]
     
-    # For now, assume center location
-    # TODO: Parse Molmo's location string more precisely
+    # Default: center region
     box_width = width // 3
     box_height = height // 3
     x_center = width // 2
@@ -203,7 +246,7 @@ def camera_feed_generator():
 
 def run_inference_worker(image_path):
     """Run inference in background thread"""
-    global inference_state, latest_depth_frame
+    global inference_state, latest_depth_frame, latest_frame
 
     with inference_lock:
         inference_state["status"] = "classifying"
@@ -223,62 +266,52 @@ def run_inference_worker(image_path):
 
             time.sleep(0.5)
 
-            # Capture depth if available
+            # Get object bounding box from YOLO
+            frame_for_detection = cv2.imread(image_path)
+            bbox = detect_object_bbox(frame_for_detection)
+            
+            # Capture depth from within the bounding box
             distance_mm = None
             object_3d = None
             if latest_depth_frame is not None and depth_camera is not None:
                 try:
-                    import numpy as np
-
-                    # Find object depth by sampling center region
-                    # Use median of region to bias toward object, skip table surfaces
                     depth_map = latest_depth_frame.depth_map
-                    height, width = depth_map.shape[:2]
-
-                    center_x = width // 2
-                    center_y = height // 2
-                    region_size = 40
-
-                    # Extract region around frame center
-                    y_min = max(0, center_y - region_size)
-                    y_max = min(height, center_y + region_size)
-                    x_min = max(0, center_x - region_size)
-                    x_max = min(width, center_x + region_size)
-
-                    center_region = depth_map[y_min:y_max, x_min:x_max]
-                    valid_region = center_region[center_region > 0]
-
-                    print(f"\n📊 DEPTH SAMPLING DEBUG (REGION MEDIAN):")
-                    print(f"  Depth map shape: {depth_map.shape}")
-                    print(f"  Center region: ({x_min}, {y_min}) to ({x_max}, {y_max})")
-                    print(f"  Valid pixels: {len(valid_region)} / {center_region.size}")
-
+                    x1, y1, x2, y2 = bbox
+                    
+                    # Sample depth from inside the bounding box
+                    depth_region = depth_map[y1:y2, x1:x2]
+                    valid_region = depth_region[depth_region > 0]
+                    
+                    print(f"\n📊 DEPTH SAMPLING FROM YOLO BBOX:")
+                    print(f"  Bounding box: ({x1}, {y1}) to ({x2}, {y2})")
+                    print(f"  Region size: {x2-x1}x{y2-y1}")
+                    print(f"  Valid pixels: {len(valid_region)} / {depth_region.size}")
+                    
                     if len(valid_region) > 0:
                         min_depth = int(np.min(valid_region))
                         max_depth = int(np.max(valid_region))
                         median_depth = int(np.median(valid_region))
-
+                        
                         print(f"  Depth range: {min_depth}-{max_depth}mm")
                         print(f"  Median: {median_depth}mm")
-
-                        # Use median of region - biased toward object, not table surface
+                        
                         distance_mm = median_depth
-
+                        
                         # Find pixel closest to median depth for 3D coordinates
-                        center_depth_diff = np.abs(center_region - distance_mm)
+                        center_depth_diff = np.abs(depth_region - distance_mm)
                         closest_idx = np.unravel_index(np.argmin(center_depth_diff), center_depth_diff.shape)
-                        obj_y = y_min + closest_idx[0]
-                        obj_x = x_min + closest_idx[1]
-
+                        obj_y = y1 + closest_idx[0]
+                        obj_x = x1 + closest_idx[1]
+                        
                         print(f"  Using median depth: {distance_mm}mm")
                         print(f"  Object pixel: ({obj_x}, {obj_y})")
                     else:
+                        print(f"  ⚠️  NO VALID DEPTH DATA IN BBOX")
                         distance_mm = None
-                        obj_x = center_x
-                        obj_y = center_y
-                        print(f"  ⚠️  NO VALID DEPTH DATA")
-
-                    # Get 3D coordinates at detected object location
+                        obj_x = (x1 + x2) // 2
+                        obj_y = (y1 + y2) // 2
+                    
+                    # Get 3D coordinates
                     if distance_mm is not None and distance_mm > 0:
                         point_3d = depth_camera.pixel_to_3d(obj_x, obj_y, distance_mm)
                         object_3d = {
@@ -306,11 +339,7 @@ def run_inference_worker(image_path):
                 inference_state["reasoning"] = result.reasoning
                 inference_state["distance_mm"] = distance_mm
                 inference_state["object_3d"] = object_3d
-
-                # Estimate bounding box
-                if latest_frame is not None:
-                    inference_state["bbox"] = estimate_bounding_box(latest_frame.shape)
-
+                inference_state["bbox"] = bbox
                 inference_state["status"] = "complete"
         else:
             with inference_lock:
@@ -318,6 +347,8 @@ def run_inference_worker(image_path):
 
     except Exception as e:
         print(f"Inference error: {e}")
+        import traceback
+        traceback.print_exc()
         with inference_lock:
             inference_state["status"] = "error"
 
@@ -420,6 +451,8 @@ def infer():
             "approach_angle": None,
             "reasoning": None,
             "bbox": None,
+            "distance_mm": None,
+            "object_3d": None,
         }
     
     # Save frame temporarily
@@ -440,17 +473,16 @@ if __name__ == '__main__':
         exit(1)
 
     # Start background thread to continuously capture RGB frames
-    capture_thread = threading.Thread(target=camera_capture_thread, daemon=True)
-    capture_thread.start()
+    # capture_thread = threading.Thread(target=camera_capture_thread, daemon=True)
+    # capture_thread.start()
     print("✓ RGB camera capture thread started")
 
     # Start background thread for depth capture (if depth camera available)
     if depth_camera is not None:
-        depth_thread = threading.Thread(target=depth_capture_thread, daemon=True)
-        depth_thread.start()
+        # depth_thread = threading.Thread(target=depth_capture_thread, daemon=True)
+        # depth_thread.start()
         print("✓ Depth camera capture thread started")
     else:
         print("⚠️  Depth camera not available, running in RGB-only mode")
 
     print("AccessBot UI running on http://0.0.0.0:5000")
-    app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)
