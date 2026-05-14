@@ -238,30 +238,51 @@ def run_inference_worker(image_path):
                     # Get all valid depths
                     valid_depths = depth_map[depth_map > 0]  # Exclude zeros (invalid)
 
+                    print(f"\n📊 DEPTH SAMPLING DEBUG:")
+                    print(f"  Depth map shape: {depth_map.shape}")
+                    print(f"  Valid pixels: {len(valid_depths)} / {depth_map.size}")
+
                     if len(valid_depths) > 0:
+                        min_depth = int(np.min(valid_depths))
+                        max_depth = int(np.max(valid_depths))
+                        mean_depth = int(np.mean(valid_depths))
+                        p15 = int(np.percentile(valid_depths, 15))
+                        p50 = int(np.percentile(valid_depths, 50))
+
+                        print(f"  Depth range: {min_depth}-{max_depth}mm")
+                        print(f"  Mean: {mean_depth}mm, Median (p50): {p50}mm")
+                        print(f"  15th percentile: {p15}mm")
+
                         # Use 15th percentile instead of absolute minimum
                         # This skips the closest surfaces (table, floor) and finds the object
-                        distance_mm = int(np.percentile(valid_depths, 15))
+                        distance_mm = p15
 
                         # Find a pixel with this depth (or close to it)
                         # Search for pixels within 50mm of target depth
                         target_range = (distance_mm - 50, distance_mm + 50)
                         object_mask = (depth_map >= target_range[0]) & (depth_map <= target_range[1])
                         object_coords = np.where(object_mask)
+                        pixels_in_range = len(object_coords[0])
 
-                        if len(object_coords[0]) > 0:
+                        print(f"  Target range: {target_range[0]}-{target_range[1]}mm")
+                        print(f"  Pixels in target range: {pixels_in_range}")
+
+                        if pixels_in_range > 0:
                             # Use center of detected object region
                             obj_y = int(np.mean(object_coords[0]))
                             obj_x = int(np.mean(object_coords[1]))
+                            print(f"  Object center: ({obj_x}, {obj_y})")
                         else:
                             # Fallback to center if no match found
                             obj_x = width // 2
                             obj_y = height // 2
+                            print(f"  No pixels in range, using frame center: ({obj_x}, {obj_y})")
                     else:
                         # No valid depth data
                         distance_mm = None
                         obj_x = width // 2
                         obj_y = height // 2
+                        print(f"  ❌ NO VALID DEPTH DATA")
 
                     # Get 3D coordinates at detected object location
                     if distance_mm is not None and distance_mm > 0:
@@ -271,7 +292,10 @@ def run_inference_worker(image_path):
                             "y_mm": round(point_3d.y_mm, 1),
                             "z_mm": round(point_3d.z_mm, 1),
                         }
-                        print(f"✓ Depth: {distance_mm}mm (15th percentile at pixel {obj_x}, {obj_y})")
+                        print(f"✓ FINAL: {distance_mm}mm ({distance_mm/1000:.2f}m) at pixel ({obj_x}, {obj_y})")
+                        print(f"  3D coords: X={point_3d.x_mm:.1f}, Y={point_3d.y_mm:.1f}, Z={point_3d.z_mm:.1f}")
+                    else:
+                        print(f"✗ No depth measurement")
                 except Exception as e:
                     print(f"⚠️  Depth calculation error: {e}")
                     import traceback
