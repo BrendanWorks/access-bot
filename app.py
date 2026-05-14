@@ -230,26 +230,31 @@ def run_inference_worker(image_path):
                 try:
                     import numpy as np
 
-                    # Find closest object anywhere in the depth map
-                    # (Objects could be positioned anywhere in the frame)
+                    # Find object depth using percentile (not absolute minimum)
+                    # This avoids measuring table/floor surfaces and finds the actual object
                     depth_map = latest_depth_frame.depth_map
                     height, width = depth_map.shape[:2]
 
-                    # Get all valid depths and find the minimum (closest object)
+                    # Get all valid depths
                     valid_depths = depth_map[depth_map > 0]  # Exclude zeros (invalid)
 
                     if len(valid_depths) > 0:
-                        # Find the minimum depth (closest object in entire frame)
-                        distance_mm = int(np.min(valid_depths))
+                        # Use 15th percentile instead of absolute minimum
+                        # This skips the closest surfaces (table, floor) and finds the object
+                        distance_mm = int(np.percentile(valid_depths, 15))
 
-                        # Find the pixel location of the closest point
-                        closest_mask = (depth_map == distance_mm)
-                        closest_coords = np.where(closest_mask)
-                        if len(closest_coords[0]) > 0:
-                            # Use the first pixel with minimum depth
-                            obj_y = closest_coords[0][0]
-                            obj_x = closest_coords[1][0]
+                        # Find a pixel with this depth (or close to it)
+                        # Search for pixels within 50mm of target depth
+                        target_range = (distance_mm - 50, distance_mm + 50)
+                        object_mask = (depth_map >= target_range[0]) & (depth_map <= target_range[1])
+                        object_coords = np.where(object_mask)
+
+                        if len(object_coords[0]) > 0:
+                            # Use center of detected object region
+                            obj_y = int(np.mean(object_coords[0]))
+                            obj_x = int(np.mean(object_coords[1]))
                         else:
+                            # Fallback to center if no match found
                             obj_x = width // 2
                             obj_y = height // 2
                     else:
@@ -266,7 +271,7 @@ def run_inference_worker(image_path):
                             "y_mm": round(point_3d.y_mm, 1),
                             "z_mm": round(point_3d.z_mm, 1),
                         }
-                        print(f"✓ Depth: {distance_mm}mm (closest in frame at pixel {obj_x}, {obj_y})")
+                        print(f"✓ Depth: {distance_mm}mm (15th percentile at pixel {obj_x}, {obj_y})")
                 except Exception as e:
                     print(f"⚠️  Depth calculation error: {e}")
                     import traceback
