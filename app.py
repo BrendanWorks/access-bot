@@ -205,6 +205,21 @@ def video_feed():
                     mimetype='multipart/x-mixed-replace; boundary=frame')
 
 
+@app.route('/api/frame')
+def get_frame():
+    """Return the latest frame as a single JPEG for img tag polling"""
+    global latest_frame
+
+    if latest_frame is None:
+        return jsonify({"error": "No frame available"}), 400
+
+    ret, buffer = cv2.imencode('.jpg', latest_frame)
+    if not ret:
+        return jsonify({"error": "Failed to encode frame"}), 500
+
+    return Response(buffer.tobytes(), mimetype='image/jpeg')
+
+
 @app.route('/api/state')
 def get_state():
     with inference_lock:

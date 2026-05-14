@@ -329,7 +329,7 @@
         
         <div class="right-panel">
             <div class="video-container">
-                <img id="video_feed" src="/video_feed" alt="Camera feed">
+                <img id="video_feed" src="/api/frame" alt="Camera feed">
             </div>
             
             <div class="controls">
@@ -350,6 +350,14 @@
         const resultsPanel = document.getElementById('results-panel');
         const wifiInfo = document.getElementById('wifi-info');
         const wifiSsid = document.getElementById('wifi-ssid');
+        const videoFeed = document.getElementById('video_feed');
+
+        // Reload frame every 100ms (~10 FPS)
+        setInterval(() => {
+            if (videoFeed) {
+                videoFeed.src = `/api/frame?t=${Date.now()}`;
+            }
+        }, 100);
         
         const stateIcons = {
             classify: document.getElementById('state-classify-icon'),
