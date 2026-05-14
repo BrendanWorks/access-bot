@@ -230,45 +230,53 @@ def run_inference_worker(image_path):
                 try:
                     import numpy as np
 
-                    # Measure depth at exact frame center
-                    # If object is centered, the center pixel should be on the object
+                    # Find object depth by sampling center region
+                    # Use median of region to bias toward object, skip table surfaces
                     depth_map = latest_depth_frame.depth_map
                     height, width = depth_map.shape[:2]
 
                     center_x = width // 2
                     center_y = height // 2
+                    region_size = 40
 
-                    # Get depth at exact center pixel
-                    center_depth = int(depth_map[center_y, center_x])
+                    # Extract region around frame center
+                    y_min = max(0, center_y - region_size)
+                    y_max = min(height, center_y + region_size)
+                    x_min = max(0, center_x - region_size)
+                    x_max = min(width, center_x + region_size)
 
-                    print(f"\n📊 DEPTH SAMPLING DEBUG (CENTER PIXEL):")
+                    center_region = depth_map[y_min:y_max, x_min:x_max]
+                    valid_region = center_region[center_region > 0]
+
+                    print(f"\n📊 DEPTH SAMPLING DEBUG (REGION MEDIAN):")
                     print(f"  Depth map shape: {depth_map.shape}")
-                    print(f"  Center pixel: ({center_x}, {center_y})")
-                    print(f"  Depth at center: {center_depth}mm")
+                    print(f"  Center region: ({x_min}, {y_min}) to ({x_max}, {y_max})")
+                    print(f"  Valid pixels: {len(valid_region)} / {center_region.size}")
 
-                    if center_depth > 0:
-                        distance_mm = center_depth
-                        obj_x = center_x
-                        obj_y = center_y
+                    if len(valid_region) > 0:
+                        min_depth = int(np.min(valid_region))
+                        max_depth = int(np.max(valid_region))
+                        median_depth = int(np.median(valid_region))
 
-                        # Show context: depth range in surrounding region
-                        region_size = 40
-                        y_min = max(0, center_y - region_size)
-                        y_max = min(height, center_y + region_size)
-                        x_min = max(0, center_x - region_size)
-                        x_max = min(width, center_x + region_size)
-                        region = depth_map[y_min:y_max, x_min:x_max]
-                        valid_region = region[region > 0]
-                        if len(valid_region) > 0:
-                            print(f"  Region depth range: {int(np.min(valid_region))}-{int(np.max(valid_region))}mm")
+                        print(f"  Depth range: {min_depth}-{max_depth}mm")
+                        print(f"  Median: {median_depth}mm")
 
-                        print(f"  Using center pixel depth: {distance_mm}mm")
+                        # Use median of region - biased toward object, not table surface
+                        distance_mm = median_depth
+
+                        # Find pixel closest to median depth for 3D coordinates
+                        center_depth_diff = np.abs(center_region - distance_mm)
+                        closest_idx = np.unravel_index(np.argmin(center_depth_diff), center_depth_diff.shape)
+                        obj_y = y_min + closest_idx[0]
+                        obj_x = x_min + closest_idx[1]
+
+                        print(f"  Using median depth: {distance_mm}mm")
+                        print(f"  Object pixel: ({obj_x}, {obj_y})")
                     else:
-                        # Invalid depth at center, try nearby pixels
                         distance_mm = None
                         obj_x = center_x
                         obj_y = center_y
-                        print(f"  ⚠️  INVALID DEPTH AT CENTER PIXEL")
+                        print(f"  ⚠️  NO VALID DEPTH DATA")
 
                     # Get 3D coordinates at detected object location
                     if distance_mm is not None and distance_mm > 0:
