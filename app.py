@@ -1,3 +1,14 @@
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+# Load .env FIRST, before importing modules that need environment variables
+env_file = Path.cwd() / ".env"
+if env_file.exists():
+    load_dotenv(env_file, override=True)
+else:
+    load_dotenv(override=True)
+
 import cv2
 import base64
 import json
@@ -5,11 +16,7 @@ import threading
 import time
 from flask import Flask, render_template, Response, jsonify
 from bot.inference_client import DroppedObjectClient
-import os
-from dotenv import load_dotenv
 import subprocess
-
-load_dotenv()
 
 app = Flask(__name__)
 
