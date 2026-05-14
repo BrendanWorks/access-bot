@@ -230,33 +230,31 @@ def run_inference_worker(image_path):
                 try:
                     import numpy as np
 
-                    # Sample depth from center region (40% of frame width/height)
-                    # This finds the closest object in the center area, not just a single pixel
+                    # Find closest object anywhere in the depth map
+                    # (Objects could be positioned anywhere in the frame)
                     depth_map = latest_depth_frame.depth_map
                     height, width = depth_map.shape[:2]
 
-                    # Define center region (40% of frame size)
-                    region_width = max(int(width * 0.4), 1)
-                    region_height = max(int(height * 0.4), 1)
-                    x_start = max(width // 2 - region_width // 2, 0)
-                    x_end = min(width // 2 + region_width // 2, width)
-                    y_start = max(height // 2 - region_height // 2, 0)
-                    y_end = min(height // 2 + region_height // 2, height)
-
-                    # Get minimum depth in region (closest object)
-                    region = depth_map[y_start:y_end, x_start:x_end]
-                    valid_depths = region[region > 0]  # Exclude zeros (invalid)
+                    # Get all valid depths and find the minimum (closest object)
+                    valid_depths = depth_map[depth_map > 0]  # Exclude zeros (invalid)
 
                     if len(valid_depths) > 0:
-                        # Use minimum depth (closest object in region)
+                        # Find the minimum depth (closest object in entire frame)
                         distance_mm = int(np.min(valid_depths))
-                        # Find pixel location of this minimum depth
-                        min_loc = np.unravel_index(np.argmin(region), region.shape)
-                        obj_y = y_start + min_loc[0]
-                        obj_x = x_start + min_loc[1]
+
+                        # Find the pixel location of the closest point
+                        closest_mask = (depth_map == distance_mm)
+                        closest_coords = np.where(closest_mask)
+                        if len(closest_coords[0]) > 0:
+                            # Use the first pixel with minimum depth
+                            obj_y = closest_coords[0][0]
+                            obj_x = closest_coords[1][0]
+                        else:
+                            obj_x = width // 2
+                            obj_y = height // 2
                     else:
-                        # Fallback to center point if region is invalid
-                        distance_mm = depth_camera.center_distance_mm(depth_map)
+                        # No valid depth data
+                        distance_mm = None
                         obj_x = width // 2
                         obj_y = height // 2
 
@@ -268,7 +266,7 @@ def run_inference_worker(image_path):
                             "y_mm": round(point_3d.y_mm, 1),
                             "z_mm": round(point_3d.z_mm, 1),
                         }
-                        print(f"✓ Depth: {distance_mm}mm at object ({obj_x}, {obj_y}) in region ({x_start}-{x_end}, {y_start}-{y_end})")
+                        print(f"✓ Depth: {distance_mm}mm (closest in frame at pixel {obj_x}, {obj_y})")
                 except Exception as e:
                     print(f"⚠️  Depth calculation error: {e}")
                     import traceback
