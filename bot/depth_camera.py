@@ -123,8 +123,12 @@ class DepthCamera:
         """Initialize using Orbbec's official SDK."""
         import pyorbbecsdk as ob
 
-        # Initialize SDK
-        ob.set_logger_severity(ob.OBLogSeverity.OB_LOG_SEVERITY_INFO)
+        # Initialize SDK (set logger if available)
+        try:
+            ob.set_logger_severity(ob.OBLogSeverity.OB_LOG_SEVERITY_INFO)
+        except AttributeError:
+            # Logger severity not available in this version
+            pass
 
         # Create context and query devices
         ctx = ob.Context()
