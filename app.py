@@ -40,6 +40,22 @@ inference_lock = threading.Lock()
 # Initialize inference client
 inference_client = DroppedObjectClient()
 
+
+def camera_capture_thread():
+    """Background thread to continuously capture frames into latest_frame"""
+    global latest_frame
+
+    while True:
+        try:
+            ret, frame = camera.read()
+            if ret:
+                latest_frame = frame.copy()
+            time.sleep(0.033)  # ~30 FPS
+        except Exception as e:
+            print(f"Camera capture error: {e}")
+            time.sleep(1)
+
+
 def get_wifi_info():
     """Get WiFi network name and signal strength"""
     try:
@@ -272,6 +288,11 @@ if __name__ == '__main__':
     if not init_camera():
         print("Error: Could not initialize camera")
         exit(1)
-    
+
+    # Start background thread to continuously capture frames
+    capture_thread = threading.Thread(target=camera_capture_thread, daemon=True)
+    capture_thread.start()
+    print("✓ Camera capture thread started")
+
     print("AccessBot UI running on http://0.0.0.0:5000")
     app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)
