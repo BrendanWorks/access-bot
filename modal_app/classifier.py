@@ -17,6 +17,7 @@ REASONING text format, since old cached responses may still be in that shape.
 
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Optional
 import json
 import re
 
@@ -54,6 +55,19 @@ class Decision:
     raw_response: str
     description: str = ""
     confidence_score: float = 0.0  # raw float 0.0–1.0
+
+
+@dataclass
+class DroppedObjectDetection:
+    object_type: str  # prescription_bottle|keys|phone|pen|glasses|wallet|other
+    object_description: str
+    location: str
+    surface_type: str  # tile|carpet|hardwood|concrete|other
+    obstacles: str
+    grasp_point: str
+    confidence: float  # 0.0–1.0
+    reasoning: str
+    raw_response: str
 
 
 def parse_response(response: str) -> Decision:
@@ -164,3 +178,37 @@ def _actions_for(classification: Classification, confidence: Confidence) -> list
         return [Action.ALERT_OWNER, Action.AUDIO_WARNING, Action.LOG_EVIDENCE]
 
     return [Action.IDLE]
+
+
+def parse_dropped_object_response(response: str) -> DroppedObjectDetection:
+    """Parse a dropped object detection response into structured data."""
+    # Extract raw JSON without the normalization used for porch security
+    match = re.search(r"\{.*\}", response, re.DOTALL)
+    parsed = {}
+    if match:
+        try:
+            data = json.loads(match.group(0))
+            parsed = {
+                "object_type": str(data.get("object_type", "unknown")).lower().strip(),
+                "object_description": str(data.get("object_description", "")).strip(),
+                "location": str(data.get("location", "")).strip(),
+                "surface_type": str(data.get("surface_type", "unknown")).lower().strip(),
+                "obstacles": str(data.get("obstacles", "")).strip(),
+                "grasp_point": str(data.get("grasp_point", "")).strip(),
+                "confidence": float(data.get("confidence", 0.0)),
+                "reasoning": str(data.get("reasoning", "")).strip(),
+            }
+        except (json.JSONDecodeError, ValueError):
+            pass
+
+    return DroppedObjectDetection(
+        object_type=parsed.get("object_type", "unknown"),
+        object_description=parsed.get("object_description", ""),
+        location=parsed.get("location", ""),
+        surface_type=parsed.get("surface_type", "unknown"),
+        obstacles=parsed.get("obstacles", ""),
+        grasp_point=parsed.get("grasp_point", ""),
+        confidence=parsed.get("confidence", 0.0),
+        reasoning=parsed.get("reasoning", ""),
+        raw_response=response,
+    )

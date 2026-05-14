@@ -6,8 +6,12 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class BotConfig:
-    # Modal endpoint (set via env var after `modal deploy`)
+    # API Keys (set via environment variables — NEVER hardcode secrets)
+    anthropic_api_key: str = os.environ.get("ANTHROPIC_API_KEY", "")
+
+    # Modal endpoints (set via env var after `modal deploy`)
     modal_endpoint_url: str = os.environ.get("PORCH_ENDPOINT_URL", "")
+    dropped_object_endpoint_url: str = os.environ.get("DROPPED_OBJECT_ENDPOINT", "")
 
     # Capture cadence
     reasoning_interval_sec: float = float(os.environ.get("PORCH_INTERVAL", "1.5"))

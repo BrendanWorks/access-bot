@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dropped Object Detection</title>
+<style>
+  :root {
+    --bg: #fafafa;
+    --panel: #fff;
+    --border: #e3e3e3;
+    --text: #1a1a1a;
+    --muted: #6b6b6b;
+    --accent: #0e7c66;
+    --accent-hover: #0a5e4d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  h1 { font-size: 20px; margin: 0; }
+  .endpoint {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, monospace;
+  }
+  main { padding: 24px; max-width: 1400px; margin: 0 auto; }
+
+  .toolbar {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .stats { display: flex; gap: 18px; }
+  .stat {
+    display: flex; flex-direction: column;
+  }
+  .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .stat-value { font-size: 22px; font-weight: 600; }
+
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  button:hover { background: var(--accent-hover); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.secondary { background: #555; }
+  button.secondary:hover { background: #333; }
+  button.danger { background: #c62828; }
+  button.danger:hover { background: #8e1f1f; }
+
+  #drop-zone {
+    background: var(--panel);
+    border: 2px dashed var(--border);
+    border-radius: 8px;
+    padding: 32px;
+    text-align: center;
+    color: var(--muted);
+    margin-bottom: 24px;
+    transition: all 0.15s;
+  }
+  #drop-zone.dragover {
+    border-color: var(--accent);
+    background: #e8f5f1;
+    color: var(--accent);
+  }
+  #drop-zone strong { color: var(--text); }
+
+  table {
+    width: 100%;
+    background: var(--panel);
+    border-collapse: collapse;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  th, td {
+    padding: 10px 12px;
+    text-align: left;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--border);
+  }
+  th {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    background: #f4f4f4;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr.unprocessed td { color: var(--muted); font-style: italic; }
+
+  .thumb {
+    width: 100px;
+    height: 70px;
+    object-fit: cover;
+    border-radius: 4px;
+    background: #ddd;
+    cursor: pointer;
+  }
+  .filename { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; max-width: 220px; word-break: break-all; }
+  .value { color: var(--text); font-size: 12px; }
+  .muted { color: var(--muted); font-size: 12px; }
+
+  .obj-type {
+    display: inline-block;
+    background: #e3f2fd;
+    color: #1565c0;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 12px;
+  }
+
+  .row-actions { display: flex; gap: 4px; }
+  .row-actions button { padding: 4px 8px; font-size: 11px; }
+
+  #status {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    border-radius: 6px;
+    display: none;
+  }
+  #status.error { border-left-color: #c62828; }
+  #status.show { display: block; }
+
+  .empty {
+    text-align: center;
+    padding: 40px;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  #lightbox {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.85);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  #lightbox.show { display: flex; }
+  #lightbox img { max-width: 90vw; max-height: 90vh; border-radius: 8px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🤖 Dropped Object Detection</h1>
+    <div class="endpoint" id="endpoint-display"></div>
+  </div>
+  <div class="actions">
+    <button id="btn-process">Process unprocessed</button>
+    <button id="btn-reprocess" class="secondary">Re-process all</button>
+    <button id="btn-refresh" class="secondary">Refresh</button>
+  </div>
+</header>
+
+<main>
+  <div id="status"></div>
+
+  <div class="toolbar">
+    <div class="stats">
+      <div class="stat"><span class="stat-label">Images</span><span class="stat-value" id="stat-total">0</span></div>
+      <div class="stat"><span class="stat-label">Processed</span><span class="stat-value" id="stat-processed">0</span></div>
+      <div class="stat"><span class="stat-label">Unprocessed</span><span class="stat-value" id="stat-unprocessed">0</span></div>
+    </div>
+  </div>
+
+  <div id="drop-zone">
+    <div><strong>Drag & drop images here</strong> &nbsp; or &nbsp; <a href="#" id="upload-link">click to choose files</a></div>
+    <input id="file-input" type="file" accept="image/jpeg,image/png" multiple style="display:none">
+  </div>
+
+  <div id="table-container"></div>
+</main>
+
+<div id="lightbox"><img id="lightbox-img" alt=""></div>
+
+<script>
+let state = { images: [], stats: {}, endpoint_url: "" };
+
+const $ = s => document.querySelector(s);
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`${res.status}: ${text}`);
+  }
+  return res.json();
+}
+
+function showStatus(msg, isError = false) {
+  const el = $("#status");
+  el.textContent = msg;
+  el.classList.toggle("error", isError);
+  el.classList.add("show");
+}
+function hideStatus() { $("#status").classList.remove("show"); }
+
+function setBusy(busy, msg) {
+  document.querySelectorAll("button").forEach(b => b.disabled = busy);
+  if (busy) showStatus(msg || "Working…");
+  else hideStatus();
+}
+
+function applyState(s) {
+  state = s;
+  $("#endpoint-display").textContent = s.endpoint_url || "(endpoint not set)";
+  $("#stat-total").textContent = s.stats.total;
+  $("#stat-processed").textContent = s.stats.processed;
+  $("#stat-unprocessed").textContent = s.stats.unprocessed;
+  renderTable();
+}
+
+function escapeHtml(t) {
+  if (t === null || t === undefined) return "";
+  return String(t).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function renderTable() {
+  const container = $("#table-container");
+  if (!state.images.length) {
+    container.innerHTML = `<div class="empty">No images yet. Drag some onto the drop zone above.</div>`;
+    return;
+  }
+  const rows = state.images.map(img => {
+    const objType = img.object_type || "—";
+    const conf = img.confidence ? (img.confidence * 100).toFixed(0) + "%" : "—";
+    const rowClass = img.processed ? "" : "unprocessed";
+    return `
+      <tr class="${rowClass}">
+        <td><img class="thumb" src="/image/${encodeURIComponent(img.filename)}" loading="lazy" data-fn="${escapeHtml(img.filename)}"></td>
+        <td class="filename">${escapeHtml(img.filename)}</td>
+        <td><span class="obj-type">${objType}</span></td>
+        <td class="value">${conf}</td>
+        <td class="value">${escapeHtml(img.grasp_point || "—")}</td>
+        <td class="muted">${escapeHtml(img.location || "—")}</td>
+        <td class="muted">${img.latency_ms ? Math.round(img.latency_ms) + "ms" : ""}</td>
+        <td class="row-actions">
+          <button class="secondary" data-action="reprocess" data-fn="${escapeHtml(img.filename)}">↻</button>
+          <button class="danger" data-action="delete" data-fn="${escapeHtml(img.filename)}">×</button>
+        </td>
+      </tr>`;
+  }).join("");
+  container.innerHTML = `<table>
+    <thead><tr>
+      <th></th><th>Filename</th><th>Object</th><th>Confidence</th><th>Grasp Point</th><th>Location</th><th>Latency</th><th></th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+
+  container.querySelectorAll("button[data-action]").forEach(b => {
+    b.addEventListener("click", e => handleRowAction(e.currentTarget.dataset.action, e.currentTarget.dataset.fn));
+  });
+  container.querySelectorAll(".thumb").forEach(t => {
+    t.addEventListener("click", () => openLightbox(t.dataset.fn));
+  });
+}
+
+async function setDroppedObjectMode() {
+  try {
+    await api("/api/mode/dropped-objects", { method: "POST" });
+  } catch (e) {
+    console.error("Failed to set mode:", e);
+  }
+}
+
+async function refresh() {
+  try {
+    const s = await api("/api/state");
+    applyState(s);
+  } catch (e) {
+    showStatus("Could not load state: " + e.message, true);
+  }
+}
+
+async function processUnprocessed() {
+  if (!state.stats.unprocessed) {
+    showStatus("Nothing to process.");
+    return;
+  }
+  setBusy(true, `Processing ${state.stats.unprocessed} image(s)…`);
+  try {
+    const result = await api("/api/process", { method: "POST" });
+    applyState(result.state);
+    if (result.errors.length) {
+      showStatus(`Done with ${result.errors.length} error(s). See terminal for details.`, true);
+    } else {
+      showStatus(`Processed ${result.processed_count} image(s).`);
+      setTimeout(hideStatus, 3000);
+    }
+  } catch (e) {
+    showStatus("Error: " + e.message, true);
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function reprocessAll() {
+  if (!state.images.length) return;
+  if (!confirm(`Re-process all ${state.images.length} images?`)) return;
+  setBusy(true, `Re-processing ${state.images.length} image(s)…`);
+  try {
+    const result = await api("/api/reprocess", { method: "POST" });
+    applyState(result.state);
+    showStatus(`Re-processed ${result.processed_count} image(s).`);
+    setTimeout(hideStatus, 3000);
+  } catch (e) {
+    showStatus("Error: " + e.message, true);
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function handleRowAction(action, filename) {
+  if (action === "delete") {
+    if (!confirm(`Delete ${filename}?`)) return;
+    setBusy(true, `Deleting ${filename}…`);
+    try {
+      const result = await api(`/api/image/${encodeURIComponent(filename)}`, { method: "DELETE" });
+      applyState(result.state);
+      hideStatus();
+    } catch (e) {
+      showStatus("Error: " + e.message, true);
+    } finally {
+      setBusy(false);
+    }
+  } else if (action === "reprocess") {
+    setBusy(true, `Re-processing ${filename}…`);
+    try {
+      const result = await api(`/api/process/${encodeURIComponent(filename)}`, { method: "POST" });
+      applyState(result.state);
+      hideStatus();
+    } catch (e) {
+      showStatus("Error: " + e.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+}
+
+async function uploadFiles(files) {
+  if (!files || !files.length) return;
+  const formData = new FormData();
+  for (const f of files) formData.append("files", f);
+  setBusy(true, `Uploading ${files.length} file(s)…`);
+  try {
+    const result = await api("/api/upload", { method: "POST", body: formData });
+    applyState(result.state);
+    showStatus(`Uploaded: ${result.saved.join(", ")}`);
+    setTimeout(hideStatus, 3000);
+  } catch (e) {
+    showStatus("Upload error: " + e.message, true);
+  } finally {
+    setBusy(false);
+  }
+}
+
+function openLightbox(filename) {
+  $("#lightbox-img").src = `/image/${encodeURIComponent(filename)}`;
+  $("#lightbox").classList.add("show");
+}
+$("#lightbox").addEventListener("click", () => $("#lightbox").classList.remove("show"));
+
+// Drop zone
+const dropZone = $("#drop-zone");
+dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("dragover"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+dropZone.addEventListener("drop", e => {
+  e.preventDefault();
+  dropZone.classList.remove("dragover");
+  uploadFiles(e.dataTransfer.files);
+});
+$("#upload-link").addEventListener("click", e => { e.preventDefault(); $("#file-input").click(); });
+$("#file-input").addEventListener("change", e => uploadFiles(e.target.files));
+
+// Buttons
+$("#btn-process").addEventListener("click", processUnprocessed);
+$("#btn-reprocess").addEventListener("click", reprocessAll);
+$("#btn-refresh").addEventListener("click", refresh);
+
+// Initial load: set mode to dropped-objects and refresh
+(async () => {
+  await setDroppedObjectMode();
+  refresh();
+})();
+</script>
+</body>
+</html>

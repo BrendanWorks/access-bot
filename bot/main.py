@@ -13,10 +13,11 @@ import sys
 import time
 from datetime import datetime
 
+from dotenv import load_dotenv
+
 from .audio import Audio
 from .camera import Camera
 from .client import InferenceResult, ModalClient
-from .config import CONFIG
 from .lights import Lights, RED
 from .motors import Motors
 from .notifier import Notifier
@@ -25,6 +26,27 @@ from .servos import PanTilt
 
 
 def main():
+    # Load environment variables from .env file (safe for systemd)
+    # Search from: current directory, then project root (parent of bot/)
+    from pathlib import Path
+    search_paths = [
+        Path.cwd() / ".env",
+        Path(__file__).parent.parent / ".env",  # project root
+    ]
+    env_file = None
+    for path in search_paths:
+        if path.exists():
+            env_file = path
+            break
+
+    if env_file:
+        load_dotenv(env_file, override=True)
+    else:
+        load_dotenv(override=True)  # Fallback: let load_dotenv search automatically
+
+    # Import CONFIG after loading environment variables
+    from .config import CONFIG
+
     os.makedirs(CONFIG.log_dir, exist_ok=True)
     log_path = os.path.join(CONFIG.log_dir, f"run-{datetime.now():%Y%m%d-%H%M%S}.jsonl")
 

@@ -153,9 +153,15 @@
 
   select {
     border: 1px solid var(--border);
-    padding: 4px 6px;
+    padding: 8px 12px;
     border-radius: 4px;
-    font-size: 12px;
+    font-size: 13px;
+    background: white;
+    cursor: pointer;
+  }
+  #mode-select {
+    font-weight: 500;
+    border-color: var(--accent);
     background: white;
   }
 
@@ -212,6 +218,10 @@
     <div class="endpoint" id="endpoint-display"></div>
   </div>
   <div class="actions">
+    <select id="mode-select" style="margin-right: auto;">
+      <option value="porch">🏠 Porch Security</option>
+      <option value="dropped-objects">🤖 Dropped Objects</option>
+    </select>
     <button id="btn-process">Process unprocessed</button>
     <button id="btn-reprocess" class="secondary">Re-process all</button>
     <button id="btn-refresh" class="secondary">Refresh</button>
@@ -244,7 +254,7 @@
 <script>
 const LABELS = ["", "NORMAL", "DELIVERY", "PICKUP", "SUSPICIOUS", "THEFT", "THEFT_EXTERNAL", "UNKNOWN"];
 const labelDisplay = (l) => l === "THEFT_EXTERNAL" ? "THEFT (external)" : (l || "—");
-let state = { images: [], stats: {}, endpoint_url: "" };
+let state = { images: [], stats: {}, endpoint_url: "", mode: "porch" };
 
 const $ = s => document.querySelector(s);
 
@@ -273,11 +283,12 @@ function setBusy(busy, msg) {
 
 function applyState(s) {
   state = s;
-  $("#endpoint-display").textContent = s.endpoint_url || "(PORCH_ENDPOINT_URL not set)";
+  $("#endpoint-display").textContent = s.endpoint_url || "(endpoint URL not set)";
   $("#stat-total").textContent = s.stats.total;
   $("#stat-processed").textContent = s.stats.processed;
   $("#stat-unprocessed").textContent = s.stats.unprocessed;
   $("#stat-labeled").textContent = s.stats.labeled;
+  $("#mode-select").value = s.mode || "porch";
   const accEl = $("#stat-accuracy");
   if (s.stats.accuracy === null || s.stats.accuracy === undefined) {
     accEl.textContent = "—";
@@ -301,36 +312,63 @@ function renderTable() {
     container.innerHTML = `<div class="empty">No images yet. Drag some onto the drop zone above.</div>`;
     return;
   }
+
+  const isPorch = state.mode === "porch";
   const rows = state.images.map(img => {
-    const predClass = img.predicted ? `pred-${img.predicted}` : "pred-NULL";
-    const predLabel = img.predicted ? `<span class="pred ${predClass}">${img.predicted}</span><span class="conf">${escapeHtml(img.confidence || "")}</span>` : `<span class="pred pred-NULL">—</span>`;
-    const matchSym = img.match === true ? "✅" : img.match === false ? "❌" : "";
-    const options = LABELS.map(l => `<option value="${l}" ${img.ground_truth === l ? "selected" : ""}>${labelDisplay(l)}</option>`).join("");
     const rowClasses = [
       img.is_staged ? "staged" : "",
       img.is_external ? "external" : "",
       img.processed ? "" : "unprocessed",
     ].filter(Boolean).join(" ");
     const filenameMarker = img.is_external ? " 🌐" : (img.is_staged ? " 🎬" : "");
-    return `
-      <tr class="${rowClasses}">
-        <td><img class="thumb" src="/image/${encodeURIComponent(img.filename)}" loading="lazy" data-fn="${escapeHtml(img.filename)}"></td>
-        <td class="filename">${escapeHtml(img.filename)}${filenameMarker}</td>
-        <td>${predLabel}</td>
-        <td><select data-fn="${escapeHtml(img.filename)}" class="gt-select">${options}</select></td>
-        <td class="match">${matchSym}</td>
-        <td class="reasoning">${escapeHtml(img.reasoning || "")}</td>
-        <td class="latency">${img.latency_ms ? Math.round(img.latency_ms) + "ms" : ""}</td>
-        <td class="row-actions">
-          <button class="secondary" data-action="reprocess" data-fn="${escapeHtml(img.filename)}">↻</button>
-          <button class="danger" data-action="delete" data-fn="${escapeHtml(img.filename)}">×</button>
-        </td>
-      </tr>`;
+
+    if (isPorch) {
+      const predClass = img.predicted ? `pred-${img.predicted}` : "pred-NULL";
+      const predLabel = img.predicted ? `<span class="pred ${predClass}">${img.predicted}</span><span class="conf">${escapeHtml(img.confidence || "")}</span>` : `<span class="pred pred-NULL">—</span>`;
+      const matchSym = img.match === true ? "✅" : img.match === false ? "❌" : "";
+      const options = LABELS.map(l => `<option value="${l}" ${img.ground_truth === l ? "selected" : ""}>${labelDisplay(l)}</option>`).join("");
+      return `
+        <tr class="${rowClasses}">
+          <td><img class="thumb" src="/image/${encodeURIComponent(img.filename)}" loading="lazy" data-fn="${escapeHtml(img.filename)}"></td>
+          <td class="filename">${escapeHtml(img.filename)}${filenameMarker}</td>
+          <td>${predLabel}</td>
+          <td><select data-fn="${escapeHtml(img.filename)}" class="gt-select">${options}</select></td>
+          <td class="match">${matchSym}</td>
+          <td class="reasoning">${escapeHtml(img.reasoning || "")}</td>
+          <td class="latency">${img.latency_ms ? Math.round(img.latency_ms) + "ms" : ""}</td>
+          <td class="row-actions">
+            <button class="secondary" data-action="reprocess" data-fn="${escapeHtml(img.filename)}">↻</button>
+            <button class="danger" data-action="delete" data-fn="${escapeHtml(img.filename)}">×</button>
+          </td>
+        </tr>`;
+    } else {
+      // Dropped objects mode
+      const objType = img.object_type || "—";
+      const grasp = img.grasp_point ? "✓" : "—";
+      const conf = img.confidence ? (img.confidence * 100).toFixed(0) + "%" : "—";
+      return `
+        <tr class="${rowClasses}">
+          <td><img class="thumb" src="/image/${encodeURIComponent(img.filename)}" loading="lazy" data-fn="${escapeHtml(img.filename)}"></td>
+          <td class="filename">${escapeHtml(img.filename)}${filenameMarker}</td>
+          <td><span class="pred pred-NORMAL">${objType}</span></td>
+          <td>${conf}</td>
+          <td>${grasp}</td>
+          <td class="reasoning">${escapeHtml(img.location || "—")}</td>
+          <td class="latency">${img.latency_ms ? Math.round(img.latency_ms) + "ms" : ""}</td>
+          <td class="row-actions">
+            <button class="secondary" data-action="reprocess" data-fn="${escapeHtml(img.filename)}">↻</button>
+            <button class="danger" data-action="delete" data-fn="${escapeHtml(img.filename)}">×</button>
+          </td>
+        </tr>`;
+    }
   }).join("");
+
+  const headers = isPorch
+    ? `<th></th><th>Filename</th><th>Predicted</th><th>Ground Truth</th><th>Match</th><th>Reasoning</th><th>Latency</th><th></th>`
+    : `<th></th><th>Filename</th><th>Object</th><th>Confidence</th><th>Grasp</th><th>Location</th><th>Latency</th><th></th>`;
+
   container.innerHTML = `<table>
-    <thead><tr>
-      <th></th><th>Filename</th><th>Predicted</th><th>Ground Truth</th><th>Match</th><th>Reasoning</th><th>Latency</th><th></th>
-    </tr></thead>
+    <thead><tr>${headers}</tr></thead>
     <tbody>${rows}</tbody>
   </table>`;
 
@@ -467,6 +505,21 @@ dropZone.addEventListener("drop", e => {
 });
 $("#upload-link").addEventListener("click", e => { e.preventDefault(); $("#file-input").click(); });
 $("#file-input").addEventListener("change", e => uploadFiles(e.target.files));
+
+// Mode selector
+$("#mode-select").addEventListener("change", async (e) => {
+  const newMode = e.target.value;
+  try {
+    setBusy(true, `Switching to ${newMode === "porch" ? "Porch Security" : "Dropped Objects"} mode…`);
+    const s = await api(`/api/mode/${newMode}`, { method: "POST" });
+    applyState(s);
+    setTimeout(hideStatus, 1000);
+  } catch (err) {
+    showStatus("Error: " + err.message, true);
+  } finally {
+    setBusy(false);
+  }
+});
 
 // Buttons
 $("#btn-process").addEventListener("click", processUnprocessed);

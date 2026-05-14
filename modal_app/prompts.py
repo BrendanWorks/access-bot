@@ -74,3 +74,32 @@ SCENE_DESCRIPTION_PROMPT = """You are observing a residential porch. Describe wh
 4. What is the apparent intent of the activity (delivery, pickup, theft, normal passage)?
 
 Be specific about positions, movements, and observable behaviors. Do not speculate beyond what is visible."""
+
+
+# --------------------------------------------------------------------------
+# Dropped Object Detection & Retrieval
+# --------------------------------------------------------------------------
+
+DROPPED_OBJECT_PROMPT = """You are analyzing a floor/surface image to help a mobile robot retrieve a dropped object.
+
+CRITICAL: Look carefully at the ACTUAL object in the image. Do NOT default to "prescription_bottle."
+
+ANALYZE IN THIS ORDER:
+1. **Identify the object**: What specific object is this? Look at its shape, size, material, color, and any visible text or labels. Is it a banana, flashlight, game controller, phone, pen, scissors, spoon, remote control, tape, glasses, keys, or something else? Be explicit about what makes it that specific object, not a prescription bottle.
+2. **Locate it precisely**: Describe its actual position in the image. What landmarks or furniture do you actually see? Do not invent furniture. Estimate distance from camera (2 feet, 5 feet, etc.).
+3. **Surface and obstacles**: What surface is it actually on? (tile, carpet, hardwood, concrete, or other?) What obstacles or clutter are actually visible blocking access?
+4. **Grasp strategy**: Where should the gripper approach from based on the object's actual shape and position?
+5. **Confidence**: How confident are you in this identification and retrieval? (High = clear object, accessible. Medium = some ambiguity or clutter. Low = unclear or blocked.)
+
+Respond in JSON:
+{
+  "object_type": "banana|flashlight|game_controller|phone|pen|scissors|spoon|remote_control|tape|glasses|keys|prescription_bottle|other",
+  "object_description": "detailed description of what you actually see",
+  "location": "description of actual position and estimated distance",
+  "surface_type": "tile|carpet|hardwood|concrete|other",
+  "obstacles": "description of actual obstacles or clutter visible",
+  "grasp_point": "where gripper should approach based on actual object shape",
+  "confidence": 0.0-1.0,
+  "reasoning": "why this confidence level"
+}
+"""
