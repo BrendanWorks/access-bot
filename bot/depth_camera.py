@@ -121,22 +121,62 @@ class DepthCamera:
 
     def _init_pyorbbecsdk(self):
         """Initialize using Orbbec's official SDK."""
+        import pyorbbecsdk as ob
+
         # Initialize SDK
         ob.set_logger_severity(ob.OBLogSeverity.OB_LOG_SEVERITY_INFO)
 
-        # Get device list
-        device_list = ob.query_devices()
-        if device_list.get_device_count() == 0:
-            raise RuntimeError("No Astra devices found")
+        # Create context and query devices
+        ctx = ob.Context()
+        device_list = ctx.query_devices()
 
-        # Open first device
-        self._device = device_list.get_device(0)
+        # Try to get first device - pyorbbecsdk API supports iteration
+        device = None
+        device_index = 0
+
+        # Pattern 1: Try iteration (most common)
+        try:
+            for dev in device_list:
+                device = dev
+                break  # Get first device
+            if device:
+                print(f"  ✓ Got device via iteration (index {device_index})")
+        except (TypeError, StopIteration):
+            pass
+
+        # Pattern 2: Try indexing if iteration didn't work
+        if device is None:
+            try:
+                device = device_list[0]
+                print(f"  ✓ Got device via indexing [0]")
+            except (TypeError, IndexError):
+                pass
+
+        # Pattern 3: Try get_device_by_index method
+        if device is None:
+            try:
+                device = device_list.get_device_by_index(0)
+                print(f"  ✓ Got device via get_device_by_index(0)")
+            except AttributeError:
+                pass
+
+        # If all patterns failed, raise error
+        if device is None:
+            raise RuntimeError(
+                "Could not enumerate Astra devices. "
+                "Check: (1) USB connection, (2) udev rules, (3) pyorbbecsdk installation"
+            )
+
+        self._device = device
 
         # Enable depth stream
-        config = ob.StreamProfileFactory.create_stream_profile(
-            ob.OBStreamType.OB_STREAM_DEPTH
-        )
-        self._device.start(config)
+        try:
+            config = ob.StreamProfileFactory.create_stream_profile(
+                ob.OBStreamType.OB_STREAM_DEPTH
+            )
+            self._device.start(config)
+        except Exception as e:
+            raise RuntimeError(f"Failed to start depth stream: {e}")
 
     def _init_openni2(self):
         """Initialize using OpenNI2."""
