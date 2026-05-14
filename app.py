@@ -263,8 +263,8 @@ def run_inference_worker(image_path):
                         print(f"  Depth range in region: {min_region}-{max_region}mm")
                         print(f"  Mean: {mean_region}mm, Median: {median_region}mm")
 
-                        # Use median of center region - robust to outliers
-                        distance_mm = median_region
+                        # Use minimum depth in center region - the object should be closest
+                        distance_mm = min_region
 
                         # Find the pixel(s) with depth closest to median
                         # This helps position 3D coordinates at actual object
