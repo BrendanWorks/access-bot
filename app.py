@@ -473,8 +473,8 @@ if __name__ == '__main__':
         exit(1)
 
     # Start background thread to continuously capture RGB frames
-    # capture_thread = threading.Thread(target=camera_capture_thread, daemon=True)
-    # capture_thread.start()
+    capture_thread = threading.Thread(target=camera_capture_thread, daemon=True)
+    capture_thread.start()
     print("✓ RGB camera capture thread started")
 
     # Start background thread for depth capture (if depth camera available)
