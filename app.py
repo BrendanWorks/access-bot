@@ -16,13 +16,16 @@ import threading
 import time
 from flask import Flask, render_template, Response, jsonify
 from bot.inference_client import DroppedObjectClient
+from bot.depth_camera import DepthCamera, DepthFrame
 import subprocess
 
 app = Flask(__name__)
 
 # Global state
 camera = None
+depth_camera = None
 latest_frame = None
+latest_depth_frame = None
 inference_state = {
     "status": "idle",  # idle, classifying, planning, complete
     "object_type": None,
@@ -34,6 +37,8 @@ inference_state = {
     "approach_angle": None,
     "reasoning": None,
     "bbox": None,  # (x1, y1, x2, y2)
+    "distance_mm": None,  # Distance to object center (mm)
+    "object_3d": None,  # 3D coordinates {x_mm, y_mm, z_mm}
 }
 inference_lock = threading.Lock()
 
@@ -42,7 +47,7 @@ inference_client = DroppedObjectClient()
 
 
 def camera_capture_thread():
-    """Background thread to continuously capture frames into latest_frame"""
+    """Background thread to continuously capture RGB frames into latest_frame"""
     global latest_frame
 
     while True:
@@ -53,6 +58,25 @@ def camera_capture_thread():
             time.sleep(0.033)  # ~30 FPS
         except Exception as e:
             print(f"Camera capture error: {e}")
+            time.sleep(1)
+
+
+def depth_capture_thread():
+    """Background thread to continuously capture depth frames"""
+    global latest_depth_frame
+
+    if depth_camera is None:
+        print("⚠️  Depth camera not initialized, skipping depth capture thread")
+        return
+
+    while True:
+        try:
+            depth_frame = depth_camera.capture_depth()
+            if depth_frame:
+                latest_depth_frame = depth_frame
+            time.sleep(0.1)  # ~10 FPS (depth is lower bandwidth than RGB)
+        except Exception as e:
+            print(f"Depth capture error: {e}")
             time.sleep(1)
 
 
@@ -80,12 +104,26 @@ def get_wifi_info():
 
 
 def init_camera():
-    """Initialize camera"""
-    global camera
+    """Initialize RGB and depth cameras"""
+    global camera, depth_camera
+
+    # Initialize RGB camera
     camera = cv2.VideoCapture(0)
     camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
     camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-    return camera.isOpened()
+
+    if not camera.isOpened():
+        return False
+
+    # Initialize depth camera (non-critical - will use mock if unavailable)
+    try:
+        depth_camera = DepthCamera()
+        print("✓ Depth camera initialized")
+    except Exception as e:
+        print(f"⚠️  Depth camera init failed: {e} (running in RGB-only mode)")
+        depth_camera = None
+
+    return True
 
 
 def draw_bounding_box(frame, bbox, object_type, confidence):
@@ -165,13 +203,13 @@ def camera_feed_generator():
 
 def run_inference_worker(image_path):
     """Run inference in background thread"""
-    global inference_state
-    
+    global inference_state, latest_depth_frame
+
     with inference_lock:
         inference_state["status"] = "classifying"
-    
+
     time.sleep(0.5)  # Simulate some processing
-    
+
     try:
         # Run inference - read image as bytes first
         with open(image_path, 'rb') as f:
@@ -185,6 +223,29 @@ def run_inference_worker(image_path):
 
             time.sleep(0.5)
 
+            # Capture depth if available
+            distance_mm = None
+            object_3d = None
+            if latest_depth_frame is not None and depth_camera is not None:
+                try:
+                    # Get depth at frame center (where object is likely to be)
+                    distance_mm = depth_camera.center_distance_mm(latest_depth_frame.depth_map)
+
+                    # Also get 3D coordinates if we have valid depth
+                    if distance_mm is not None and distance_mm > 0:
+                        height, width = latest_depth_frame.depth_map.shape[:2]
+                        center_x = width // 2
+                        center_y = height // 2
+                        point_3d = depth_camera.pixel_to_3d(center_x, center_y, distance_mm)
+                        object_3d = {
+                            "x_mm": round(point_3d.x_mm, 1),
+                            "y_mm": round(point_3d.y_mm, 1),
+                            "z_mm": round(point_3d.z_mm, 1),
+                        }
+                        print(f"✓ Depth: {distance_mm}mm at center ({center_x}, {center_y})")
+                except Exception as e:
+                    print(f"⚠️  Depth calculation error: {e}")
+
             with inference_lock:
                 inference_state["object_type"] = result.object_type
                 inference_state["confidence"] = result.confidence
@@ -194,16 +255,18 @@ def run_inference_worker(image_path):
                 inference_state["grasp_point"] = result.grasp_point
                 inference_state["approach_angle"] = result.approach_angle
                 inference_state["reasoning"] = result.reasoning
-                
+                inference_state["distance_mm"] = distance_mm
+                inference_state["object_3d"] = object_3d
+
                 # Estimate bounding box
                 if latest_frame is not None:
                     inference_state["bbox"] = estimate_bounding_box(latest_frame.shape)
-                
+
                 inference_state["status"] = "complete"
         else:
             with inference_lock:
                 inference_state["status"] = "error"
-    
+
     except Exception as e:
         print(f"Inference error: {e}")
         with inference_lock:
@@ -248,13 +311,43 @@ def get_frame():
 def get_state():
     with inference_lock:
         state = inference_state.copy()
-    
+
     wifi = get_wifi_info()
-    
+
     return jsonify({
         "inference": state,
         "wifi": wifi
     })
+
+
+@app.route('/api/depth')
+def get_depth():
+    """Return depth map info and latest distance measurement"""
+    global latest_depth_frame
+
+    if latest_depth_frame is None:
+        return jsonify({"error": "No depth frame available"}), 400
+
+    try:
+        depth_data = {
+            "frame_id": latest_depth_frame.frame_id,
+            "timestamp_ms": latest_depth_frame.timestamp_ms,
+            "height": latest_depth_frame.depth_map.shape[0],
+            "width": latest_depth_frame.depth_map.shape[1],
+            "min_depth_mm": int(latest_depth_frame.depth_map.min()),
+            "max_depth_mm": int(latest_depth_frame.depth_map.max()),
+            "center_distance_mm": None,
+        }
+
+        if depth_camera is not None:
+            center_dist = depth_camera.center_distance_mm(latest_depth_frame.depth_map)
+            if center_dist is not None:
+                depth_data["center_distance_mm"] = center_dist
+
+        return jsonify(depth_data)
+    except Exception as e:
+        print(f"❌ /api/depth error: {e}")
+        return jsonify({"error": str(e)}), 500
 
 
 @app.route('/api/infer', methods=['POST'])
@@ -297,10 +390,18 @@ if __name__ == '__main__':
         print("Error: Could not initialize camera")
         exit(1)
 
-    # Start background thread to continuously capture frames
+    # Start background thread to continuously capture RGB frames
     capture_thread = threading.Thread(target=camera_capture_thread, daemon=True)
     capture_thread.start()
-    print("✓ Camera capture thread started")
+    print("✓ RGB camera capture thread started")
+
+    # Start background thread for depth capture (if depth camera available)
+    if depth_camera is not None:
+        depth_thread = threading.Thread(target=depth_capture_thread, daemon=True)
+        depth_thread.start()
+        print("✓ Depth camera capture thread started")
+    else:
+        print("⚠️  Depth camera not available, running in RGB-only mode")
 
     print("AccessBot UI running on http://0.0.0.0:5000")
     app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)

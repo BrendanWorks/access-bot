@@ -16,12 +16,15 @@ Sub-$600 autonomous bot deploying AI2's MolmoAct2 / Molmo2-ER for context-aware 
 ┌─────────────────────┐       Wi-Fi / WebRTC       ┌──────────────────────┐
 │  Bot                │  ─────────────────────────►│  Modal (A10G)        │
 │  Jetson Orin Nano   │                            │                      │
-│  • motors           │                            │  Molmo2-ER           │
-│  • camera (CSI)     │                            │  • vision-language   │
-│  • pan-tilt servos  │                            │  • reasoning         │
-│  • audio + LEDs     │                            │  • returns decision  │
-│  • safety stop      │  ◄─────────────────────────│                      │
-└─────────────────────┘     HTTPS (commands)       └──────────────────────┘
+│  • RGB camera (CSI) │                            │  Molmo2-ER           │
+│  • Depth camera     │                            │  • vision-language   │
+│    (Astra Pro USB)  │                            │  • reasoning         │
+│  • motors           │                            │  • returns decision  │
+│  • pan-tilt servos  │                            │                      │
+│  • audio + LEDs     │  ◄─────────────────────────│                      │
+│  • safety stop      │     HTTPS (commands)       │                      │
+└─────────────────────┘                            └──────────────────────┘
+    ⚡ Distance + 3D detection locally
 ```
 
 ## Layout
@@ -56,11 +59,26 @@ modal deploy modal_app/inference.py
 python scripts/test_inference.py data/test_images/example.jpg
 ```
 
+## Depth Camera Integration
+
+✨ **New (May 2026):** Astra Pro depth sensor provides precise distance + 3D coordinates
+
+- **Distance measurement:** Millimeter precision at object location
+- **3D coordinates:** Camera-relative X, Y, Z for navigation
+- **Multiple backends:** pyorbbecsdk (official) + openni-python (fallback)
+- **Graceful degradation:** Runs RGB-only if depth unavailable
+- **Non-blocking:** Depth captured async, doesn't slow inference
+
+See [DEPTH_CAMERA_SETUP.md](DEPTH_CAMERA_SETUP.md) for full setup and [JETSON_QUICK_START.md](JETSON_QUICK_START.md) for deployment.
+
 ## See Also
 
 - [POC_VALIDATION.md](POC_VALIDATION.md) — **Start here.** What's working, the stack, the cost, the failure modes
 - [PORCH_PATROL_PLAN.md](PORCH_PATROL_PLAN.md) — Full project plan, BOM, milestones
 - [DECISIONS.md](DECISIONS.md) — Running log of decisions and rationale
+- [JETSON_QUICK_START.md](JETSON_QUICK_START.md) — **New.** Copy-paste deployment with depth camera (~20 min)
+- [DEPTH_CAMERA_SETUP.md](DEPTH_CAMERA_SETUP.md) — **New.** Complete depth integration guide
+- [DEPTH_INTEGRATION_SUMMARY.md](DEPTH_INTEGRATION_SUMMARY.md) — **New.** Implementation summary
 - [docs/PHASE_0_NEST_VALIDATION.md](docs/PHASE_0_NEST_VALIDATION.md) — Current phase: Nest validation playbook
 - [READY_FOR_HARDWARE.md](READY_FOR_HARDWARE.md) — Day-by-day checklist for build week (Phase 2+)
 - [docs/HARDWARE_ASSEMBLY.md](docs/HARDWARE_ASSEMBLY.md) — Wiring + assembly guide

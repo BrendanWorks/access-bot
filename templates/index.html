@@ -488,7 +488,29 @@
                     </div>
                 `;
             }
-            
+
+            if (inferenceState.distance_mm !== null && inferenceState.distance_mm !== undefined) {
+                html += `
+                    <div class="result-item">
+                        <div class="result-label">Distance</div>
+                        <div class="result-value">${(inferenceState.distance_mm / 1000).toFixed(2)} m</div>
+                    </div>
+                `;
+            }
+
+            if (inferenceState.object_3d) {
+                html += `
+                    <div class="result-item">
+                        <div class="result-label">3D Position</div>
+                        <div class="result-value">
+                            X: ${inferenceState.object_3d.x_mm.toFixed(0)}mm<br>
+                            Y: ${inferenceState.object_3d.y_mm.toFixed(0)}mm<br>
+                            Z: ${inferenceState.object_3d.z_mm.toFixed(0)}mm
+                        </div>
+                    </div>
+                `;
+            }
+
             if (html) {
                 resultsPanel.innerHTML = html;
             }
