@@ -4,7 +4,7 @@ import json
 import threading
 import time
 from flask import Flask, render_template, Response, jsonify
-from bot.inference_client import InferenceClient
+from bot.inference_client import DroppedObjectClient
 import os
 from dotenv import load_dotenv
 import subprocess
@@ -31,8 +31,7 @@ inference_state = {
 inference_lock = threading.Lock()
 
 # Initialize inference client
-inference_client = InferenceClient(ui_server_url=os.getenv("UI_SERVER_URL", "http://127.0.0.1:8000"))
-
+inference_client = DroppedObjectClient()
 
 def get_wifi_info():
     """Get WiFi network name and signal strength"""
