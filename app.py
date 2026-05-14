@@ -230,59 +230,57 @@ def run_inference_worker(image_path):
                 try:
                     import numpy as np
 
-                    # Find object depth using percentile (not absolute minimum)
-                    # This avoids measuring table/floor surfaces and finds the actual object
+                    # Find object depth using center-weighted region sampling
+                    # Since object is positioned in frame center, sample that region directly
                     depth_map = latest_depth_frame.depth_map
                     height, width = depth_map.shape[:2]
 
-                    # Get all valid depths
-                    valid_depths = depth_map[depth_map > 0]  # Exclude zeros (invalid)
+                    center_x = width // 2
+                    center_y = height // 2
+                    region_size = 40  # Sample 40 pixels in each direction from center
 
-                    print(f"\n📊 DEPTH SAMPLING DEBUG:")
+                    # Extract region around frame center
+                    y_min = max(0, center_y - region_size)
+                    y_max = min(height, center_y + region_size)
+                    x_min = max(0, center_x - region_size)
+                    x_max = min(width, center_x + region_size)
+
+                    center_region = depth_map[y_min:y_max, x_min:x_max]
+                    valid_region = center_region[center_region > 0]  # Exclude invalid (0) depths
+
+                    print(f"\n📊 DEPTH SAMPLING DEBUG (CENTER-WEIGHTED):")
                     print(f"  Depth map shape: {depth_map.shape}")
-                    print(f"  Valid pixels: {len(valid_depths)} / {depth_map.size}")
+                    print(f"  Center region: ({x_min}, {y_min}) to ({x_max}, {y_max})")
+                    print(f"  Region size: {center_region.shape}")
+                    print(f"  Valid pixels in region: {len(valid_region)} / {center_region.size}")
 
-                    if len(valid_depths) > 0:
-                        min_depth = int(np.min(valid_depths))
-                        max_depth = int(np.max(valid_depths))
-                        mean_depth = int(np.mean(valid_depths))
-                        p15 = int(np.percentile(valid_depths, 15))
-                        p50 = int(np.percentile(valid_depths, 50))
+                    if len(valid_region) > 0:
+                        min_region = int(np.min(valid_region))
+                        max_region = int(np.max(valid_region))
+                        mean_region = int(np.mean(valid_region))
+                        median_region = int(np.median(valid_region))
 
-                        print(f"  Depth range: {min_depth}-{max_depth}mm")
-                        print(f"  Mean: {mean_depth}mm, Median (p50): {p50}mm")
-                        print(f"  15th percentile: {p15}mm")
+                        print(f"  Depth range in region: {min_region}-{max_region}mm")
+                        print(f"  Mean: {mean_region}mm, Median: {median_region}mm")
 
-                        # Use 15th percentile instead of absolute minimum
-                        # This skips the closest surfaces (table, floor) and finds the object
-                        distance_mm = p15
+                        # Use median of center region - robust to outliers
+                        distance_mm = median_region
 
-                        # Find a pixel with this depth (or close to it)
-                        # Search for pixels within 50mm of target depth
-                        target_range = (distance_mm - 50, distance_mm + 50)
-                        object_mask = (depth_map >= target_range[0]) & (depth_map <= target_range[1])
-                        object_coords = np.where(object_mask)
-                        pixels_in_range = len(object_coords[0])
+                        # Find the pixel(s) with depth closest to median
+                        # This helps position 3D coordinates at actual object
+                        center_depth_diff = np.abs(center_region - distance_mm)
+                        closest_idx = np.unravel_index(np.argmin(center_depth_diff), center_depth_diff.shape)
+                        obj_y = y_min + closest_idx[0]
+                        obj_x = x_min + closest_idx[1]
 
-                        print(f"  Target range: {target_range[0]}-{target_range[1]}mm")
-                        print(f"  Pixels in target range: {pixels_in_range}")
-
-                        if pixels_in_range > 0:
-                            # Use center of detected object region
-                            obj_y = int(np.mean(object_coords[0]))
-                            obj_x = int(np.mean(object_coords[1]))
-                            print(f"  Object center: ({obj_x}, {obj_y})")
-                        else:
-                            # Fallback to center if no match found
-                            obj_x = width // 2
-                            obj_y = height // 2
-                            print(f"  No pixels in range, using frame center: ({obj_x}, {obj_y})")
+                        print(f"  Using median depth: {distance_mm}mm")
+                        print(f"  Object pixel: ({obj_x}, {obj_y})")
                     else:
-                        # No valid depth data
+                        # No valid depth data in center region
                         distance_mm = None
-                        obj_x = width // 2
-                        obj_y = height // 2
-                        print(f"  ❌ NO VALID DEPTH DATA")
+                        obj_x = center_x
+                        obj_y = center_y
+                        print(f"  ⚠️  NO VALID DEPTH IN CENTER REGION, using frame center")
 
                     # Get 3D coordinates at detected object location
                     if distance_mm is not None and distance_mm > 0:
