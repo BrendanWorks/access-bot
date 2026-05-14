@@ -150,26 +150,27 @@ def run_inference_worker(image_path):
     time.sleep(0.5)  # Simulate some processing
     
     try:
-        # Run inference
-       with open(image_path, 'rb') as f:
-    with open(image_path, 'rb') as f:
-    result = inference_client.classify_and_grasp(f.read())
-        
+        # Run inference - read image as bytes first
+        with open(image_path, 'rb') as f:
+            jpeg_bytes = f.read()
+
+        result = inference_client.classify_and_grasp(jpeg_bytes)
+
         if result:
             with inference_lock:
                 inference_state["status"] = "planning"
-            
+
             time.sleep(0.5)
-            
+
             with inference_lock:
-                inference_state["object_type"] = result.get("object_type")
-                inference_state["confidence"] = result.get("confidence", 0)
-                inference_state["location"] = result.get("location")
-                inference_state["surface"] = result.get("surface_type")
-                inference_state["obstacles"] = result.get("obstacles")
-                inference_state["grasp_point"] = result.get("grasp_point")
-                inference_state["approach_angle"] = result.get("approach_angle")
-                inference_state["reasoning"] = result.get("reasoning")
+                inference_state["object_type"] = result.object_type
+                inference_state["confidence"] = result.confidence
+                inference_state["location"] = result.location
+                inference_state["surface"] = result.surface_type
+                inference_state["obstacles"] = result.obstacles
+                inference_state["grasp_point"] = result.grasp_point
+                inference_state["approach_angle"] = result.approach_angle
+                inference_state["reasoning"] = result.reasoning
                 
                 # Estimate bounding box
                 if latest_frame is not None:
