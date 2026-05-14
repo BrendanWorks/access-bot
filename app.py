@@ -151,7 +151,9 @@ def run_inference_worker(image_path):
     
     try:
         # Run inference
-        result = inference_client.classify_and_plan_grasp(image_path)
+       with open(image_path, 'rb') as f:
+    with open(image_path, 'rb') as f:
+    result = inference_client.classify_and_grasp(f.read())
         
         if result:
             with inference_lock:
