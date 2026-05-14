@@ -227,13 +227,21 @@ def get_frame():
     global latest_frame
 
     if latest_frame is None:
+        print("❌ /api/frame: latest_frame is None")
         return jsonify({"error": "No frame available"}), 400
 
-    ret, buffer = cv2.imencode('.jpg', latest_frame)
-    if not ret:
-        return jsonify({"error": "Failed to encode frame"}), 500
+    try:
+        ret, buffer = cv2.imencode('.jpg', latest_frame)
+        if not ret:
+            print("❌ /api/frame: cv2.imencode failed")
+            return jsonify({"error": "Failed to encode frame"}), 500
 
-    return Response(buffer.tobytes(), mimetype='image/jpeg')
+        frame_bytes = buffer.tobytes()
+        print(f"✓ /api/frame: returning {len(frame_bytes)} bytes")
+        return Response(frame_bytes, mimetype='image/jpeg')
+    except Exception as e:
+        print(f"❌ /api/frame error: {e}")
+        return jsonify({"error": str(e)}), 500
 
 
 @app.route('/api/state')
