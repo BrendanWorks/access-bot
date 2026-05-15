@@ -472,7 +472,7 @@ def get_frame():
     try:
         # Make a copy so we don't modify the original
         frame_to_send = latest_frame.copy()
-        print(f"[/api/frame] Frame: shape={frame_to_send.shape}, dtype={frame_to_send.dtype}")
+        print(f"[/api/frame] Frame: shape={frame_to_send.shape}, dtype={frame_to_send.dtype}, writeable={frame_to_send.flags['WRITEABLE']}")
 
         # Draw bounding box if available
         with bbox_lock:
@@ -484,12 +484,18 @@ def get_frame():
                 # Check pixel before drawing
                 sample_before = frame_to_send[min(y1+5, frame_to_send.shape[0]-1), min(x1+5, frame_to_send.shape[1]-1)].copy()
 
+                # Test direct assignment to verify frame is writable
+                test_y, test_x = min(y1+10, frame_to_send.shape[0]-1), min(x1+10, frame_to_send.shape[1]-1)
+                frame_to_send[test_y, test_x] = [0, 255, 0]
+
                 # Draw green rectangle with thick border
-                cv2.rectangle(frame_to_send, (x1, y1), (x2, y2), (0, 255, 0), 3)
+                ret = cv2.rectangle(frame_to_send, (x1, y1), (x2, y2), (0, 255, 0), 3)
 
                 # Check pixel after drawing to verify rectangle modified the frame
                 sample_after = frame_to_send[min(y1+5, frame_to_send.shape[0]-1), min(x1+5, frame_to_send.shape[1]-1)]
+                test_after = frame_to_send[test_y, test_x]
                 print(f"  Pixel check: before={sample_before}, after={sample_after}")
+                print(f"  Direct assignment test: {test_after} (should be [0 255 0] if writable)")
 
                 # Draw crosshair at center
                 cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
