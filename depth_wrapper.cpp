@@ -10,6 +10,7 @@
 
 #include "libobsensor/hpp/Pipeline.hpp"
 #include "libobsensor/hpp/Frame.hpp"
+#include "libobsensor/h/Context.h"
 #include <iostream>
 #include <cstdio>
 #include <cstring>
