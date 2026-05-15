@@ -330,10 +330,13 @@ def run_inference_worker(image_path):
                     depth_map = latest_depth_frame.depth_map
                     depth_height, depth_width = depth_map.shape[:2]
 
-                    # YOLO bbox is in RGB space (640x480), need to scale to depth space
-                    # Typically depth is 160x120, so scale factor is 0.25
-                    scale_x = depth_width / 640.0
-                    scale_y = depth_height / 480.0
+                    # YOLO bbox is in RGB space, need to scale to depth space
+                    # Get actual RGB frame dimensions
+                    rgb_height, rgb_width = latest_frame.shape[:2] if latest_frame is not None else (480, 640)
+
+                    # Calculate scale factors based on actual image sizes
+                    scale_x = depth_width / float(rgb_width)
+                    scale_y = depth_height / float(rgb_height)
 
                     x1, y1, x2, y2 = bbox
 
@@ -348,9 +351,11 @@ def run_inference_worker(image_path):
                     valid_region = depth_region[depth_region > 0]
 
                     print(f"\n📊 DEPTH SAMPLING FROM YOLO BBOX:")
+                    print(f"  RGB resolution: {rgb_width}x{rgb_height}")
+                    print(f"  Depth resolution: {depth_width}x{depth_height}")
                     print(f"  RGB bbox: ({x1}, {y1}) to ({x2}, {y2})")
                     print(f"  Depth bbox (scaled): ({dx1}, {dy1}) to ({dx2}, {dy2})")
-                    print(f"  Scale factor: {scale_x:.2f}x {scale_y:.2f}x")
+                    print(f"  Scale factor: {scale_x:.3f}x {scale_y:.3f}x")
                     print(f"  Region size: {dx2-dx1}x{dy2-dy1}")
                     print(f"  Valid pixels: {len(valid_region)} / {depth_region.size}")
                     
