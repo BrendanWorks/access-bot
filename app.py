@@ -472,6 +472,7 @@ def get_frame():
     try:
         # Make a copy so we don't modify the original
         frame_to_send = latest_frame.copy()
+        print(f"[/api/frame] Frame: shape={frame_to_send.shape}, dtype={frame_to_send.dtype}")
 
         # Draw bounding box if available
         with bbox_lock:
@@ -479,8 +480,17 @@ def get_frame():
             if latest_bbox is not None:
                 x1, y1, x2, y2 = latest_bbox
                 print(f"🎨 Drawing bbox: {latest_bbox}")
+
+                # Check pixel before drawing
+                sample_before = frame_to_send[min(y1+5, frame_to_send.shape[0]-1), min(x1+5, frame_to_send.shape[1]-1)].copy()
+
                 # Draw green rectangle with thick border
                 cv2.rectangle(frame_to_send, (x1, y1), (x2, y2), (0, 255, 0), 3)
+
+                # Check pixel after drawing to verify rectangle modified the frame
+                sample_after = frame_to_send[min(y1+5, frame_to_send.shape[0]-1), min(x1+5, frame_to_send.shape[1]-1)]
+                print(f"  Pixel check: before={sample_before}, after={sample_after}")
+
                 # Draw crosshair at center
                 cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
                 cv2.line(frame_to_send, (cx - 20, cy), (cx + 20, cy), (0, 255, 0), 2)
