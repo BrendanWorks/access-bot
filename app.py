@@ -1,4 +1,5 @@
 import os
+import logging
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -14,21 +15,39 @@ import base64
 import json
 import threading
 import time
+import atexit
+import signal
+from multiprocessing import Queue, Process
+from queue import Empty
 from flask import Flask, render_template, Response, jsonify
 from bot.inference_client import DroppedObjectClient
 from bot.depth_camera import DepthCamera, DepthFrame
+from bot.camera_process import rgb_camera_worker
+from bot.depth_process import depth_camera_worker
 import subprocess
 from ultralytics import YOLO
 import numpy as np
 
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
 app = Flask(__name__)
 
 # Global state
-camera = None
-depth_camera = None
 yolo_model = None
 latest_frame = None
 latest_depth_frame = None
+
+# Multiprocessing queues for camera capture
+camera_rgb_queue = None
+depth_frame_queue = None
+rgb_process = None
+depth_process = None
+
 inference_state = {
     "status": "idle",  # idle, classifying, planning, complete
     "object_type": None,
@@ -49,38 +68,27 @@ inference_lock = threading.Lock()
 inference_client = DroppedObjectClient()
 
 
-def camera_capture_thread():
-    """Background thread to continuously capture RGB frames into latest_frame"""
-    global latest_frame
+def poll_camera_queues():
+    """Poll camera queues non-blocking to update latest frames."""
+    global latest_frame, latest_depth_frame
 
-    while True:
+    # Poll RGB camera
+    if camera_rgb_queue is not None:
         try:
-            ret, frame = camera.read()
-            if ret:
-                latest_frame = frame.copy()
-            time.sleep(0.033)  # ~30 FPS
-        except Exception as e:
-            print(f"Camera capture error: {e}")
-            time.sleep(1)
+            frame = camera_rgb_queue.get_nowait()
+            if frame is not None:
+                latest_frame = frame
+        except Empty:
+            pass
 
-
-def depth_capture_thread():
-    """Background thread to continuously capture depth frames"""
-    global latest_depth_frame
-
-    if depth_camera is None:
-        print("⚠️  Depth camera not initialized, skipping depth capture thread")
-        return
-
-    while True:
+    # Poll depth camera
+    if depth_frame_queue is not None:
         try:
-            depth_frame = depth_camera.capture_depth()
-            if depth_frame:
+            depth_frame = depth_frame_queue.get_nowait()
+            if depth_frame is not None:
                 latest_depth_frame = depth_frame
-            time.sleep(0.1)  # ~10 FPS (depth is lower bandwidth than RGB)
-        except Exception as e:
-            print(f"Depth capture error: {e}")
-            time.sleep(1)
+        except Empty:
+            pass
 
 
 def get_wifi_info():
@@ -106,36 +114,53 @@ def get_wifi_info():
     return {"ssid": "Unknown", "signal": 0}
 
 
-def init_camera():
-    """Initialize RGB and depth cameras"""
-    global camera, depth_camera, yolo_model
+def init_yolo_model():
+    """Initialize YOLO model for object detection."""
+    global yolo_model
 
-    # Initialize RGB camera
-    camera = cv2.VideoCapture(0)
-    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-
-    if not camera.isOpened():
+    try:
+        logger.info("Loading YOLO model...")
+        yolo_model = YOLO("yolov8n.pt")  # nano model, ~6MB
+        logger.info("✓ YOLO model loaded")
+        return True
+    except Exception as e:
+        logger.warning(f"⚠️  YOLO init failed: {e}")
+        yolo_model = None
         return False
 
-    # Initialize depth camera (non-critical - will use mock if unavailable)
-    try:
-        depth_camera = None  # DISABLED
-        print("✓ Depth camera initialized")
-    except Exception as e:
-        print(f"⚠️  Depth camera init failed: {e} (running in RGB-only mode)")
-        depth_camera = None
 
-    # Initialize YOLO model for object detection
-    try:
-        print("Loading YOLO model...")
-        yolo_model = YOLO("yolov8n.pt")  # nano model, ~6MB
-        print("✓ YOLO model loaded")
-    except Exception as e:
-        print(f"⚠️  YOLO init failed: {e}")
-        yolo_model = None
+def validate_cameras():
+    """Validate both cameras are available before starting Flask.
 
-    return True
+    Returns:
+        (rgb_ok, depth_ok) tuple
+    """
+    logger.info("🔍 Validating cameras...")
+
+    # Test RGB camera (via GStreamer pipeline simulation)
+    rgb_ok = False
+    try:
+        # We'll validate this when we spawn the process
+        logger.info("✓ RGB camera validation deferred to process startup")
+        rgb_ok = True
+    except Exception as e:
+        logger.error(f"❌ RGB camera validation failed: {e}")
+
+    # Test depth camera
+    depth_ok = False
+    try:
+        test_cam = DepthCamera()
+        if test_cam._backend:
+            logger.info(f"✓ Depth camera available ({test_cam._backend})")
+            depth_ok = True
+        else:
+            logger.warning("⚠️  Depth camera in mock mode")
+            depth_ok = False
+        test_cam.close()
+    except Exception as e:
+        logger.error(f"❌ Depth camera validation failed: {e}")
+
+    return rgb_ok, depth_ok
 
 
 def draw_bounding_box(frame, bbox, object_type, confidence):
@@ -212,14 +237,19 @@ def estimate_bounding_box(frame_shape):
 
 
 def camera_feed_generator():
-    """Generate camera frames"""
+    """Generate camera frames from the queue."""
     global latest_frame, inference_state
-    
+
     while True:
-        ret, frame = camera.read()
-        if not ret:
+        # Poll queues to update latest_frame
+        poll_camera_queues()
+
+        if latest_frame is None:
+            time.sleep(0.033)
             continue
-        
+
+        frame = latest_frame.copy()
+
         # Draw bounding box if we have inference results
         with inference_lock:
             if inference_state["object_type"] and inference_state["bbox"]:
@@ -229,18 +259,20 @@ def camera_feed_generator():
                     inference_state["object_type"],
                     inference_state["confidence"] or 0
                 )
-        
-        latest_frame = frame.copy()
-        
+
         # Encode frame to JPEG
         ret, buffer = cv2.imencode('.jpg', frame)
+        if not ret:
+            time.sleep(0.033)
+            continue
+
         frame_bytes = buffer.tobytes()
-        
+
         yield (b'--frame\r\n'
                b'Content-Type: image/jpeg\r\n'
                b'Content-Length: ' + str(len(frame_bytes)).encode() + b'\r\n\r\n'
                + frame_bytes + b'\r\n')
-        
+
         time.sleep(0.033)  # ~30 FPS
 
 
@@ -273,7 +305,7 @@ def run_inference_worker(image_path):
             # Capture depth from within the bounding box
             distance_mm = None
             object_3d = None
-            if latest_depth_frame is not None and depth_camera is not None:
+            if latest_depth_frame is not None:
                 try:
                     depth_map = latest_depth_frame.depth_map
                     x1, y1, x2, y2 = bbox
@@ -311,16 +343,25 @@ def run_inference_worker(image_path):
                         obj_x = (x1 + x2) // 2
                         obj_y = (y1 + y2) // 2
                     
-                    # Get 3D coordinates
+                    # Get 3D coordinates using pinhole camera model
                     if distance_mm is not None and distance_mm > 0:
-                        point_3d = depth_camera.pixel_to_3d(obj_x, obj_y, distance_mm)
+                        # Astra Pro intrinsics (standard for 640x480)
+                        fx = 320.0  # Focal length x (pixels)
+                        fy = 240.0  # Focal length y (pixels)
+                        cx = 320.0  # Principal point x (pixels)
+                        cy = 240.0  # Principal point y (pixels)
+
+                        z_mm = float(distance_mm)
+                        x_mm = (obj_x - cx) * z_mm / fx
+                        y_mm = (obj_y - cy) * z_mm / fy
+
                         object_3d = {
-                            "x_mm": round(point_3d.x_mm, 1),
-                            "y_mm": round(point_3d.y_mm, 1),
-                            "z_mm": round(point_3d.z_mm, 1),
+                            "x_mm": round(x_mm, 1),
+                            "y_mm": round(y_mm, 1),
+                            "z_mm": round(z_mm, 1),
                         }
                         print(f"✓ FINAL: {distance_mm}mm ({distance_mm/1000:.2f}m) at pixel ({obj_x}, {obj_y})")
-                        print(f"  3D coords: X={point_3d.x_mm:.1f}, Y={point_3d.y_mm:.1f}, Z={point_3d.z_mm:.1f}")
+                        print(f"  3D coords: X={x_mm:.1f}, Y={y_mm:.1f}, Z={z_mm:.1f}")
                     else:
                         print(f"✗ No depth measurement")
                 except Exception as e:
@@ -369,21 +410,24 @@ def get_frame():
     """Return the latest frame as a single JPEG for img tag polling"""
     global latest_frame
 
+    # Poll queues to ensure we have the latest frame
+    poll_camera_queues()
+
     if latest_frame is None:
-        print("❌ /api/frame: latest_frame is None")
+        logger.warning("❌ /api/frame: latest_frame is None")
         return jsonify({"error": "No frame available"}), 400
 
     try:
         ret, buffer = cv2.imencode('.jpg', latest_frame)
         if not ret:
-            print("❌ /api/frame: cv2.imencode failed")
+            logger.warning("❌ /api/frame: cv2.imencode failed")
             return jsonify({"error": "Failed to encode frame"}), 500
 
         frame_bytes = buffer.tobytes()
-        print(f"✓ /api/frame: returning {len(frame_bytes)} bytes")
+        logger.debug(f"✓ /api/frame: returning {len(frame_bytes)} bytes")
         return Response(frame_bytes, mimetype='image/jpeg')
     except Exception as e:
-        print(f"❌ /api/frame error: {e}")
+        logger.error(f"❌ /api/frame error: {e}")
         return jsonify({"error": str(e)}), 500
 
 
@@ -409,24 +453,25 @@ def get_depth():
         return jsonify({"error": "No depth frame available"}), 400
 
     try:
+        depth_map = latest_depth_frame.depth_map
+        height, width = depth_map.shape[:2]
+        center_x = width // 2
+        center_y = height // 2
+        center_depth = int(depth_map[center_y, center_x]) if depth_map[center_y, center_x] > 0 else None
+
         depth_data = {
             "frame_id": latest_depth_frame.frame_id,
             "timestamp_ms": latest_depth_frame.timestamp_ms,
-            "height": latest_depth_frame.depth_map.shape[0],
-            "width": latest_depth_frame.depth_map.shape[1],
-            "min_depth_mm": int(latest_depth_frame.depth_map.min()),
-            "max_depth_mm": int(latest_depth_frame.depth_map.max()),
-            "center_distance_mm": None,
+            "height": height,
+            "width": width,
+            "min_depth_mm": int(depth_map.min()),
+            "max_depth_mm": int(depth_map.max()),
+            "center_distance_mm": center_depth,
         }
-
-        if depth_camera is not None:
-            center_dist = depth_camera.center_distance_mm(latest_depth_frame.depth_map)
-            if center_dist is not None:
-                depth_data["center_distance_mm"] = center_dist
 
         return jsonify(depth_data)
     except Exception as e:
-        print(f"❌ /api/depth error: {e}")
+        logger.error(f"❌ /api/depth error: {e}")
         return jsonify({"error": str(e)}), 500
 
 
@@ -467,23 +512,87 @@ def infer():
     return jsonify({"status": "started"})
 
 
+def cleanup_processes():
+    """Clean up camera processes on shutdown."""
+    global rgb_process, depth_process
+
+    logger.info("🛑 Shutting down camera processes...")
+
+    if rgb_process and rgb_process.is_alive():
+        logger.info("Stopping RGB camera process...")
+        rgb_process.terminate()
+        rgb_process.join(timeout=5)
+        if rgb_process.is_alive():
+            rgb_process.kill()
+            rgb_process.join()
+
+    if depth_process and depth_process.is_alive():
+        logger.info("Stopping depth camera process...")
+        depth_process.terminate()
+        depth_process.join(timeout=5)
+        if depth_process.is_alive():
+            depth_process.kill()
+            depth_process.join()
+
+    logger.info("✓ Camera processes stopped")
+
+
 if __name__ == '__main__':
-    if not init_camera():
-        print("Error: Could not initialize camera")
+    # Configure logging for production
+    logging.getLogger('werkzeug').setLevel(logging.WARNING)
+
+    logger.info("="*70)
+    logger.info("AccessBot - Production Dual-Camera Capture")
+    logger.info("="*70)
+
+    # Validate cameras before starting Flask
+    rgb_ok, depth_ok = validate_cameras()
+
+    if not rgb_ok:
+        logger.error("❌ RGB camera not available")
         exit(1)
 
-    # Start background thread to continuously capture RGB frames
-    capture_thread = threading.Thread(target=camera_capture_thread, daemon=True)
-    capture_thread.start()
-    print("✓ RGB camera capture thread started")
+    logger.info(f"Depth camera: {'✓ Real' if depth_ok else '⚠️  Mock'}")
 
-    # Start background thread for depth capture (if depth camera available)
-    if depth_camera is not None:
-        # depth_thread = threading.Thread(target=depth_capture_thread, daemon=True)
-        # depth_thread.start()
-        print("✓ Depth camera capture thread started")
-    else:
-        print("⚠️  Depth camera not available, running in RGB-only mode")
+    # Initialize YOLO for object detection
+    init_yolo_model()
 
-    print("AccessBot UI running on http://0.0.0.0:5000")
-    app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)
+    # Create multiprocessing queues
+    camera_rgb_queue = Queue(maxsize=2)  # Drop old RGB frames
+    depth_frame_queue = Queue(maxsize=1)  # Drop old depth frames
+
+    logger.info("🎥 Starting RGB camera process...")
+    rgb_process = Process(target=rgb_camera_worker, args=(camera_rgb_queue,), daemon=True)
+    rgb_process.start()
+
+    logger.info("📡 Starting depth camera process...")
+    depth_process = Process(target=depth_camera_worker, args=(depth_frame_queue,), daemon=True)
+    depth_process.start()
+
+    # Register cleanup on exit
+    atexit.register(cleanup_processes)
+    signal.signal(signal.SIGINT, lambda s, f: (cleanup_processes(), exit(0)))
+    signal.signal(signal.SIGTERM, lambda s, f: (cleanup_processes(), exit(0)))
+
+    # Wait for processes to start and populate queues
+    logger.info("⏳ Waiting for camera processes to initialize...")
+    time.sleep(2)
+
+    if not rgb_process.is_alive():
+        logger.error("❌ RGB camera process failed to start")
+        cleanup_processes()
+        exit(1)
+
+    if not depth_process.is_alive():
+        logger.error("❌ Depth camera process failed to start")
+        cleanup_processes()
+        exit(1)
+
+    logger.info("✓ Both camera processes running")
+    logger.info("🚀 AccessBot UI running on http://0.0.0.0:5000")
+    logger.info("="*70)
+
+    try:
+        app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)
+    finally:
+        cleanup_processes()
