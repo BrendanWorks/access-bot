@@ -6,15 +6,20 @@ Sub-$600 autonomous bot deploying AI2's MolmoAct2 / Molmo2-ER for context-aware 
 
 ## Status
 
-✅ **Phase A (Static Guard) Complete** as of 2026-05-14. Full inference pipeline ready for Jetson deployment:
+✅ **Phase A (Static Guard) Complete** as of 2026-05-15. Full inference pipeline with live visual feedback:
 - Two-stage Claude vision + Molmo2-ER classification
-- OrbbecSDK depth camera integration with real frame capture (30+ frames verified)
+- **Live bounding box drawing** on video feed (real-time object annotation)
+- OrbbecSDK depth camera integration with real measurements (mm precision)
+- Web UI with live video + precision data + 3D coordinates
 - Configuration & secrets management via `.env`
 - Complete deployment documentation for Jetson Orin Nano
 
-📋 **Next:** Validate on Jetson hardware, then Phase B (Active Retrieval) with motor + gripper integration.
+📋 **Next:** Phase B (Active Retrieval) with motor + gripper integration.
 
-**Start Here:** Read [QUICKSTART.md](QUICKSTART.md) for immediate next steps, or [IMPLEMENTATION_SUMMARY.md](IMPLEMENTATION_SUMMARY.md) for technical context.
+**Start Here:** 
+- **For quick overview:** [CURRENT_STATUS_2026-05-15.md](CURRENT_STATUS_2026-05-15.md) — What's working NOW
+- **For deployment:** [QUICKSTART.md](QUICKSTART.md) 
+- **For technical deep-dive:** [IMPLEMENTATION_SUMMARY.md](IMPLEMENTATION_SUMMARY.md)
 
 ## Architecture
 
@@ -64,6 +69,15 @@ modal deploy modal_app/inference.py
 # 4. Test with a staged image
 python scripts/test_inference.py data/test_images/example.jpg
 ```
+
+## Live Visual Feedback
+
+✨ **New (May 15, 2026):** Real-time bounding box annotation on video feed
+
+- **Bounding box:** Green rectangle drawn around detected objects
+- **Server-side rendering:** Annotation added before streaming to web UI
+- **Jetson-optimized:** Works around broken OpenCV drawing using direct numpy pixel manipulation
+- **Live streaming:** MJPEG video with real-time object tracking
 
 ## Depth Camera Integration
 
