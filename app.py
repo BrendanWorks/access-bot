@@ -208,6 +208,51 @@ def draw_bounding_box(frame, bbox, object_type, confidence):
     return frame
 
 
+def draw_line_direct(frame, pt1, pt2, color, thickness=1):
+    """Draw a line by directly modifying pixel array (OpenCV broken on Jetson)"""
+    x1, y1 = pt1
+    x2, y2 = pt2
+    h, w = frame.shape[:2]
+
+    # Clamp to frame bounds
+    x1, y1 = max(0, min(w-1, x1)), max(0, min(h-1, y1))
+    x2, y2 = max(0, min(w-1, x2)), max(0, min(h-1, y2))
+
+    if x1 == x2:  # Vertical line
+        for y in range(min(y1, y2), max(y1, y2)+1):
+            for t in range(thickness):
+                if x1+t < w:
+                    frame[y, x1+t] = color
+    elif y1 == y2:  # Horizontal line
+        for x in range(min(x1, x2), max(x1, x2)+1):
+            for t in range(thickness):
+                if y1+t < h:
+                    frame[y1+t, x] = color
+    else:
+        # Bresenham's line algorithm for diagonal
+        dx = abs(x2 - x1)
+        dy = abs(y2 - y1)
+        sx = 1 if x2 > x1 else -1
+        sy = 1 if y2 > y1 else -1
+        err = dx - dy
+        x, y = x1, y1
+
+        while True:
+            for t in range(thickness):
+                if 0 <= x+t < w and 0 <= y < h:
+                    frame[y, x+t] = color
+
+            if x == x2 and y == y2:
+                break
+            e2 = 2 * err
+            if e2 > -dy:
+                err -= dy
+                x += sx
+            if e2 < dx:
+                err += dx
+                y += sy
+
+
 def detect_object_bbox(frame):
     """Use YOLO to detect objects and return bounding box of highest-confidence detection"""
     global yolo_model
@@ -484,20 +529,16 @@ def get_frame():
                 # Check pixel before drawing
                 sample_before = frame_to_send[min(y1+5, frame_to_send.shape[0]-1), min(x1+5, frame_to_send.shape[1]-1)].copy()
 
-                # Draw rectangle using cv2.line (cv2.rectangle fails on some Jetson OpenCV builds)
-                # Draw four sides
-                cv2.line(frame_to_send, (x1, y1), (x2, y1), (0, 255, 0), 3)  # top
-                cv2.line(frame_to_send, (x2, y1), (x2, y2), (0, 255, 0), 3)  # right
-                cv2.line(frame_to_send, (x2, y2), (x1, y2), (0, 255, 0), 3)  # bottom
-                cv2.line(frame_to_send, (x1, y2), (x1, y1), (0, 255, 0), 3)  # left
+                # Draw rectangle using direct pixel manipulation (OpenCV broken on Jetson)
+                draw_line_direct(frame_to_send, (x1, y1), (x2, y1), (0, 255, 0), 3)  # top
+                draw_line_direct(frame_to_send, (x2, y1), (x2, y2), (0, 255, 0), 3)  # right
+                draw_line_direct(frame_to_send, (x2, y2), (x1, y2), (0, 255, 0), 3)  # bottom
+                draw_line_direct(frame_to_send, (x1, y2), (x1, y1), (0, 255, 0), 3)  # left
 
                 # Draw crosshair at center
                 cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
-                cv2.line(frame_to_send, (cx - 20, cy), (cx + 20, cy), (0, 255, 0), 2)
-                cv2.line(frame_to_send, (cx, cy - 20), (cx, cy + 20), (0, 255, 0), 2)
-                # Label
-                cv2.putText(frame_to_send, "Detection", (x1, y1 - 10),
-                           cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+                draw_line_direct(frame_to_send, (cx - 20, cy), (cx + 20, cy), (0, 255, 0), 2)
+                draw_line_direct(frame_to_send, (cx, cy - 20), (cx, cy + 20), (0, 255, 0), 2)
                 print(f"✓ Bbox drawn successfully")
 
         ret, buffer = cv2.imencode('.jpg', frame_to_send)
