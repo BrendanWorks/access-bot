@@ -146,19 +146,35 @@ def validate_cameras():
     except Exception as e:
         logger.error(f"❌ RGB camera validation failed: {e}")
 
-    # Test depth camera
+    # Test depth camera with exponential backoff retry
     depth_ok = False
-    try:
-        test_cam = DepthCamera()
-        if test_cam._backend:
-            logger.info(f"✓ Depth camera available ({test_cam._backend})")
-            depth_ok = True
-        else:
-            logger.warning("⚠️  Depth camera in mock mode")
-            depth_ok = False
-        test_cam.close()
-    except Exception as e:
-        logger.error(f"❌ Depth camera validation failed: {e}")
+    test_cam = None
+    max_retries = 5
+
+    for attempt in range(max_retries):
+        try:
+            logger.info(f"🔄 Validating depth camera (attempt {attempt + 1}/{max_retries})...")
+            test_cam = DepthCamera()
+
+            if test_cam._backend:
+                logger.info(f"✓ Depth camera available ({test_cam._backend})")
+                depth_ok = True
+            else:
+                logger.warning("⚠️  Depth camera in mock mode")
+                depth_ok = False
+
+            test_cam.close()
+            break  # Success, exit retry loop
+
+        except Exception as e:
+            logger.warning(f"⚠️  Attempt {attempt + 1} failed: {str(e)}")
+            if attempt < max_retries - 1:
+                wait_time = 2 ** attempt
+                logger.info(f"⏳ Waiting {wait_time}s before retry...")
+                time.sleep(wait_time)
+            else:
+                logger.error("❌ All depth validation retries exhausted, will fall back to mock mode in process")
+                depth_ok = False
 
     return rgb_ok, depth_ok
 
