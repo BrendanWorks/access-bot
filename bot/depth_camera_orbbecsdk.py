@@ -98,44 +98,56 @@ class DepthCamera:
         """Background thread that reads frames from the wrapper process."""
         try:
             while self._running and self._process and self._process.poll() is None:
-                # Read header: width (4) + height (4)
-                header = self._process.stdout.read(8)
-                if len(header) < 8:
-                    break
-
-                width, height = struct.unpack("<II", header)
-
-                # Read depth data
-                data_size = width * height * 2
-                data = self._process.stdout.read(data_size)
-                if len(data) < data_size:
-                    break
-
-                # Convert to numpy array
-                depth_array = np.frombuffer(data, dtype=np.uint16).reshape(height, width)
-
-                # Create frame
-                self._frame_count += 1
-                frame = DepthFrame(
-                    depth_map=depth_array.copy(),
-                    frame_id=self._frame_count,
-                    timestamp_ms=0,
-                )
-
-                # Put in queue (drop oldest if full)
                 try:
-                    self._frame_queue.put_nowait(frame)
-                except queue_module.Full:
+                    # Read header: width (4) + height (4)
+                    header = self._process.stdout.read(8)
+                    if len(header) < 8:
+                        logger.warning(f"⚠️  Header read failed: got {len(header)} bytes, expected 8")
+                        break
+
+                    width, height = struct.unpack("<II", header)
+                    logger.debug(f"📊 Frame: {width}x{height}")
+
+                    # Read depth data
+                    data_size = width * height * 2
+                    data = self._process.stdout.read(data_size)
+                    if len(data) < data_size:
+                        logger.warning(f"⚠️  Data read failed: got {len(data)} bytes, expected {data_size}")
+                        break
+
+                    # Convert to numpy array
+                    depth_array = np.frombuffer(data, dtype=np.uint16).reshape(height, width)
+
+                    # Create frame
+                    self._frame_count += 1
+                    frame = DepthFrame(
+                        depth_map=depth_array.copy(),
+                        frame_id=self._frame_count,
+                        timestamp_ms=0,
+                    )
+
+                    # Put in queue (drop oldest if full)
                     try:
-                        self._frame_queue.get_nowait()  # Drop oldest
                         self._frame_queue.put_nowait(frame)
-                    except:
-                        pass
+                    except queue_module.Full:
+                        try:
+                            self._frame_queue.get_nowait()  # Drop oldest
+                            self._frame_queue.put_nowait(frame)
+                        except:
+                            pass
+
+                except struct.error as e:
+                    logger.error(f"❌ Struct unpack failed: {e}")
+                    break
+                except Exception as e:
+                    logger.error(f"❌ Frame read error: {e}", exc_info=True)
+                    break
 
         except Exception as e:
-            logger.error(f"❌ Reader thread error: {e}")
+            logger.error(f"❌ Reader thread fatal error: {e}", exc_info=True)
         finally:
             self._running = False
+            logger.info("📡 Frame reader thread stopped")
 
     def capture_depth(self) -> DepthFrame | None:
         """Capture a depth frame.
