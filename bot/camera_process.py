@@ -1,7 +1,7 @@
-"""Production-grade RGB camera process using GStreamer.
+"""Production-grade RGB camera process using OpenCV.
 
-Runs in a separate process to capture IMX219 RGB frames at 1280x720 @ 30FPS.
-Uses GStreamer pipeline for hardware-accelerated encoding on Jetson.
+Runs in a separate process to capture RGB frames at configurable resolution/FPS.
+Uses cv2.VideoCapture for compatibility across Jetson variants.
 
 Usage:
     from multiprocessing import Queue, Process
@@ -20,7 +20,6 @@ from multiprocessing import Queue
 import logging
 import time
 import cv2
-import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +27,7 @@ logger = logging.getLogger(__name__)
 def rgb_camera_worker(queue: Queue):
     """RGB camera capture worker process.
 
-    Captures frames from IMX219 using GStreamer pipeline and outputs to queue.
+    Captures frames from /dev/video0 using OpenCV and outputs to queue.
     Runs until process is terminated.
 
     Args:
@@ -40,29 +39,18 @@ def rgb_camera_worker(queue: Queue):
     frame_count = 0
 
     try:
-        # GStreamer pipeline optimized for Jetson Orin Nano
-        # nvarguscamerasrc: Hardware-accelerated ISP (sensor-id=0 for IMX219)
-        # NV12 in NVMM (GPU) → RGB conversion → appsink
-        pipeline = (
-            "nvarguscamerasrc sensor-id=0 "
-            "! video/x-raw(memory:NVMM),width=1280,height=720,framerate=30/1,format=NV12 "
-            "! nvvidconv "
-            "! video/x-raw,format=BGRx "
-            "! videoconvert "
-            "! video/x-raw,format=BGR "
-            "! appsink drop=true max-buffers=2"
-        )
-
-        logger.info(f"Opening GStreamer pipeline:\n{pipeline}")
-        cap = cv2.VideoCapture(pipeline, cv2.CAP_GSTREAMER)
+        # Open camera with OpenCV
+        cap = cv2.VideoCapture(0)
 
         if not cap.isOpened():
-            raise RuntimeError(
-                "Failed to open GStreamer pipeline. "
-                "Ensure JetPack has GStreamer + nvarguscamerasrc + nvvidconv support."
-            )
+            raise RuntimeError("Failed to open camera at /dev/video0")
 
-        # Verify resolution
+        # Set resolution and FPS
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+        cap.set(cv2.CAP_PROP_FPS, 30)
+
+        # Verify what we got
         width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         fps = cap.get(cv2.CAP_PROP_FPS)
@@ -83,7 +71,7 @@ def rgb_camera_worker(queue: Queue):
             try:
                 queue.put_nowait(frame.copy())
             except:
-                # Queue full, oldest frame already dropped by drop=True
+                # Queue full, oldest frame already dropped
                 pass
 
             # Log every 100 frames (~3s at 30 FPS)
