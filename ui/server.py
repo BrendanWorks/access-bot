@@ -27,11 +27,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+import threading
+from io import BytesIO
+
 import anthropic
+import cv2
+import numpy as np
 import requests
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 
@@ -53,6 +58,119 @@ WATCH_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Porch Patrol UI")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+# ---------- Depth Camera Streaming ----------
+
+class DepthFrameBuffer:
+    """Thread-safe buffer for depth frames."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.frame = None
+        self.timestamp = None
+
+    def set_frame(self, depth_frame):
+        """Store depth frame from background thread."""
+        with self.lock:
+            self.frame = depth_frame
+            self.timestamp = time.time()
+
+    def get_frame(self):
+        """Retrieve latest depth frame."""
+        with self.lock:
+            return self.frame, self.timestamp
+
+depth_buffer = DepthFrameBuffer()
+depth_capture_thread = None
+depth_running = False
+
+
+def depth_capture_loop():
+    """Background thread that continuously captures depth frames."""
+    try:
+        from bot.depth_camera_orbbecsdk import DepthCamera
+
+        camera = DepthCamera()
+        if not camera._backend:
+            print("⚠️  Depth camera unavailable")
+            return
+
+        print("✓ Depth camera initialized for streaming")
+
+        while depth_running:
+            try:
+                frame = camera.capture_depth()
+                if frame:
+                    depth_buffer.set_frame(frame)
+            except Exception as e:
+                print(f"⚠️  Depth capture error: {e}")
+                time.sleep(0.5)
+
+        camera.close()
+    except Exception as e:
+        print(f"❌ Depth camera error: {e}")
+
+
+@app.on_event("startup")
+async def startup_depth_camera():
+    """Start depth camera background thread on app startup."""
+    global depth_capture_thread, depth_running
+
+    try:
+        depth_running = True
+        depth_capture_thread = threading.Thread(target=depth_capture_loop, daemon=True)
+        depth_capture_thread.start()
+        print("✓ Depth camera stream started")
+    except Exception as e:
+        print(f"⚠️  Depth camera startup error: {e}")
+
+
+@app.on_event("shutdown")
+async def shutdown_depth_camera():
+    """Stop depth camera thread on shutdown."""
+    global depth_running
+    depth_running = False
+
+
+@app.get("/api/depth/frame")
+async def get_depth_frame():
+    """Get latest depth frame as JPEG image."""
+    frame, timestamp = depth_buffer.get_frame()
+
+    if frame is None:
+        raise HTTPException(status_code=503, detail="No depth frame available")
+
+    try:
+        # Extract depth map (uint16)
+        depth_map = frame.depth_map.astype(np.float32)
+
+        # Normalize to 0-255 for visualization
+        # Use percentile-based normalization to handle outliers
+        valid_depths = depth_map[depth_map > 0]
+        if len(valid_depths) == 0:
+            raise HTTPException(status_code=503, detail="No valid depth data")
+
+        min_depth = np.percentile(valid_depths, 2)
+        max_depth = np.percentile(valid_depths, 98)
+
+        # Clip and normalize
+        depth_normalized = np.clip((depth_map - min_depth) / (max_depth - min_depth + 1e-6) * 255, 0, 255).astype(np.uint8)
+
+        # Apply colormap (Turbo: blue=close, red=far)
+        depth_colored = cv2.applyColorMap(depth_normalized, cv2.COLORMAP_TURBO)
+
+        # Encode as JPEG
+        success, jpeg_bytes = cv2.imencode('.jpg', depth_colored, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if not success:
+            raise HTTPException(status_code=500, detail="Failed to encode JPEG")
+
+        return StreamingResponse(BytesIO(jpeg_bytes.tobytes()), media_type="image/jpeg")
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Depth frame encoding error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ---------- Persistence helpers ----------

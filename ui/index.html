@@ -195,6 +195,36 @@
     border-radius: 8px;
   }
 
+  /* Depth Camera Stream */
+  #depth-container {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 24px;
+    max-width: 400px;
+  }
+  #depth-container h3 {
+    margin: 0 0 12px 0;
+    font-size: 16px;
+  }
+  #depth-frame {
+    width: 100%;
+    max-width: 320px;
+    height: auto;
+    border-radius: 6px;
+    background: #000;
+    display: block;
+    margin-bottom: 12px;
+  }
+  #depth-status {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  #depth-status.live { color: var(--good); }
+  #depth-status.error { color: var(--bad); }
+
   /* Lightbox */
   #lightbox {
     display: none;
@@ -244,6 +274,13 @@
   <div id="drop-zone">
     <div><strong>Drag & drop images here</strong> &nbsp; or &nbsp; <a href="#" id="upload-link">click to choose files</a></div>
     <input id="file-input" type="file" accept="image/jpeg,image/png" multiple style="display:none">
+  </div>
+
+  <!-- Depth Camera Stream -->
+  <div id="depth-container">
+    <h3>📷 Depth Camera Live Feed</h3>
+    <img id="depth-frame" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='240'%3E%3Crect fill='%23333' width='320' height='240'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='14' fill='%23999'%3ELoading...%3C/text%3E%3C/svg%3E" alt="Depth frame" />
+    <p id="depth-status">Initializing...</p>
   </div>
 
   <div id="table-container"></div>
@@ -525,6 +562,38 @@ $("#mode-select").addEventListener("change", async (e) => {
 $("#btn-process").addEventListener("click", processUnprocessed);
 $("#btn-reprocess").addEventListener("click", reprocessAll);
 $("#btn-refresh").addEventListener("click", refresh);
+
+// Depth Camera Stream
+function refreshDepthFrame() {
+  const timestamp = new Date().getTime();
+  const statusEl = $("#depth-status");
+
+  fetch(`/api/depth/frame?t=${timestamp}`)
+    .then(response => {
+      if (response.ok) {
+        statusEl.textContent = "✓ Live";
+        statusEl.className = "live";
+        return response.blob();
+      } else if (response.status === 503) {
+        throw new Error("Camera unavailable");
+      } else {
+        throw new Error(`HTTP ${response.status}`);
+      }
+    })
+    .then(blob => {
+      const url = URL.createObjectURL(blob);
+      const img = $("#depth-frame");
+      img.src = url;
+    })
+    .catch(err => {
+      statusEl.textContent = `✗ ${err.message}`;
+      statusEl.className = "error";
+    });
+}
+
+// Start depth frame refresh (every 500ms)
+refreshDepthFrame(); // Initial fetch
+setInterval(refreshDepthFrame, 500);
 
 // Initial load
 refresh();
