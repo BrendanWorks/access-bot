@@ -16,13 +16,13 @@ fi
 # Clean old binary
 rm -f depth_wrapper
 
-# Compile with debug info
+# Compile with debug info (with zlib for CRC32 checksum)
 g++ -std=c++17 \
     -I"$SDK_PATH/include" \
     -L"$SDK_PATH/lib/arm64" \
     -o depth_wrapper \
     depth_wrapper.cpp \
-    -lOrbbecSDK -Wl,-rpath,"$SDK_PATH/lib/arm64"
+    -lOrbbecSDK -lz -Wl,-rpath,"$SDK_PATH/lib/arm64"
 
 echo "✓ Compiled: ./depth_wrapper"
 ls -lh depth_wrapper

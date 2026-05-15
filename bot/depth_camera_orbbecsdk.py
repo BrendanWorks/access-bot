@@ -19,6 +19,7 @@ from pathlib import Path
 from dataclasses import dataclass
 import threading
 import queue as queue_module
+import zlib
 
 logger = logging.getLogger(__name__)
 
@@ -127,21 +128,52 @@ class DepthCamera:
             logger.info("📡 Stderr reader thread stopped")
 
     def _reader_loop(self):
-        """Background thread that reads frames from the wrapper process."""
+        """Background thread that reads frames from the wrapper process.
+
+        Frame format (robust with synchronization):
+            [FRAME_MARKER:4][WIDTH:4][HEIGHT:4][SIZE:4][CRC32:4][DATA:SIZE][FRAME_MARKER:4]
+            All integers are little-endian uint32
+        """
+        FRAME_MARKER = 0xDEADBEEF
         try:
             while self._running and self._process and self._process.poll() is None:
                 try:
-                    # Read header: width (4) + height (4)
-                    header = self._process.stdout.read(8)
-                    if len(header) < 8:
-                        logger.warning(f"⚠️  Header read failed: got {len(header)} bytes, expected 8")
+                    # Read frame marker (4 bytes) - use as synchronization point
+                    marker_bytes = self._process.stdout.read(4)
+                    if len(marker_bytes) < 4:
+                        logger.warning(f"⚠️  Marker read failed: got {len(marker_bytes)} bytes, expected 4")
                         break
 
-                    width, height = struct.unpack("<II", header)
-                    logger.debug(f"📊 Frame: {width}x{height}")
+                    marker = struct.unpack("<I", marker_bytes)[0]
+                    if marker != FRAME_MARKER:
+                        logger.warning(f"⚠️  Invalid frame marker: 0x{marker:08x}, expected 0x{FRAME_MARKER:08x}")
+                        # Try to resynchronize by searching for next marker
+                        logger.info("🔄 Attempting to resynchronize...")
+                        continue
+
+                    # Read header: width (4) + height (4) + size (4) + crc32 (4)
+                    header = self._process.stdout.read(16)
+                    if len(header) < 16:
+                        logger.warning(f"⚠️  Header read failed: got {len(header)} bytes, expected 16")
+                        break
+
+                    width, height, data_size, crc32_received = struct.unpack("<IIII", header)
+
+                    # Sanity check on dimensions
+                    if width == 0 or height == 0 or width > 10000 or height > 10000:
+                        logger.warning(f"⚠️  Invalid dimensions: {width}x{height}, skipping frame")
+                        continue
+
+                    expected_data_size = width * height * 2
+                    if data_size != expected_data_size:
+                        logger.warning(f"⚠️  Size mismatch: header says {data_size}, expected {expected_data_size} for {width}x{height}")
+                        # Skip this frame and try to resynchronize
+                        logger.info("🔄 Attempting to resynchronize...")
+                        continue
+
+                    logger.debug(f"📊 Frame: {width}x{height}, size={data_size}, crc32=0x{crc32_received:08x}")
 
                     # Read depth data in chunks (to avoid MemoryError on Jetson)
-                    data_size = width * height * 2
                     data = b""
                     chunk_size = 65536  # 64KB chunks
                     remaining = data_size
@@ -159,6 +191,26 @@ class DepthCamera:
                         logger.warning(f"⚠️  Data read failed: got {len(data)} bytes, expected {data_size}")
                         break
 
+                    # Verify CRC32
+                    crc32_calculated = zlib.crc32(data) & 0xffffffff
+                    if crc32_calculated != crc32_received:
+                        logger.warning(
+                            f"⚠️  CRC32 mismatch: calculated 0x{crc32_calculated:08x}, "
+                            f"received 0x{crc32_received:08x} - frame corrupted, skipping"
+                        )
+                        continue
+
+                    # Read end marker (4 bytes)
+                    end_marker_bytes = self._process.stdout.read(4)
+                    if len(end_marker_bytes) < 4:
+                        logger.warning(f"⚠️  End marker read failed: got {len(end_marker_bytes)} bytes, expected 4")
+                        break
+
+                    end_marker = struct.unpack("<I", end_marker_bytes)[0]
+                    if end_marker != FRAME_MARKER:
+                        logger.warning(f"⚠️  Invalid end marker: 0x{end_marker:08x}, expected 0x{FRAME_MARKER:08x}")
+                        continue
+
                     # Convert to numpy array
                     depth_array = np.frombuffer(data, dtype=np.uint16).reshape(height, width)
 
@@ -169,6 +221,8 @@ class DepthCamera:
                         frame_id=self._frame_count,
                         timestamp_ms=0,
                     )
+
+                    logger.debug(f"✓ Frame {self._frame_count}: valid CRC32, {width}x{height}")
 
                     # Put in queue (drop oldest if full)
                     try:
