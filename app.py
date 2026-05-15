@@ -484,18 +484,12 @@ def get_frame():
                 # Check pixel before drawing
                 sample_before = frame_to_send[min(y1+5, frame_to_send.shape[0]-1), min(x1+5, frame_to_send.shape[1]-1)].copy()
 
-                # Test direct assignment to verify frame is writable
-                test_y, test_x = min(y1+10, frame_to_send.shape[0]-1), min(x1+10, frame_to_send.shape[1]-1)
-                frame_to_send[test_y, test_x] = [0, 255, 0]
-
-                # Draw green rectangle with thick border
-                ret = cv2.rectangle(frame_to_send, (x1, y1), (x2, y2), (0, 255, 0), 3)
-
-                # Check pixel after drawing to verify rectangle modified the frame
-                sample_after = frame_to_send[min(y1+5, frame_to_send.shape[0]-1), min(x1+5, frame_to_send.shape[1]-1)]
-                test_after = frame_to_send[test_y, test_x]
-                print(f"  Pixel check: before={sample_before}, after={sample_after}")
-                print(f"  Direct assignment test: {test_after} (should be [0 255 0] if writable)")
+                # Draw rectangle using cv2.line (cv2.rectangle fails on some Jetson OpenCV builds)
+                # Draw four sides
+                cv2.line(frame_to_send, (x1, y1), (x2, y1), (0, 255, 0), 3)  # top
+                cv2.line(frame_to_send, (x2, y1), (x2, y2), (0, 255, 0), 3)  # right
+                cv2.line(frame_to_send, (x2, y2), (x1, y2), (0, 255, 0), 3)  # bottom
+                cv2.line(frame_to_send, (x1, y2), (x1, y1), (0, 255, 0), 3)  # left
 
                 # Draw crosshair at center
                 cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
