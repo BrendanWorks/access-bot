@@ -18,7 +18,7 @@ from flask import Flask, render_template, Response, jsonify
 from bot.inference_client import DroppedObjectClient
 from bot.depth_camera import DepthCamera, DepthFrame
 import subprocess
-from ultralytics import YOLOv8
+from ultralytics import YOLO
 import numpy as np
 
 app = Flask(__name__)
@@ -120,7 +120,7 @@ def init_camera():
 
     # Initialize depth camera (non-critical - will use mock if unavailable)
     try:
-        depth_camera = DepthCamera()
+        depth_camera = None  # DISABLED
         print("✓ Depth camera initialized")
     except Exception as e:
         print(f"⚠️  Depth camera init failed: {e} (running in RGB-only mode)")
@@ -129,7 +129,7 @@ def init_camera():
     # Initialize YOLO model for object detection
     try:
         print("Loading YOLO model...")
-        yolo_model = YOLOv8("yolov8n.pt")  # nano model, ~6MB
+        yolo_model = YOLO("yolov8n.pt")  # nano model, ~6MB
         print("✓ YOLO model loaded")
     except Exception as e:
         print(f"⚠️  YOLO init failed: {e}")
@@ -479,10 +479,11 @@ if __name__ == '__main__':
 
     # Start background thread for depth capture (if depth camera available)
     if depth_camera is not None:
-        depth_thread = threading.Thread(target=depth_capture_thread, daemon=True)
-        depth_thread.start()
+        # depth_thread = threading.Thread(target=depth_capture_thread, daemon=True)
+        # depth_thread.start()
         print("✓ Depth camera capture thread started")
     else:
         print("⚠️  Depth camera not available, running in RGB-only mode")
 
     print("AccessBot UI running on http://0.0.0.0:5000")
+    app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)

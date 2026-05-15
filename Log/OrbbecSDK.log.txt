@@ -1,0 +1,324 @@
+[05/14 01:05:58.149050][error][28767][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:05:58.149247][error][28767][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 01:05:58.151776][error][28767][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:05:58.151804][error][28767][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 01:05:58.222865][error][28767][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:05:58.222904][error][28767][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 01:05:58.230201][info][28767][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 01:05:58.230304][info][28767][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 01:05:58.230323][info][28767][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 01:05:58.230343][info][28767][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 01:06:00.239094][info][28767][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 01:06:00.239347][info][28767][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 01:08:19.309477][error][28785][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:08:19.309609][error][28785][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 01:08:19.312070][error][28785][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:08:19.312099][error][28785][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 01:08:19.382732][error][28785][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:08:19.382777][error][28785][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 01:08:19.390528][info][28785][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 01:08:19.390690][info][28785][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 01:08:19.390707][info][28785][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 01:08:19.390728][info][28785][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 01:08:21.399199][info][28785][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 01:08:21.399365][info][28785][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 01:18:08.503932][error][28909][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:18:08.504083][error][28909][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 01:18:08.506615][error][28909][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:18:08.506639][error][28909][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 01:18:08.577812][error][28909][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:18:08.577854][error][28909][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 01:18:08.584630][info][28909][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 01:18:08.584729][info][28909][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 01:18:08.584749][info][28909][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 01:18:08.584771][info][28909][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 01:18:10.593449][info][28909][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 01:18:10.594048][info][28909][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 01:18:10.598285][error][28909][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 01:18:10.698523][error][28909][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 01:18:10.798688][warning][28909][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 01:19:13.889234][error][28924][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:19:13.889705][error][28924][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 01:19:13.892326][error][28924][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:19:13.892357][error][28924][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 01:19:13.892448][error][28924][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:19:13.892469][error][28924][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 01:19:13.898651][info][28924][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 01:19:13.898703][info][28924][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 01:19:13.898716][info][28924][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 01:19:13.898728][info][28924][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 01:19:15.907312][info][28924][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 01:19:15.907524][info][28924][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 01:19:15.910422][error][28924][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 01:19:16.011085][error][28924][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 01:19:16.111842][warning][28924][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 01:27:49.173927][error][34199][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:27:49.174349][error][34199][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 01:27:49.176947][error][34199][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:27:49.176986][error][34199][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 01:27:49.177098][error][34199][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 01:27:49.177119][error][34199][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 01:27:49.183824][info][34199][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 01:27:49.183955][info][34199][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 01:27:49.183970][info][34199][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 01:27:49.183985][info][34199][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 01:27:51.191243][info][34199][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 01:27:51.191478][info][34199][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 01:27:51.194452][error][34199][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 01:27:51.295150][error][34199][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 01:27:51.395895][warning][34199][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 09:32:52.078363][error][2451][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 09:32:52.079077][error][2451][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 09:32:52.081632][error][2451][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 09:32:52.081661][error][2451][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 09:32:52.081754][error][2451][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 09:32:52.081774][error][2451][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 09:32:52.088785][info][2451][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 09:32:52.088974][info][2451][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 09:32:52.088994][info][2451][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 09:32:52.089091][info][2451][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 09:32:54.096646][info][2451][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 09:32:54.096814][info][2451][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 09:32:54.099923][error][2451][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 09:32:54.200571][error][2451][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 09:32:54.301295][warning][2451][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 09:43:26.215916][error][11953][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 09:43:26.216345][error][11953][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 09:43:26.219225][error][11953][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 09:43:26.219282][error][11953][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 09:43:26.219398][error][11953][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 09:43:26.219423][error][11953][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 09:43:26.225601][info][11953][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 09:43:26.225655][info][11953][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 09:43:26.225667][info][11953][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 09:43:26.225679][info][11953][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 09:43:28.232015][info][11953][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 09:43:28.232207][info][11953][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 09:43:28.235294][error][11953][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 09:43:28.335553][error][11953][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 09:43:28.435701][warning][11953][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 09:46:16.666747][error][13908][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 09:46:16.666939][error][13908][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 09:46:16.669541][error][13908][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 09:46:16.669584][error][13908][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 09:46:16.669715][error][13908][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 09:46:16.669734][error][13908][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 09:46:16.675970][info][13908][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 09:46:16.676023][info][13908][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 09:46:16.676037][info][13908][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 09:46:16.676051][info][13908][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 09:46:18.686737][info][13908][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 09:46:18.686926][info][13908][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 09:46:18.689003][error][13908][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 09:46:18.789230][error][13908][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 09:46:18.889749][warning][13908][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 09:49:57.756798][error][15124][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 09:49:57.757134][error][15124][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 09:49:57.759845][error][15124][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 09:49:57.759878][error][15124][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 09:49:57.759968][error][15124][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 09:49:57.759986][error][15124][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 09:49:57.766204][info][15124][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 09:49:57.766260][info][15124][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 09:49:57.766275][info][15124][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 09:49:57.766286][info][15124][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 09:49:59.775538][info][15124][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 09:49:59.775798][info][15124][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 09:49:59.778945][error][15124][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 09:49:59.879206][error][15124][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 09:49:59.979366][warning][15124][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 10:00:02.214671][error][20817][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:00:02.215083][error][20817][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 10:00:02.217671][error][20817][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:00:02.217710][error][20817][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 10:00:02.217811][error][20817][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:00:02.217832][error][20817][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 10:00:02.224912][info][20817][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 10:00:02.225017][info][20817][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 10:00:02.225033][info][20817][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 10:00:02.225047][info][20817][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 10:00:04.238224][info][20817][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 10:00:04.238414][info][20817][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 10:00:04.241402][error][20817][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 10:00:04.341721][error][20817][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 10:00:04.442040][warning][20817][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 10:16:23.902205][error][29945][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:16:23.902541][error][29945][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 10:16:23.905196][error][29945][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:16:23.905222][error][29945][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 10:16:23.905312][error][29945][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:16:23.905334][error][29945][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 10:16:23.911719][info][29945][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 10:16:23.911773][info][29945][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 10:16:23.911786][info][29945][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 10:16:23.911798][info][29945][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 10:16:25.917385][info][29945][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 10:16:25.917623][info][29945][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 10:16:25.920422][error][29945][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 10:16:26.021074][error][29945][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 10:16:26.121834][warning][29945][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 10:28:31.650544][error][37678][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:28:31.650945][error][37678][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 10:28:31.653554][error][37678][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:28:31.653603][error][37678][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 10:28:31.653710][error][37678][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:28:31.653732][error][37678][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 10:28:31.660156][info][37678][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 10:28:31.660214][info][37678][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 10:28:31.660228][info][37678][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 10:28:31.660240][info][37678][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 10:28:33.669230][info][37678][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 10:28:33.669424][info][37678][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 10:28:33.672493][error][37678][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 10:28:33.772748][error][37678][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 10:28:33.872916][warning][37678][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 10:38:56.048330][error][42622][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:38:56.048696][error][42622][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 10:38:56.051495][error][42622][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:38:56.051569][error][42622][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 10:38:56.051725][error][42622][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:38:56.051748][error][42622][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 10:38:56.058017][info][42622][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 10:38:56.058108][info][42622][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 10:38:56.058120][info][42622][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 10:38:56.058132][info][42622][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 10:38:58.064613][info][42622][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 10:38:58.064799][info][42622][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 10:38:58.067752][error][42622][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 10:38:58.168004][error][42622][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 10:38:58.268162][warning][42622][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 10:40:17.648977][error][42962][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:40:17.649374][error][42962][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 10:40:17.651948][error][42962][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:40:17.652087][error][42962][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 10:40:17.652203][error][42962][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:40:17.652224][error][42962][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 10:40:17.658844][info][42962][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 10:40:17.658957][info][42962][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 10:40:17.658972][info][42962][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 10:40:17.658985][info][42962][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 10:40:19.678690][info][42962][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 10:40:19.678785][info][42962][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 10:40:19.681376][error][42962][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 10:40:19.781996][error][42962][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 10:40:19.882685][warning][42962][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 10:51:30.912892][error][47945][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:51:30.913283][error][47945][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 10:51:30.915912][error][47945][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:51:30.924231][error][47945][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 10:51:30.924362][error][47945][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 10:51:30.924385][error][47945][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 10:51:30.931055][info][47945][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 10:51:30.931157][info][47945][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 10:51:30.931174][info][47945][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 10:51:30.931194][info][47945][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 10:51:32.940468][info][47945][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 10:51:32.940687][info][47945][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 10:51:32.943657][error][47945][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 10:51:33.044331][error][47945][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 10:51:33.145109][warning][47945][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 11:00:21.884148][error][49064][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:00:21.884519][error][49064][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:00:21.887126][error][49064][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:00:21.887186][error][49064][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 11:00:21.887317][error][49064][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:00:21.887341][error][49064][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:00:21.893463][info][49064][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 11:00:21.893519][info][49064][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 11:00:21.893533][info][49064][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:00:21.893545][info][49064][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 11:00:23.900980][info][49064][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 11:00:23.901306][info][49064][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:00:23.904398][error][49064][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:00:24.004644][error][49064][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:00:24.104842][warning][49064][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 11:03:13.795901][error][50557][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:03:13.796305][error][50557][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:03:13.798850][error][50557][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:03:13.798882][error][50557][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 11:03:13.798976][error][50557][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:03:13.798998][error][50557][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:03:13.805560][info][50557][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 11:03:13.805656][info][50557][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 11:03:13.805671][info][50557][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:03:13.805692][info][50557][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 11:03:15.815686][info][50557][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 11:03:15.815925][info][50557][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:03:15.819109][error][50557][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:03:15.919478][error][50557][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:03:16.020250][warning][50557][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 11:07:23.948109][error][53406][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:07:23.948480][error][53406][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:07:23.951103][error][53406][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:07:23.951141][error][53406][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 11:07:23.951234][error][53406][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:07:23.951255][error][53406][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:07:23.957416][info][53406][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 11:07:23.957522][info][53406][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 11:07:23.957539][info][53406][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:07:23.957553][info][53406][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 11:07:25.964294][info][53406][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 11:07:25.964484][info][53406][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:07:25.967617][error][53406][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:07:26.067967][error][53406][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:07:26.168797][warning][53406][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 11:32:48.717067][error][55334][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:32:48.724777][error][55334][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:32:48.727280][error][55334][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:32:48.727319][error][55334][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 11:32:48.727468][error][55334][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:32:48.727488][error][55334][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:32:48.734195][info][55334][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 11:32:48.734303][info][55334][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 11:32:48.734328][info][55334][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:32:48.734353][info][55334][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 11:32:50.741637][info][55334][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 11:32:50.741780][info][55334][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:32:50.744746][error][55334][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:32:50.845418][error][55334][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:32:50.946164][warning][55334][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 11:33:49.615420][error][55364][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:33:49.615748][error][55364][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:33:49.618340][error][55364][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:33:49.618378][error][55364][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 11:33:49.618487][error][55364][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:33:49.618509][error][55364][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:33:49.625249][info][55364][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 11:33:49.625327][info][55364][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 11:33:49.625341][info][55364][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:33:49.625353][info][55364][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 11:33:51.631909][info][55364][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 11:33:51.632040][info][55364][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:33:51.634908][error][55364][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:33:51.735553][error][55364][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:33:51.836297][warning][55364][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 11:53:34.834251][error][56308][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:53:34.834629][error][56308][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:53:34.837972][error][56308][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:53:34.838004][error][56308][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 11:53:34.838097][error][56308][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:53:34.838117][error][56308][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:53:34.844274][info][56308][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 11:53:34.844327][info][56308][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 11:53:34.844341][info][56308][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:53:34.844353][info][56308][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 11:53:36.850836][info][56308][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 11:53:36.851030][info][56308][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:53:36.854344][error][56308][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:53:36.954686][error][56308][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:53:37.054895][warning][56308][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
+[05/14 11:54:25.347771][error][56337][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:54:25.348132][error][56337][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:54:25.350778][error][56337][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:54:25.350818][error][56337][UsbEnumeratorLibusb.cpp:436] Failed to query USB device interface name. SN: 
+[05/14 11:54:25.350911][error][56337][UsbEnumeratorLibusb.cpp:159] Invalid descriptor index: 0
+[05/14 11:54:25.350932][error][56337][UsbEnumeratorLibusb.cpp:420] Failed to query USB device serial number
+[05/14 11:54:25.357082][info][56337][LinuxUsbPal.cpp:335] Create PollingDeviceWatcher!
+[05/14 11:54:25.357140][info][56337][DeviceManager.cpp:25] Current found device(s): (1)
+[05/14 11:54:25.357153][info][56337][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:54:25.357166][info][56337][DeviceManager.cpp:339] Enable net device enumeration: true
+[05/14 11:54:27.364075][info][56337][DeviceManager.cpp:25] Current device(s) list: (1)
+[05/14 11:54:27.364237][info][56337][DeviceManager.cpp:34] 	- Name: Bootloader device, PID: 0x0501, SN/ID: , Connection: USB2.0
+[05/14 11:54:27.367016][error][56337][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:54:27.467676][error][56337][ObV4lUvcDevicePort.cpp:1044] set xu failed, errno: No such file or directory
+[05/14 11:54:27.568457][warning][56337][ObException.hpp:48] Request failed, statusCode: 5, msg: Device response with bad magic , magic=0x0, expectOpCode=0x4252
