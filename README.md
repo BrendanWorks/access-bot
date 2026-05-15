@@ -6,9 +6,15 @@ Sub-$600 autonomous bot deploying AI2's MolmoAct2 / Molmo2-ER for context-aware 
 
 ## Status
 
-✅ **Working POC** as of 2026-05-06. Modal-hosted Molmo2-ER-4B is classifying real porch images via a browser UI. See [POC_VALIDATION.md](POC_VALIDATION.md) for everything — what works, the stack, the cost, the failure modes, and what's next.
+✅ **Phase A (Static Guard) Complete** as of 2026-05-14. Full inference pipeline ready for Jetson deployment:
+- Two-stage Claude vision + Molmo2-ER classification
+- OrbbecSDK depth camera integration with real frame capture (30+ frames verified)
+- Configuration & secrets management via `.env`
+- Complete deployment documentation for Jetson Orin Nano
 
-🔬 **Phase 0 — Nest validation** is in progress (May 6–13, 2026). Hardware build (Phase 1+) is gated on a measured ≥70% balanced-accuracy threshold on real Nest data.
+📋 **Next:** Validate on Jetson hardware, then Phase B (Active Retrieval) with motor + gripper integration.
+
+**Start Here:** Read [QUICKSTART.md](QUICKSTART.md) for immediate next steps, or [IMPLEMENTATION_SUMMARY.md](IMPLEMENTATION_SUMMARY.md) for technical context.
 
 ## Architecture
 
@@ -71,19 +77,24 @@ python scripts/test_inference.py data/test_images/example.jpg
 
 See [DEPTH_CAMERA_SETUP.md](DEPTH_CAMERA_SETUP.md) for full setup and [JETSON_QUICK_START.md](JETSON_QUICK_START.md) for deployment.
 
-## See Also
+## Documentation
 
-- [POC_VALIDATION.md](POC_VALIDATION.md) — **Start here.** What's working, the stack, the cost, the failure modes
-- [PORCH_PATROL_PLAN.md](PORCH_PATROL_PLAN.md) — Full project plan, BOM, milestones
-- [DECISIONS.md](DECISIONS.md) — Running log of decisions and rationale
-- [JETSON_QUICK_START.md](JETSON_QUICK_START.md) — **New.** Copy-paste deployment with depth camera (~20 min)
-- [DEPTH_CAMERA_SETUP.md](DEPTH_CAMERA_SETUP.md) — **New.** Complete depth integration guide
-- [DEPTH_INTEGRATION_SUMMARY.md](DEPTH_INTEGRATION_SUMMARY.md) — **New.** Implementation summary
-- [docs/PHASE_0_NEST_VALIDATION.md](docs/PHASE_0_NEST_VALIDATION.md) — Current phase: Nest validation playbook
-- [READY_FOR_HARDWARE.md](READY_FOR_HARDWARE.md) — Day-by-day checklist for build week (Phase 2+)
-- [docs/HARDWARE_ASSEMBLY.md](docs/HARDWARE_ASSEMBLY.md) — Wiring + assembly guide
-- [docs/JETSON_SETUP.md](docs/JETSON_SETUP.md) — JetPack flashing + GPIO/I2C/SPI
-- [docs/TEST_SCENARIOS.md](docs/TEST_SCENARIOS.md) — Staged photo plan (used in Phase 0 + later)
-- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Modal deploy + cost mgmt + troubleshooting
+**Getting Started (May 2026):**
+- [QUICKSTART.md](QUICKSTART.md) — **Read this first.** 3-step deployment, testing roadmap, FAQ
+- [DEPLOYMENT.md](DEPLOYMENT.md) — Full Jetson setup guide (400+ lines, comprehensive)
+- [VALIDATION.md](VALIDATION.md) — Testing procedures with checklists and troubleshooting
+
+**Technical Reference:**
+- [IMPLEMENTATION_SUMMARY.md](IMPLEMENTATION_SUMMARY.md) — What's been built, design decisions, performance expectations
+- [DEPTH_CAMERA_SETUP.md](DEPTH_CAMERA_SETUP.md) — Astra Pro integration and OrbbecSDK details
+- [DECISIONS.md](DECISIONS.md) — Historical decision log
+
+**For Background / Older Phases:**
+- [POC_VALIDATION.md](POC_VALIDATION.md) — Original POC (May 6)
+- [PORCH_PATROL_PLAN.md](PORCH_PATROL_PLAN.md) — Full project plan
+- [READY_FOR_HARDWARE.md](READY_FOR_HARDWARE.md) — Hardware build checklist (Phase 2+)
+
+**External Resources:**
 - [MolmoAct2 (AI2)](https://allenai.org/blog/molmoact2)
 - [Molmo2-ER-4B on HuggingFace](https://huggingface.co/allenai/Molmo2-ER-4B)
+- [Anthropic Claude API](https://docs.anthropic.com/)
