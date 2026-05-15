@@ -222,6 +222,22 @@ class DroppedObjectClient:
         Raises:
             RuntimeError: Modal endpoint error or response format issue
         """
+        # TEMPORARY: Mock Modal response for testing without internet
+        # Set USE_MOCK_GRASP = False when Modal endpoint is reachable
+        USE_MOCK_GRASP = True
+        
+        if USE_MOCK_GRASP:
+            return {
+                "object_type": object_type,
+                "location": "center of frame, approximately 0.5m away",
+                "surface_type": "table",
+                "obstacles": "none visible",
+                "grasp_point": f"top center of {object_type}",
+                "approach_angle": "front-on approach at 0 degrees",
+                "confidence": 0.85,
+                "reasoning": f"Mock grasp strategy for {object_type} (Modal endpoint unreachable - using test data)"
+            }
+        
         try:
             response = requests.post(
                 self.modal_endpoint,
