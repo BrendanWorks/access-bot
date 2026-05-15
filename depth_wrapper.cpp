@@ -62,6 +62,10 @@ void write_frame(uint32_t width, uint32_t height, const uint16_t* data) {
 
 int main() {
     try {
+        // Disable OrbbecSDK internal logging before creating pipeline
+        // This prevents the SDK from writing debug logs to stdout/stderr
+        ob_set_logger_severity(OB_LOG_SEVERITY_OFF);
+
         // Set stdout to completely unbuffered (critical for binary frame data)
         setvbuf(stdout, NULL, _IONBF, 0);
         setvbuf(stderr, NULL, _IONBF, 0);
