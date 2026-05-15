@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AccessBot v.1</title>
+    <title>AccessBot - Object Detection & Grasp Planning</title>
     <style>
         * {
             margin: 0;
@@ -47,6 +47,15 @@
             color: #888;
             text-transform: uppercase;
             letter-spacing: 1px;
+        }
+
+        .version-badge {
+            font-size: 11px;
+            color: #666;
+            background: #262626;
+            padding: 4px 8px;
+            border-radius: 3px;
+            border: 1px solid #333;
         }
         
         .main-container {
@@ -288,16 +297,66 @@
             text-align: center;
             padding: 20px;
         }
+
+        .precision-panel {
+            background: #262626;
+            border-radius: 4px;
+            padding: 16px;
+            margin-bottom: 16px;
+            border: 1px solid #333;
+        }
+
+        .precision-title {
+            font-size: 11px;
+            font-weight: 600;
+            color: #d4ff00;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #333;
+        }
+
+        .precision-data {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            font-size: 11px;
+        }
+
+        .precision-item {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .precision-label {
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-size: 9px;
+        }
+
+        .precision-value {
+            color: #d4ff00;
+            font-family: 'Courier New', monospace;
+            font-weight: 500;
+        }
+
+        .precision-data.full-width {
+            grid-column: 1 / -1;
+        }
     </style>
 </head>
 <body>
     <header>
         <div class="header-left">
             <div>
-                <div class="header-title">AccessBot v.1</div>
+                <div class="header-title">AccessBot</div>
                 <div class="header-subtitle">Object Detection & Grasp Planning</div>
             </div>
         </div>
+        <div class="version-badge">v1.0.0</div>
     </header>
     
     <div class="main-container">
@@ -321,6 +380,44 @@
                 </div>
             </div>
             
+            <div class="precision-panel" id="precision-panel" style="display: none;">
+                <div class="precision-title">Precision Data</div>
+                <div class="precision-data">
+                    <div class="precision-item">
+                        <div class="precision-label">Bbox X1</div>
+                        <div class="precision-value" id="precision-bbox-x1">—</div>
+                    </div>
+                    <div class="precision-item">
+                        <div class="precision-label">Bbox Y1</div>
+                        <div class="precision-value" id="precision-bbox-y1">—</div>
+                    </div>
+                    <div class="precision-item">
+                        <div class="precision-label">Bbox X2</div>
+                        <div class="precision-value" id="precision-bbox-x2">—</div>
+                    </div>
+                    <div class="precision-item">
+                        <div class="precision-label">Bbox Y2</div>
+                        <div class="precision-value" id="precision-bbox-y2">—</div>
+                    </div>
+                    <div class="precision-item full-width">
+                        <div class="precision-label">Distance (mm)</div>
+                        <div class="precision-value" id="precision-distance-mm">—</div>
+                    </div>
+                    <div class="precision-item">
+                        <div class="precision-label">3D X (mm)</div>
+                        <div class="precision-value" id="precision-3d-x">—</div>
+                    </div>
+                    <div class="precision-item">
+                        <div class="precision-label">3D Y (mm)</div>
+                        <div class="precision-value" id="precision-3d-y">—</div>
+                    </div>
+                    <div class="precision-item">
+                        <div class="precision-label">3D Z (mm)</div>
+                        <div class="precision-value" id="precision-3d-z">—</div>
+                    </div>
+                </div>
+            </div>
+
             <div class="state-title">Results</div>
             <div class="results-panel" id="results-panel">
                 <div class="empty-state">No data yet</div>
@@ -348,6 +445,7 @@
     <script>
         const locateButton = document.getElementById('locate-button');
         const resultsPanel = document.getElementById('results-panel');
+        const precisionPanel = document.getElementById('precision-panel');
         const wifiInfo = document.getElementById('wifi-info');
         const wifiSsid = document.getElementById('wifi-ssid');
         const videoFeed = document.getElementById('video_feed');
@@ -412,7 +510,8 @@
                 stateTexts.classify.textContent = `Classified: ${inferenceState.object_type}`;
                 stateTexts.plan.textContent = `Approach: ${inferenceState.approach_angle || 'N/A'}`;
                 stateTexts.complete.textContent = 'Complete';
-                
+
+                updatePrecisionData(inferenceState);
                 updateResults(inferenceState);
             } else if (status === 'error') {
                 setStateIcon('classify', 'idle');
@@ -423,9 +522,50 @@
             }
         }
         
+        function updatePrecisionData(inferenceState) {
+            const hasBbox = inferenceState.bbox !== null && inferenceState.bbox !== undefined;
+            const hasDistance = inferenceState.distance_mm !== null && inferenceState.distance_mm !== undefined;
+            const has3d = inferenceState.object_3d !== null && inferenceState.object_3d !== undefined;
+
+            if (hasBbox || hasDistance || has3d) {
+                precisionPanel.style.display = 'block';
+
+                if (hasBbox) {
+                    const [x1, y1, x2, y2] = inferenceState.bbox;
+                    document.getElementById('precision-bbox-x1').textContent = x1;
+                    document.getElementById('precision-bbox-y1').textContent = y1;
+                    document.getElementById('precision-bbox-x2').textContent = x2;
+                    document.getElementById('precision-bbox-y2').textContent = y2;
+                } else {
+                    document.getElementById('precision-bbox-x1').textContent = '—';
+                    document.getElementById('precision-bbox-y1').textContent = '—';
+                    document.getElementById('precision-bbox-x2').textContent = '—';
+                    document.getElementById('precision-bbox-y2').textContent = '—';
+                }
+
+                if (hasDistance) {
+                    document.getElementById('precision-distance-mm').textContent = `${inferenceState.distance_mm.toFixed(0)}`;
+                } else {
+                    document.getElementById('precision-distance-mm').textContent = '—';
+                }
+
+                if (has3d) {
+                    document.getElementById('precision-3d-x').textContent = `${inferenceState.object_3d.x_mm.toFixed(1)}`;
+                    document.getElementById('precision-3d-y').textContent = `${inferenceState.object_3d.y_mm.toFixed(1)}`;
+                    document.getElementById('precision-3d-z').textContent = `${inferenceState.object_3d.z_mm.toFixed(1)}`;
+                } else {
+                    document.getElementById('precision-3d-x').textContent = '—';
+                    document.getElementById('precision-3d-y').textContent = '—';
+                    document.getElementById('precision-3d-z').textContent = '—';
+                }
+            } else {
+                precisionPanel.style.display = 'none';
+            }
+        }
+
         function updateResults(inferenceState) {
             let html = '';
-            
+
             if (inferenceState.object_type) {
                 html += `
                     <div class="result-item">
@@ -525,6 +665,7 @@
                 .then(r => r.json())
                 .then(data => {
                     updateState(data.inference);
+                    updatePrecisionData(data.inference);
                     updateWifi(data.wifi);
                 })
                 .catch(e => console.error('State poll error:', e));
@@ -543,6 +684,7 @@
                         .then(r => r.json())
                         .then(data => {
                             updateState(data.inference);
+                            updatePrecisionData(data.inference);
                             if (data.inference.status === 'complete' || data.inference.status === 'error') {
                                 clearInterval(pollInterval);
                                 locateButton.disabled = false;
