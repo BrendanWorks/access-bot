@@ -530,15 +530,22 @@ def get_frame():
                 sample_before = frame_to_send[min(y1+5, frame_to_send.shape[0]-1), min(x1+5, frame_to_send.shape[1]-1)].copy()
 
                 # Draw rectangle using direct pixel manipulation (OpenCV broken on Jetson)
+                print(f"  Before drawing: pixel at ({x1+5}, {y1+5}) = {frame_to_send[y1+5, x1+5]}")
+
                 draw_line_direct(frame_to_send, (x1, y1), (x2, y1), (0, 255, 0), 3)  # top
                 draw_line_direct(frame_to_send, (x2, y1), (x2, y2), (0, 255, 0), 3)  # right
                 draw_line_direct(frame_to_send, (x2, y2), (x1, y2), (0, 255, 0), 3)  # bottom
                 draw_line_direct(frame_to_send, (x1, y2), (x1, y1), (0, 255, 0), 3)  # left
 
+                # Check if top-left corner was drawn
+                print(f"  After top line: pixel at ({x1+5}, {y1+5}) = {frame_to_send[y1+5, x1+5]}")
+
                 # Draw crosshair at center
                 cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
                 draw_line_direct(frame_to_send, (cx - 20, cy), (cx + 20, cy), (0, 255, 0), 2)
                 draw_line_direct(frame_to_send, (cx, cy - 20), (cx, cy + 20), (0, 255, 0), 2)
+
+                print(f"  After all drawing: pixel at ({x1+5}, {y1+5}) = {frame_to_send[y1+5, x1+5]}")
                 print(f"✓ Bbox drawn successfully")
 
         ret, buffer = cv2.imencode('.jpg', frame_to_send)
