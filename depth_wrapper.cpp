@@ -11,6 +11,7 @@
 #include "libobsensor/hpp/Pipeline.hpp"
 #include "libobsensor/hpp/Frame.hpp"
 #include <iostream>
+#include <cstdio>
 #include <cstring>
 #include <cstdint>
 #include <zlib.h>
@@ -58,32 +59,32 @@ void write_frame(uint32_t width, uint32_t height, const uint16_t* data) {
 
 int main() {
     try {
-        // Debug: Log startup
-        std::cerr << "[wrapper] Starting robust depth wrapper..." << std::endl;
-        std::cerr << "[wrapper] Frame format: [MARKER:4][W:4][H:4][SIZE:4][CRC32:4][DATA:SIZE][MARKER:4]" << std::endl;
-        std::cerr.flush();
+        // Debug: Log startup (all to stderr only)
+        fprintf(stderr, "[wrapper] Starting robust depth wrapper...\n");
+        fprintf(stderr, "[wrapper] Frame format: [MARKER:4][W:4][H:4][SIZE:4][CRC32:4][DATA:SIZE][MARKER:4]\n");
+        fflush(stderr);
 
         // Create pipeline with default device
-        std::cerr << "[wrapper] Creating pipeline..." << std::endl;
-        std::cerr.flush();
+        fprintf(stderr, "[wrapper] Creating pipeline...\n");
+        fflush(stderr);
         ob::Pipeline pipe;
-        std::cerr << "[wrapper] Pipeline created" << std::endl;
-        std::cerr.flush();
+        fprintf(stderr, "[wrapper] Pipeline created\n");
+        fflush(stderr);
 
         // Configure depth stream
-        std::cerr << "[wrapper] Configuring depth stream..." << std::endl;
-        std::cerr.flush();
+        fprintf(stderr, "[wrapper] Configuring depth stream...\n");
+        fflush(stderr);
         auto config = std::make_shared<ob::Config>();
         config->enableVideoStream(OB_STREAM_DEPTH);
-        std::cerr << "[wrapper] Depth stream enabled" << std::endl;
-        std::cerr.flush();
+        fprintf(stderr, "[wrapper] Depth stream enabled\n");
+        fflush(stderr);
 
         // Start pipeline
-        std::cerr << "[wrapper] Starting pipeline..." << std::endl;
-        std::cerr.flush();
+        fprintf(stderr, "[wrapper] Starting pipeline...\n");
+        fflush(stderr);
         pipe.start(config);
-        std::cerr << "[wrapper] Pipeline started, entering frame loop" << std::endl;
-        std::cerr.flush();
+        fprintf(stderr, "[wrapper] Pipeline started, entering frame loop\n");
+        fflush(stderr);
 
         // Main capture loop
         int frame_count = 0;
@@ -106,11 +107,10 @@ int main() {
             uint16_t* data = (uint16_t*)depthFrame->data();
             uint32_t data_size = width * height * 2;
 
-            std::cerr << "[wrapper] Frame " << frame_count << ": " << width << "x" << height
-                      << " (" << data_size << " bytes)" << std::endl;
-            std::cerr.flush();
+            fprintf(stderr, "[wrapper] Frame %d: %ux%u (%u bytes)\n", frame_count, width, height, data_size);
+            fflush(stderr);
 
-            // Write frame with robust format
+            // Write frame with robust format (STDOUT ONLY - binary data)
             write_frame(width, height, data);
 
             frame_count++;
@@ -120,7 +120,7 @@ int main() {
         return 0;
 
     } catch(const std::exception& e) {
-        std::cerr << "ERROR: " << e.what() << std::endl;
+        fprintf(stderr, "ERROR: %s\n", e.what());
         return 1;
     }
 }
