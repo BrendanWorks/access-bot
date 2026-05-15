@@ -64,7 +64,12 @@ int main() {
     try {
         // Disable OrbbecSDK internal logging before creating pipeline
         // This prevents the SDK from writing debug logs to stdout/stderr
-        ob_set_logger_severity(OB_LOG_SEVERITY_OFF);
+        ob_error *error = nullptr;
+        ob_set_logger_severity(OB_LOG_SEVERITY_OFF, &error);
+        if (error) {
+            fprintf(stderr, "[wrapper] Warning: Could not disable SDK logging: %s\n", ob_error_message(error));
+            ob_delete_error(error);
+        }
 
         // Set stdout to completely unbuffered (critical for binary frame data)
         setvbuf(stdout, NULL, _IONBF, 0);
