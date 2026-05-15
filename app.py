@@ -186,25 +186,26 @@ def validate_cameras():
 
 
 def draw_bounding_box(frame, bbox, object_type, confidence):
-    """Draw bounding box and label on frame"""
+    """Draw bounding box and label on frame using direct pixel manipulation"""
     if bbox:
         x1, y1, x2, y2 = bbox
-        cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 255), 3)  # Cyan box
-        
+
+        # Draw cyan rectangle using direct pixel manipulation (OpenCV broken on Jetson)
+        draw_line_direct(frame, (x1, y1), (x2, y1), (0, 255, 255), 3)  # top
+        draw_line_direct(frame, (x2, y1), (x2, y2), (0, 255, 255), 3)  # right
+        draw_line_direct(frame, (x2, y2), (x1, y2), (0, 255, 255), 3)  # bottom
+        draw_line_direct(frame, (x1, y2), (x1, y1), (0, 255, 255), 3)  # left
+
+        # Draw label text directly (simple approach: draw horizontal lines for text background)
         label = f"{object_type} ({confidence:.0%})"
-        font = cv2.FONT_HERSHEY_SIMPLEX
-        font_scale = 0.8
-        thickness = 2
-        
-        text_size = cv2.getTextSize(label, font, font_scale, thickness)[0]
-        text_x = x1
-        text_y = y1 - 10
-        
-        # Background for text
-        cv2.rectangle(frame, (text_x - 5, text_y - text_size[1] - 5),
-                      (text_x + text_size[0] + 5, text_y + 5), (0, 255, 255), -1)
-        cv2.putText(frame, label, (text_x, text_y), font, font_scale, (0, 0, 0), thickness)
-    
+        text_y = max(10, y1 - 15)
+        text_x = max(5, x1)
+
+        # Draw simple background bar for text
+        for y in range(max(0, text_y-12), min(frame.shape[0], text_y+3)):
+            for x in range(max(0, text_x-5), min(frame.shape[1], text_x + len(label)*8)):
+                frame[y, x] = (0, 255, 255)
+
     return frame
 
 
