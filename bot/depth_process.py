@@ -41,7 +41,23 @@ def depth_camera_worker(queue: Queue):
     frame_count = 0
 
     try:
-        depth_camera = DepthCamera()
+        # Initialize with exponential backoff retry (USB handshake timing issue)
+        max_retries = 5
+        for attempt in range(max_retries):
+            try:
+                logger.info(f"🔄 Initializing Astra Pro depth camera (attempt {attempt + 1}/{max_retries})...")
+                depth_camera = DepthCamera()
+                logger.info("✓ Depth camera initialized successfully")
+                break
+            except Exception as e:
+                logger.warning(f"⚠️  Attempt {attempt + 1} failed: {str(e)}")
+                if attempt < max_retries - 1:
+                    wait_time = 2 ** attempt
+                    logger.info(f"⏳ Waiting {wait_time}s before retry...")
+                    time.sleep(wait_time)
+                else:
+                    logger.error("❌ All retries exhausted, falling back to mock mode")
+                    depth_camera = DepthCamera()  # This will initialize with mock backend
 
         if depth_camera._backend is None:
             logger.warning("⚠️  Depth camera in mock mode")
