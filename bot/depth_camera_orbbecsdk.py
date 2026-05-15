@@ -108,10 +108,22 @@ class DepthCamera:
                     width, height = struct.unpack("<II", header)
                     logger.debug(f"📊 Frame: {width}x{height}")
 
-                    # Read depth data
+                    # Read depth data in chunks (to avoid MemoryError on Jetson)
                     data_size = width * height * 2
-                    data = self._process.stdout.read(data_size)
-                    if len(data) < data_size:
+                    data = b""
+                    chunk_size = 65536  # 64KB chunks
+                    remaining = data_size
+
+                    while remaining > 0:
+                        to_read = min(chunk_size, remaining)
+                        chunk = self._process.stdout.read(to_read)
+                        if not chunk:
+                            logger.warning(f"⚠️  Data read failed: got {len(data)} bytes, expected {data_size}")
+                            raise RuntimeError("Unexpected EOF reading depth data")
+                        data += chunk
+                        remaining -= len(chunk)
+
+                    if len(data) != data_size:
                         logger.warning(f"⚠️  Data read failed: got {len(data)} bytes, expected {data_size}")
                         break
 
