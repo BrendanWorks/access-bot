@@ -5,6 +5,7 @@
  */
 
 #include "libobsensor/hpp/Pipeline.hpp"
+#include "libobsensor/hpp/Frame.hpp"
 #include <iostream>
 #include <cstring>
 
