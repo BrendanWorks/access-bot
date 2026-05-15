@@ -45,6 +45,8 @@ app = Flask(__name__)
 yolo_model = None
 latest_frame = None
 latest_depth_frame = None
+latest_bbox = None  # Store bbox for drawing on frames
+bbox_lock = threading.Lock()
 
 # Multiprocessing queues for camera capture
 camera_rgb_queue = None
@@ -426,6 +428,11 @@ def run_inference_worker(image_path):
                 inference_state["object_3d"] = object_3d
                 inference_state["bbox"] = bbox
                 inference_state["status"] = "complete"
+
+            # Store bbox for drawing on frames
+            with bbox_lock:
+                global latest_bbox
+                latest_bbox = bbox
         else:
             with inference_lock:
                 inference_state["status"] = "error"
@@ -451,8 +458,8 @@ def video_feed():
 
 @app.route('/api/frame')
 def get_frame():
-    """Return the latest frame as a single JPEG for img tag polling"""
-    global latest_frame
+    """Return the latest frame with bounding box drawn"""
+    global latest_frame, latest_bbox
 
     # Poll queues to ensure we have the latest frame
     poll_camera_queues()
@@ -462,7 +469,24 @@ def get_frame():
         return jsonify({"error": "No frame available"}), 400
 
     try:
-        ret, buffer = cv2.imencode('.jpg', latest_frame)
+        # Make a copy so we don't modify the original
+        frame_to_send = latest_frame.copy()
+
+        # Draw bounding box if available
+        with bbox_lock:
+            if latest_bbox is not None:
+                x1, y1, x2, y2 = latest_bbox
+                # Draw green rectangle with thick border
+                cv2.rectangle(frame_to_send, (x1, y1), (x2, y2), (0, 255, 0), 3)
+                # Draw crosshair at center
+                cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+                cv2.line(frame_to_send, (cx - 20, cy), (cx + 20, cy), (0, 255, 0), 2)
+                cv2.line(frame_to_send, (cx, cy - 20), (cx, cy + 20), (0, 255, 0), 2)
+                # Label
+                cv2.putText(frame_to_send, "Detection", (x1, y1 - 10),
+                           cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+
+        ret, buffer = cv2.imencode('.jpg', frame_to_send)
         if not ret:
             logger.warning("❌ /api/frame: cv2.imencode failed")
             return jsonify({"error": "Failed to encode frame"}), 500

@@ -623,6 +623,11 @@
             stateTexts.classify.textContent = 'Waiting for capture';
             stateTexts.plan.textContent = 'Planning grasp';
             stateTexts.complete.textContent = 'Ready';
+
+            // Force refresh of video feed to clear bounding box
+            if (videoFeed) {
+                videoFeed.src = `/api/frame?t=${Date.now()}`;
+            }
         }
 
         function updateResults(inferenceState) {
