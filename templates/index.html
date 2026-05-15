@@ -425,10 +425,25 @@
         </div>
         
         <div class="right-panel">
-            <div class="video-container">
-                <img id="video_feed" src="/api/frame" alt="Camera feed">
+            <div style="display: flex; flex-direction: column; gap: 16px; flex: 1;">
+                <div>
+                    <h3 style="font-size: 12px; color: #888; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px;">RGB Camera</h3>
+                    <div class="video-container" style="margin: 0; height: 300px;">
+                        <img id="video_feed" src="/api/frame" alt="RGB camera feed">
+                    </div>
+                </div>
+
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <h3 style="font-size: 12px; color: #888; text-transform: uppercase; letter-spacing: 1px;">Depth Camera</h3>
+                        <span id="depth-status" style="font-size: 11px; color: #666;">Initializing...</span>
+                    </div>
+                    <div class="video-container" style="margin: 0; height: 300px;">
+                        <img id="depth_frame" src="/api/depth/frame" alt="Depth camera feed">
+                    </div>
+                </div>
             </div>
-            
+
             <div class="controls">
                 <button class="locate-button" id="locate-button">Locate Object</button>
             </div>
@@ -449,13 +464,47 @@
         const wifiInfo = document.getElementById('wifi-info');
         const wifiSsid = document.getElementById('wifi-ssid');
         const videoFeed = document.getElementById('video_feed');
+        const depthFrame = document.getElementById('depth_frame');
+        const depthStatus = document.getElementById('depth-status');
 
-        // Reload frame every 100ms (~10 FPS)
+        // Reload RGB frame every 100ms (~10 FPS)
         setInterval(() => {
             if (videoFeed) {
                 videoFeed.src = `/api/frame?t=${Date.now()}`;
             }
         }, 100);
+
+        // Reload depth frame every 500ms (~2 FPS)
+        function refreshDepthFrame() {
+            const timestamp = Date.now();
+            if (depthFrame) {
+                fetch(`/api/depth/frame?t=${timestamp}`)
+                    .then(response => {
+                        if (response.ok) {
+                            depthStatus.textContent = '✓ Live';
+                            depthStatus.style.color = '#4ade80';
+                            return response.blob();
+                        } else {
+                            depthStatus.textContent = '✗ No data';
+                            depthStatus.style.color = '#ef4444';
+                            throw new Error(`HTTP ${response.status}`);
+                        }
+                    })
+                    .then(blob => {
+                        const url = URL.createObjectURL(blob);
+                        depthFrame.src = url;
+                    })
+                    .catch(err => {
+                        depthStatus.textContent = `✗ ${err.message}`;
+                        depthStatus.style.color = '#ef4444';
+                        console.error('Depth frame error:', err);
+                    });
+            }
+        }
+
+        // Initial load and auto-refresh
+        refreshDepthFrame();
+        setInterval(refreshDepthFrame, 500);
         
         const stateIcons = {
             classify: document.getElementById('state-classify-icon'),

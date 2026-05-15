@@ -495,6 +495,54 @@ def get_depth():
         return jsonify({"error": str(e)}), 500
 
 
+@app.route('/api/depth/frame')
+def get_depth_frame():
+    """Return depth map as a colorized JPEG image"""
+    global latest_depth_frame
+
+    # Poll queues to ensure we have the latest frame
+    poll_camera_queues()
+
+    if latest_depth_frame is None:
+        return jsonify({"error": "No depth frame available"}), 503
+
+    try:
+        depth_map = latest_depth_frame.depth_map
+
+        # Normalize depth to 0-255 using percentile-based scaling
+        # This makes the visualization more useful by ignoring extreme outliers
+        valid_depths = depth_map[depth_map > 0]
+        if len(valid_depths) == 0:
+            # No valid depth data, return black frame
+            black_frame = np.zeros((depth_map.shape[0], depth_map.shape[1], 3), dtype=np.uint8)
+            ret, buffer = cv2.imencode('.jpg', black_frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            return Response(buffer.tobytes(), mimetype='image/jpeg')
+
+        # Use 2nd-98th percentile for better contrast
+        p2 = np.percentile(valid_depths, 2)
+        p98 = np.percentile(valid_depths, 98)
+
+        # Clamp and normalize
+        depth_normalized = np.clip(depth_map, p2, p98)
+        depth_normalized = ((depth_normalized - p2) / (p98 - p2) * 255).astype(np.uint8)
+
+        # Apply colormap: blue (close) to red (far)
+        depth_colored = cv2.applyColorMap(depth_normalized, cv2.COLORMAP_TURBO)
+
+        # Encode as JPEG with 80% quality
+        ret, buffer = cv2.imencode('.jpg', depth_colored, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if not ret:
+            return jsonify({"error": "Failed to encode depth frame"}), 500
+
+        logger.debug(f"✓ /api/depth/frame: returning {len(buffer.tobytes())} bytes")
+        return Response(buffer.tobytes(), mimetype='image/jpeg')
+    except Exception as e:
+        logger.error(f"❌ /api/depth/frame error: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+
 @app.route('/api/infer', methods=['POST'])
 def infer():
     """Capture current frame and run inference"""
