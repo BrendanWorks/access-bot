@@ -328,15 +328,30 @@ def run_inference_worker(image_path):
             if latest_depth_frame is not None:
                 try:
                     depth_map = latest_depth_frame.depth_map
+                    depth_height, depth_width = depth_map.shape[:2]
+
+                    # YOLO bbox is in RGB space (640x480), need to scale to depth space
+                    # Typically depth is 160x120, so scale factor is 0.25
+                    scale_x = depth_width / 640.0
+                    scale_y = depth_height / 480.0
+
                     x1, y1, x2, y2 = bbox
-                    
-                    # Sample depth from inside the bounding box
-                    depth_region = depth_map[y1:y2, x1:x2]
+
+                    # Scale bbox coordinates to depth map space
+                    dx1 = max(0, int(x1 * scale_x))
+                    dy1 = max(0, int(y1 * scale_y))
+                    dx2 = min(depth_width, int(x2 * scale_x))
+                    dy2 = min(depth_height, int(y2 * scale_y))
+
+                    # Sample depth from inside the scaled bounding box
+                    depth_region = depth_map[dy1:dy2, dx1:dx2]
                     valid_region = depth_region[depth_region > 0]
-                    
+
                     print(f"\n📊 DEPTH SAMPLING FROM YOLO BBOX:")
-                    print(f"  Bounding box: ({x1}, {y1}) to ({x2}, {y2})")
-                    print(f"  Region size: {x2-x1}x{y2-y1}")
+                    print(f"  RGB bbox: ({x1}, {y1}) to ({x2}, {y2})")
+                    print(f"  Depth bbox (scaled): ({dx1}, {dy1}) to ({dx2}, {dy2})")
+                    print(f"  Scale factor: {scale_x:.2f}x {scale_y:.2f}x")
+                    print(f"  Region size: {dx2-dx1}x{dy2-dy1}")
                     print(f"  Valid pixels: {len(valid_region)} / {depth_region.size}")
                     
                     if len(valid_region) > 0:
@@ -352,8 +367,12 @@ def run_inference_worker(image_path):
                         # Find pixel closest to median depth for 3D coordinates
                         center_depth_diff = np.abs(depth_region - distance_mm)
                         closest_idx = np.unravel_index(np.argmin(center_depth_diff), center_depth_diff.shape)
-                        obj_y = y1 + closest_idx[0]
-                        obj_x = x1 + closest_idx[1]
+                        # Use depth-space coordinates, then scale back to RGB space for camera intrinsics
+                        obj_y_depth = dy1 + closest_idx[0]
+                        obj_x_depth = dx1 + closest_idx[1]
+                        # Scale back to RGB space for pinhole camera model
+                        obj_x = int(obj_x_depth / scale_x)
+                        obj_y = int(obj_y_depth / scale_y)
                         
                         print(f"  Using median depth: {distance_mm}mm")
                         print(f"  Object pixel: ({obj_x}, {obj_y})")
