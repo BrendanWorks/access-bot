@@ -1,14 +1,18 @@
 import os
 import logging
 from pathlib import Path
-from dotenv import load_dotenv
 
-# Load .env FIRST, before importing modules that need environment variables
-env_file = Path.cwd() / ".env"
-if env_file.exists():
-    load_dotenv(env_file, override=True)
-else:
-    load_dotenv(override=True)
+# Try to load .env, but don't fail if dotenv is not available
+try:
+    from dotenv import load_dotenv
+    env_file = Path.cwd() / ".env"
+    if env_file.exists():
+        load_dotenv(env_file, override=True)
+    else:
+        load_dotenv(override=True)
+except ImportError:
+    # dotenv not available, rely on environment variables already set
+    pass
 
 import cv2
 import base64
