@@ -211,6 +211,12 @@ def draw_bounding_box(frame, bbox, object_type, confidence):
 
 def draw_line_direct(frame, pt1, pt2, color, thickness=1):
     """Draw a line by directly modifying pixel array (OpenCV broken on Jetson)"""
+    if frame is None:
+        return frame
+
+    # Ensure color is a numpy array for reliable assignment
+    color_array = np.array(color, dtype=np.uint8)
+
     x1, y1 = pt1
     x2, y2 = pt2
     h, w = frame.shape[:2]
@@ -220,17 +226,23 @@ def draw_line_direct(frame, pt1, pt2, color, thickness=1):
     x2, y2 = max(0, min(w-1, x2)), max(0, min(h-1, y2))
 
     if x1 == x2:  # Vertical line
-        for y in range(min(y1, y2), max(y1, y2)+1):
-            for t in range(thickness):
-                if x1+t < w:
-                    frame[y, x1+t] = color
+        x = x1
+        y_start = min(y1, y2)
+        y_end = max(y1, y2) + 1
+        for t in range(thickness):
+            x_offset = x + t
+            if x_offset < w:
+                frame[y_start:y_end, x_offset] = color_array
     elif y1 == y2:  # Horizontal line
-        for x in range(min(x1, x2), max(x1, x2)+1):
-            for t in range(thickness):
-                if y1+t < h:
-                    frame[y1+t, x] = color
+        y = y1
+        x_start = min(x1, x2)
+        x_end = max(x1, x2) + 1
+        for t in range(thickness):
+            y_offset = y + t
+            if y_offset < h:
+                frame[y_offset, x_start:x_end] = color_array
     else:
-        # Bresenham's line algorithm for diagonal
+        # Bresenham's line algorithm for diagonal lines
         dx = abs(x2 - x1)
         dy = abs(y2 - y1)
         sx = 1 if x2 > x1 else -1
@@ -239,9 +251,10 @@ def draw_line_direct(frame, pt1, pt2, color, thickness=1):
         x, y = x1, y1
 
         while True:
+            # Draw current pixel with thickness
             for t in range(thickness):
                 if 0 <= x+t < w and 0 <= y < h:
-                    frame[y, x+t] = color
+                    frame[y, x+t] = color_array
 
             if x == x2 and y == y2:
                 break
@@ -252,6 +265,8 @@ def draw_line_direct(frame, pt1, pt2, color, thickness=1):
             if e2 < dx:
                 err += dx
                 y += sy
+
+    return frame
 
 
 def detect_object_bbox(frame):
@@ -527,26 +542,26 @@ def get_frame():
                 x1, y1, x2, y2 = latest_bbox
                 print(f"🎨 Drawing bbox: {latest_bbox}")
 
-                # Check pixel before drawing
-                sample_before = frame_to_send[min(y1+5, frame_to_send.shape[0]-1), min(x1+5, frame_to_send.shape[1]-1)].copy()
+                # Check pixel before drawing (check actual line pixel, not offset)
+                check_x = min(x1 + 1, x2 - 1)
+                check_y = y1 + 1
+                if 0 <= check_x < frame_to_send.shape[1] and 0 <= check_y < frame_to_send.shape[0]:
+                    print(f"  Before drawing: pixel at ({check_x}, {check_y}) = {frame_to_send[check_y, check_x]}")
 
                 # Draw rectangle using direct pixel manipulation (OpenCV broken on Jetson)
-                print(f"  Before drawing: pixel at ({x1+5}, {y1+5}) = {frame_to_send[y1+5, x1+5]}")
-
                 draw_line_direct(frame_to_send, (x1, y1), (x2, y1), (0, 255, 0), 3)  # top
                 draw_line_direct(frame_to_send, (x2, y1), (x2, y2), (0, 255, 0), 3)  # right
                 draw_line_direct(frame_to_send, (x2, y2), (x1, y2), (0, 255, 0), 3)  # bottom
                 draw_line_direct(frame_to_send, (x1, y2), (x1, y1), (0, 255, 0), 3)  # left
 
                 # Check if top-left corner was drawn
-                print(f"  After top line: pixel at ({x1+5}, {y1+5}) = {frame_to_send[y1+5, x1+5]}")
+                if 0 <= check_x < frame_to_send.shape[1] and 0 <= check_y < frame_to_send.shape[0]:
+                    print(f"  After drawing: pixel at ({check_x}, {check_y}) = {frame_to_send[check_y, check_x]}")
 
                 # Draw crosshair at center
                 cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
                 draw_line_direct(frame_to_send, (cx - 20, cy), (cx + 20, cy), (0, 255, 0), 2)
                 draw_line_direct(frame_to_send, (cx, cy - 20), (cx, cy + 20), (0, 255, 0), 2)
-
-                print(f"  After all drawing: pixel at ({x1+5}, {y1+5}) = {frame_to_send[y1+5, x1+5]}")
                 print(f"✓ Bbox drawn successfully")
 
         ret, buffer = cv2.imencode('.jpg', frame_to_send)
