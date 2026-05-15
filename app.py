@@ -25,7 +25,7 @@ from multiprocessing import Queue, Process
 from queue import Empty
 from flask import Flask, render_template, Response, jsonify
 from bot.inference_client import DroppedObjectClient
-from bot.depth_camera import DepthCamera, DepthFrame
+from bot.depth_camera_orbbecsdk import DepthCamera, DepthFrame
 from bot.camera_process import rgb_camera_worker
 from bot.depth_process import depth_camera_worker
 import subprocess
