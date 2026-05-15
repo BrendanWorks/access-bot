@@ -475,9 +475,10 @@ def get_frame():
 
         # Draw bounding box if available
         with bbox_lock:
+            print(f"[/api/frame] latest_bbox = {latest_bbox}")  # DIAGNOSTIC
             if latest_bbox is not None:
                 x1, y1, x2, y2 = latest_bbox
-                logger.debug(f"Drawing bbox: {latest_bbox}")
+                print(f"🎨 Drawing bbox: {latest_bbox}")
                 # Draw green rectangle with thick border
                 cv2.rectangle(frame_to_send, (x1, y1), (x2, y2), (0, 255, 0), 3)
                 # Draw crosshair at center
@@ -487,7 +488,7 @@ def get_frame():
                 # Label
                 cv2.putText(frame_to_send, "Detection", (x1, y1 - 10),
                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-                logger.debug(f"✓ Bbox drawn successfully")
+                print(f"✓ Bbox drawn successfully")
 
         ret, buffer = cv2.imencode('.jpg', frame_to_send)
         if not ret:
