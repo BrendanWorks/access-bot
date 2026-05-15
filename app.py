@@ -565,6 +565,9 @@ if __name__ == '__main__':
     rgb_process = Process(target=rgb_camera_worker, args=(camera_rgb_queue,), daemon=True)
     rgb_process.start()
 
+    # Give RGB process time to acquire camera device (avoid contention)
+    time.sleep(0.5)
+
     logger.info("📡 Starting depth camera process...")
     depth_process = Process(target=depth_camera_worker, args=(depth_frame_queue,), daemon=True)
     depth_process.start()
@@ -576,7 +579,7 @@ if __name__ == '__main__':
 
     # Wait for processes to start and populate queues
     logger.info("⏳ Waiting for camera processes to initialize...")
-    time.sleep(2)
+    time.sleep(3)
 
     if not rgb_process.is_alive():
         logger.error("❌ RGB camera process failed to start")
