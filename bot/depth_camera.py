@@ -22,19 +22,28 @@ import numpy as np
 from .config import CONFIG
 
 # Try to import depth SDKs in order of preference
+HAS_ORBBECSDK_C = False
 HAS_PYORBBECSDK = False
 HAS_OPENNI = False
 
 try:
-    # Preferred: Orbbec's official Python SDK (newer, better ARM support)
-    import pyorbbecsdk as ob
-    HAS_PYORBBECSDK = True
+    # Highest priority: OrbbecSDK C API via ctypes (most reliable on Jetson)
+    from .depth_camera_orbbecsdk import DepthCamera as OrbBecSDKDepthCamera
+    HAS_ORBBECSDK_C = True
 except ImportError:
     pass
 
-if not HAS_PYORBBECSDK:
+if not HAS_ORBBECSDK_C:
     try:
-        # Fallback: OpenNI2 (older but widely used)
+        # Fallback: Orbbec's official Python SDK (newer, better ARM support)
+        import pyorbbecsdk as ob
+        HAS_PYORBBECSDK = True
+    except ImportError:
+        pass
+
+if not HAS_ORBBECSDK_C and not HAS_PYORBBECSDK:
+    try:
+        # Last resort: OpenNI2 (older but widely used)
         from openni import Device, InitializationException
         HAS_OPENNI = True
     except ImportError:
@@ -89,13 +98,28 @@ class DepthCamera:
         self.cx = CONFIG.camera_width / 2  # Principal point x (pixels)
         self.cy = CONFIG.camera_height / 2  # Principal point y (pixels)
 
-        if self._mock or (not HAS_PYORBBECSDK and not HAS_OPENNI):
+        if self._mock or (not HAS_ORBBECSDK_C and not HAS_PYORBBECSDK and not HAS_OPENNI):
             if not self._mock:
                 print("⚠️  No depth SDK available, using mock mode")
             return
 
-        # Try pyorbbecsdk first (recommended)
-        if use_pyorbbecsdk and HAS_PYORBBECSDK:
+        # Try OrbbecSDK C API first (most reliable on Jetson)
+        if HAS_ORBBECSDK_C:
+            try:
+                self._backend = "orbbecsdk_c"
+                self._device = OrbBecSDKDepthCamera()
+                if self._device._backend:
+                    print("✓ Initialized depth camera with OrbbecSDK C API")
+                    return
+                else:
+                    print("⚠️  OrbbecSDK C API initialized but in mock mode")
+                    self._device = None
+            except Exception as e:
+                print(f"⚠️  OrbbecSDK C API failed: {e}, trying pyorbbecsdk...")
+                self._device = None
+
+        # Try pyorbbecsdk second (if OrbbecSDK C failed)
+        if use_pyorbbecsdk and HAS_PYORBBECSDK and not self._device:
             try:
                 self._backend = "pyorbbecsdk"
                 self._init_pyorbbecsdk()
@@ -207,12 +231,32 @@ class DepthCamera:
         if self._mock:
             return self._mock_depth_frame()
 
-        if self._backend == "pyorbbecsdk":
+        if self._backend == "orbbecsdk_c":
+            return self._capture_orbbecsdk_c()
+        elif self._backend == "pyorbbecsdk":
             return self._capture_pyorbbecsdk()
         elif self._backend == "openni2":
             return self._capture_openni2()
         else:
             return self._mock_depth_frame()
+
+    def _capture_orbbecsdk_c(self) -> DepthFrame:
+        """Capture depth frame with OrbbecSDK C API."""
+        try:
+            frame = self._device.capture_depth()
+            if frame is None:
+                raise RuntimeError("No frame captured")
+
+            self._frame_count += 1
+            timestamp_ms = int(time.time() * 1000) - self._start_time_ms
+
+            return DepthFrame(
+                timestamp_ms=timestamp_ms,
+                depth_map=frame.depth_map,
+                frame_id=self._frame_count
+            )
+        except Exception as e:
+            raise RuntimeError(f"OrbbecSDK C API capture failed: {e}")
 
     def _capture_pyorbbecsdk(self) -> DepthFrame:
         """Capture depth frame with pyorbbecsdk."""
