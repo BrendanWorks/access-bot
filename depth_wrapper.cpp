@@ -22,23 +22,12 @@ int main() {
         std::cerr << "[wrapper] Pipeline created" << std::endl;
         std::cerr.flush();
 
-        // Configure depth stream with 640x480 resolution
+        // Configure depth stream
         std::cerr << "[wrapper] Configuring depth stream..." << std::endl;
         std::cerr.flush();
         auto config = std::make_shared<ob::Config>();
-
-        try {
-            // Try to create a 640x480 depth profile
-            auto depth_profile = std::make_shared<ob::StreamProfile>();
-            auto video_profile = depth_profile->as<ob::VideoStreamProfile>();
-
-            // Create config and explicitly set resolution
-            config->enableVideoStream(OB_STREAM_DEPTH, 640, 480, OB_FPS_30);
-            std::cerr << "[wrapper] Requested 640x480 @ 30fps" << std::endl;
-        } catch(...) {
-            std::cerr << "[wrapper] Could not set 640x480, using default" << std::endl;
-            config->enableVideoStream(OB_STREAM_DEPTH);
-        }
+        config->enableVideoStream(OB_STREAM_DEPTH);
+        std::cerr << "[wrapper] Depth stream enabled" << std::endl;
         std::cerr.flush();
 
         // Start pipeline
