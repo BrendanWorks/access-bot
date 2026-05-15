@@ -446,6 +446,7 @@
 
             <div class="controls">
                 <button class="locate-button" id="locate-button">Locate Object</button>
+                <button class="locate-button" id="clear-button" style="background: #666; flex: 0.5;">Clear</button>
             </div>
         </div>
     </div>
@@ -459,6 +460,7 @@
     
     <script>
         const locateButton = document.getElementById('locate-button');
+        const clearButton = document.getElementById('clear-button');
         const resultsPanel = document.getElementById('results-panel');
         const precisionPanel = document.getElementById('precision-panel');
         const wifiInfo = document.getElementById('wifi-info');
@@ -612,6 +614,17 @@
             }
         }
 
+        function clearResults() {
+            precisionPanel.style.display = 'none';
+            resultsPanel.innerHTML = '<div class="empty-state">No data yet</div>';
+            setStateIcon('classify', 'idle');
+            setStateIcon('plan', 'idle');
+            setStateIcon('complete', 'idle');
+            stateTexts.classify.textContent = 'Waiting for capture';
+            stateTexts.plan.textContent = 'Planning grasp';
+            stateTexts.complete.textContent = 'Ready';
+        }
+
         function updateResults(inferenceState) {
             let html = '';
 
@@ -720,9 +733,14 @@
                 .catch(e => console.error('State poll error:', e));
         }
         
+        clearButton.addEventListener('click', () => {
+            clearResults();
+        });
+
         locateButton.addEventListener('click', async () => {
             locateButton.disabled = true;
-            
+            clearResults(); // Clear old results before starting new inference
+
             try {
                 const response = await fetch('/api/infer', { method: 'POST' });
                 if (!response.ok) throw new Error('Inference request failed');
