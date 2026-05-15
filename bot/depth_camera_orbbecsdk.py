@@ -23,7 +23,11 @@ import queue as queue_module
 logger = logging.getLogger(__name__)
 
 # Path to compiled wrapper binary
-WRAPPER_PATH = Path.cwd() / "depth_wrapper"
+# Use absolute path: check in home directory first, then current directory
+WRAPPER_PATH = Path.home() / "porch-patrol" / "depth_wrapper"
+if not WRAPPER_PATH.exists():
+    # Fallback to current directory
+    WRAPPER_PATH = Path.cwd() / "depth_wrapper"
 
 
 @dataclass
