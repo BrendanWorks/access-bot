@@ -32,33 +32,40 @@ void write_frame(uint32_t width, uint32_t height, const uint16_t* data) {
     // Calculate CRC32 of the depth data
     uint32_t crc32_value = calculate_crc32(data_bytes, data_size);
 
+    // Flush stderr before writing binary data to stdout
+    fflush(stderr);
+
     // Write frame marker (synchronization point)
-    std::cout.write((const char*)&FRAME_MARKER, 4);
+    fwrite(&FRAME_MARKER, 4, 1, stdout);
 
     // Write width, height, size (all little-endian uint32)
-    std::cout.write((const char*)&width, 4);
-    std::cout.write((const char*)&height, 4);
-    std::cout.write((const char*)&data_size, 4);
+    fwrite(&width, 4, 1, stdout);
+    fwrite(&height, 4, 1, stdout);
+    fwrite(&data_size, 4, 1, stdout);
 
     // Write CRC32
-    std::cout.write((const char*)&crc32_value, 4);
+    fwrite(&crc32_value, 4, 1, stdout);
 
     // Write depth data in chunks
     const uint32_t CHUNK_SIZE = 65536;  // 64KB chunks
     for (uint32_t offset = 0; offset < data_size; offset += CHUNK_SIZE) {
         uint32_t to_write = (offset + CHUNK_SIZE > data_size) ? (data_size - offset) : CHUNK_SIZE;
-        std::cout.write((const char*)(data_bytes + offset), to_write);
+        fwrite(data_bytes + offset, to_write, 1, stdout);
     }
 
     // Write end marker
-    std::cout.write((const char*)&FRAME_MARKER, 4);
+    fwrite(&FRAME_MARKER, 4, 1, stdout);
 
-    // Flush to ensure frame is sent immediately
-    std::cout.flush();
+    // Flush stdout to ensure frame is sent immediately (unbuffered, but flush anyway)
+    fflush(stdout);
 }
 
 int main() {
     try {
+        // Set stdout to completely unbuffered (critical for binary frame data)
+        setvbuf(stdout, NULL, _IONBF, 0);
+        setvbuf(stderr, NULL, _IONBF, 0);
+
         // Debug: Log startup (all to stderr only)
         fprintf(stderr, "[wrapper] Starting robust depth wrapper...\n");
         fprintf(stderr, "[wrapper] Frame format: [MARKER:4][W:4][H:4][SIZE:4][CRC32:4][DATA:SIZE][MARKER:4]\n");
@@ -111,6 +118,7 @@ int main() {
             fflush(stderr);
 
             // Write frame with robust format (STDOUT ONLY - binary data)
+            // write_frame() handles all flushing internally
             write_frame(width, height, data);
 
             frame_count++;
@@ -121,6 +129,7 @@ int main() {
 
     } catch(const std::exception& e) {
         fprintf(stderr, "ERROR: %s\n", e.what());
+        fflush(stderr);
         return 1;
     }
 }
