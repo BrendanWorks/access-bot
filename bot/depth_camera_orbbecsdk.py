@@ -44,6 +44,7 @@ class DepthCamera:
         self._process = None
         self._frame_queue = queue_module.Queue(maxsize=2)
         self._reader_thread = None
+        self._stderr_thread = None
         self._frame_count = 0
         self._running = False
 
@@ -66,8 +67,12 @@ class DepthCamera:
 
             logger.info("✓ Depth wrapper process started")
 
-            # Start reader thread
+            # Start stderr reader thread to capture any wrapper errors
             self._running = True
+            self._stderr_thread = threading.Thread(target=self._stderr_loop, daemon=True)
+            self._stderr_thread.start()
+
+            # Start reader thread for frames
             self._reader_thread = threading.Thread(target=self._reader_loop, daemon=True)
             self._reader_thread.start()
 
@@ -86,6 +91,10 @@ class DepthCamera:
                     self._frame_queue.put(first_frame)
             except queue_module.Empty:
                 logger.warning("⚠️  No frames received from wrapper (timeout)")
+                # Check if process crashed
+                poll_result = self._process.poll() if self._process else None
+                if poll_result is not None:
+                    logger.error(f"❌ Wrapper process exited with code {poll_result}")
                 self.close()
                 self._backend = None
 
@@ -93,6 +102,25 @@ class DepthCamera:
             logger.error(f"❌ Failed to start depth wrapper: {e}")
             self.close()
             self._backend = None
+
+    def _stderr_loop(self):
+        """Background thread that reads and logs stderr from the wrapper process."""
+        try:
+            if not self._process or not self._process.stderr:
+                return
+
+            for line in iter(self._process.stderr.readline, b''):
+                if not line:
+                    break
+                try:
+                    error_msg = line.decode('utf-8', errors='replace').strip()
+                    logger.error(f"[wrapper stderr] {error_msg}")
+                except Exception as e:
+                    logger.error(f"[wrapper stderr decode error] {e}")
+        except Exception as e:
+            logger.error(f"❌ Stderr reader thread error: {e}")
+        finally:
+            logger.info("📡 Stderr reader thread stopped")
 
     def _reader_loop(self):
         """Background thread that reads frames from the wrapper process."""
