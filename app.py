@@ -25,7 +25,7 @@ import csv
 from datetime import datetime
 from multiprocessing import Queue, Process
 from queue import Empty
-from flask import Flask, render_template, Response, jsonify, request
+from flask import Flask, render_template, Response, jsonify, request, make_response
 from bot.inference_client import DroppedObjectClient
 from bot.depth_camera_orbbecsdk import DepthCamera, DepthFrame
 from bot.camera_process import rgb_camera_worker
@@ -584,7 +584,12 @@ def run_inference_worker(image_path):
 
 @app.route('/')
 def index():
-    return render_template('index.html')
+    response = make_response(render_template('index.html'))
+    # Add cache-busting headers for HTML to prevent stale UI on browser refresh
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    response.headers['Pragma'] = 'no-cache'
+    response.headers['Expires'] = '0'
+    return response
 
 
 @app.route('/video_feed')
