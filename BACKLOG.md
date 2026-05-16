@@ -143,9 +143,21 @@ Post-demo enhancements, optimizations, and new capabilities.
 - [ ] **Gripper force limits** — Prevent crushing objects or jamming mechanism
 
 ### User Experience
-- [ ] **Audio feedback** — Beep for successful grasp, alert tone for errors
-- [ ] **Voice commands** — "Find [object]", "Come back", "Drop it" using SpeechRecognition
-- [ ] **Text-to-speech** — Report findings ("Found mug 3 feet away") via pyttsx3
+- [ ] **Voice commands & audio feedback** (Higher Priority)
+  - [ ] Voice command recognition (SpeechRecognition library)
+    - [ ] "Find [object]" — trigger detection for specific item
+    - [ ] "Come back" — return to base
+    - [ ] "Drop it" — release gripper
+    - [ ] "Stop" — emergency halt
+  - [ ] Text-to-speech feedback (pyttsx3)
+    - [ ] "Found mug 3 feet away" — report findings
+    - [ ] "Approaching object" — action status
+    - [ ] "Grasp successful" — completion feedback
+  - [ ] Audio alerts
+    - [ ] Beep on successful grasp
+    - [ ] Alert tone on error/obstacle
+    - [ ] Confirmation chime on command received
+
 - [ ] **Mobile app dashboard** — Real-time stats, manual override controls, video streaming
 - [ ] **Demo UI narrative sequencing** — "Stage 1: Perception" → "Stage 2: Planning" → "Stage 3: Action"
 
@@ -171,16 +183,49 @@ Post-demo enhancements, optimizations, and new capabilities.
 - [ ] **Fallback classification** — If Modal times out, use Claude fallback
 - [ ] **Caching** — Memoize repeated objects (don't re-infer "is this still a mug?")
 
+#### Local Model Option (NEW — For Offline/Edge Deployment)
+- [ ] **Evaluate local vision models** (alternative to cloud-only current setup)
+  - [ ] Llava-1.6 (open-source vision LLM, ~7B params)
+  - [ ] MobileVLM (lightweight, quantized)
+  - [ ] Ollama integration (easy local LLM serving)
+  - [ ] Benchmark: accuracy vs. latency vs. VRAM on Jetson
+  - [ ] Compare to current cloud pipeline (Claude + Modal)
+
+- [ ] **Local grasp planning model** (fallback if Modal unavailable)
+  - [ ] Fine-tune smaller model on synthetic grasp data
+  - [ ] Target latency: < 3s on Jetson (vs. 10s+ for Molmo2-ER)
+  - [ ] Acceptable accuracy tradeoff?
+
+- [ ] **Hybrid deployment strategy**
+  - [ ] Primary: Cloud (best accuracy, internet available)
+  - [ ] Fallback: Local models (degraded but functional, no internet)
+  - [ ] Configuration: Choose at startup based on connectivity
+
 ### Hardware Exploration
-- [ ] **RoArm-M3 evaluation** — Desktop-sized arm for V3, articulated manipulation
+- [ ] **RoArm-M3 integration** (V2/V3 consideration — Higher priority)
+  - [ ] Research articulated arm for tabletop manipulation
+  - [ ] Evaluate cost, integration complexity, learning curve
+  - [ ] Design mounting on AccessBot base
+  - [ ] Compare to: parallel gripper + mobile base (V1 approach)
+  - [ ] Use case: handling multiple objects, articulated grasping, shelving
+  
 - [ ] **Advanced gripper** — Soft gripper or adaptive fingers for delicate objects
 - [ ] **LiDAR upgrade** — 360° obstacle detection (vs. depth camera FOV)
 - [ ] **IMU calibration** — Gyro bias, accelerometer offsets
 - [ ] **USB hub expansion** — Support 4+ cameras for 360° coverage
 
 ### Localization & Mapping
+
+#### AirTag-Based Localization (NEW RESEARCH TRACK)
+- [ ] **AirTag evaluation for dropped object detection**
+  - [ ] Mount AirTag on test object (e.g., prescription bottle)
+  - [ ] Measure BLE signal strength (RSSI) vs. distance
+  - [ ] Compare accuracy: AirTag triangulation vs. depth map vs. Molmo estimates
+  - [ ] Test in clutter scenarios (hidden/partially obscured objects)
+  - [ ] Benchmark: detection reliability, latency, false positive rate
+  - [ ] Decision point: Does AirTag provide better accuracy than CV + depth?
+
 - [ ] **SLAM** — Simultaneous localization and mapping for room navigation
-- [ ] **AirTag triangulation** — Bluetooth localization for clutter scenarios (fallback)
 - [ ] **Odometry calibration** — Measure wheel base, encoder resolution
 - [ ] **Loop closure detection** — Recognize when returning to start location
 
