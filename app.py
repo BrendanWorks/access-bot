@@ -21,9 +21,11 @@ import threading
 import time
 import atexit
 import signal
+import csv
+from datetime import datetime
 from multiprocessing import Queue, Process
 from queue import Empty
-from flask import Flask, render_template, Response, jsonify
+from flask import Flask, render_template, Response, jsonify, request
 from bot.inference_client import DroppedObjectClient
 from bot.depth_camera_orbbecsdk import DepthCamera, DepthFrame
 from bot.camera_process import rgb_camera_worker
@@ -72,6 +74,67 @@ inference_lock = threading.Lock()
 
 # Initialize inference client
 inference_client = DroppedObjectClient()
+
+# Setup results directory for logging
+RESULTS_DIR = Path.home() / "porch-patrol" / "results"
+RESULTS_CSV = RESULTS_DIR / "demo_results.csv"
+RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+# CSV headers
+CSV_HEADERS = ["timestamp", "filename", "object_type", "confidence", "grasp_point",
+               "approach_angle", "location", "success", "success_notes"]
+
+# Ensure CSV exists with headers
+if not RESULTS_CSV.exists():
+    with open(RESULTS_CSV, 'w', newline='') as f:
+        writer = csv.writer(f)
+        writer.writerow(CSV_HEADERS)
+    logger.info(f"✓ Created results CSV: {RESULTS_CSV}")
+
+
+def log_inference_result(filename, object_type, confidence, grasp_point, approach_angle,
+                         location, success=None, success_notes=""):
+    """
+    Log an inference result to the CSV file.
+
+    Args:
+        filename: Name of the image file processed
+        object_type: Detected object type
+        confidence: Confidence score (0.0-1.0)
+        grasp_point: Grasp point description
+        approach_angle: Approach angle for gripper
+        location: Location description
+        success: Manual success status (True/False/None for auto-detect on confidence > 0.7)
+        success_notes: Optional notes about the result
+    """
+    try:
+        # Auto-detect success if not provided
+        if success is None:
+            success = confidence > 0.7 if confidence else False
+
+        timestamp = datetime.now().isoformat()
+
+        row = [
+            timestamp,
+            filename or "unknown",
+            object_type or "unknown",
+            f"{confidence:.2f}" if confidence else "0.00",
+            grasp_point or "N/A",
+            approach_angle or "N/A",
+            location or "N/A",
+            "Yes" if success else "No",
+            success_notes or ""
+        ]
+
+        with open(RESULTS_CSV, 'a', newline='') as f:
+            writer = csv.writer(f)
+            writer.writerow(row)
+
+        logger.info(f"✓ Logged result: {object_type} ({confidence:.0%})")
+        return True
+    except Exception as e:
+        logger.error(f"❌ Failed to log result: {e}")
+        return False
 
 
 def poll_camera_queues():
@@ -490,6 +553,18 @@ def run_inference_worker(image_path):
                 inference_state["bbox"] = bbox
                 inference_state["status"] = "complete"
 
+            # Log result to CSV for demo tracking
+            log_inference_result(
+                filename=Path(image_path).name,
+                object_type=result.object_type,
+                confidence=result.confidence,
+                grasp_point=result.grasp_point,
+                approach_angle=result.approach_angle,
+                location=result.location,
+                success=None,  # Auto-detect from confidence > 0.7
+                success_notes=""
+            )
+
             # Store bbox for drawing on frames
             with bbox_lock:
                 global latest_bbox
@@ -704,6 +779,63 @@ def infer():
     thread.start()
     
     return jsonify({"status": "started"})
+
+
+@app.route('/api/log-result', methods=['POST'])
+def log_result():
+    """
+    Log an inference result to CSV for tracking demo results.
+
+    Expected JSON payload:
+    {
+        "filename": "image.jpg",
+        "object_type": "mug",
+        "confidence": 0.85,
+        "grasp_point": "handle",
+        "approach_angle": "45°",
+        "location": "center of image, approximately 1 foot from camera",
+        "success": true,  # Optional: auto-detected from confidence > 0.7 if not provided
+        "success_notes": "Good lighting, clear object"  # Optional
+    }
+    """
+    try:
+        data = request.get_json()
+        if not data:
+            return jsonify({"error": "No JSON payload"}), 400
+
+        filename = data.get("filename", "unknown")
+        object_type = data.get("object_type")
+        confidence = data.get("confidence")
+        grasp_point = data.get("grasp_point")
+        approach_angle = data.get("approach_angle")
+        location = data.get("location")
+        success = data.get("success")  # Can be None for auto-detect
+        success_notes = data.get("success_notes", "")
+
+        # Log the result
+        result = log_inference_result(
+            filename=filename,
+            object_type=object_type,
+            confidence=confidence,
+            grasp_point=grasp_point,
+            approach_angle=approach_angle,
+            location=location,
+            success=success,
+            success_notes=success_notes
+        )
+
+        if result:
+            return jsonify({
+                "status": "success",
+                "message": f"Logged result for {object_type}",
+                "csv_path": str(RESULTS_CSV)
+            }), 201
+        else:
+            return jsonify({"error": "Failed to write CSV"}), 500
+
+    except Exception as e:
+        logger.error(f"❌ Log result error: {e}")
+        return jsonify({"error": str(e)}), 500
 
 
 def cleanup_processes():
