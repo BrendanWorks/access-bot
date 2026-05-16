@@ -43,6 +43,23 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 
+# Get version from git commit count
+def get_app_version():
+    """Get version based on git commit count (auto-increments with each commit)."""
+    try:
+        result = subprocess.run(
+            ['git', 'rev-list', '--count', 'HEAD'],
+            capture_output=True,
+            text=True,
+            cwd=Path(__file__).parent,
+            timeout=2
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+    except Exception as e:
+        logger.debug(f"Could not read git version: {e}")
+    return "unknown"
+
 # Global state
 yolo_model = None
 latest_frame = None
@@ -587,7 +604,7 @@ def index():
     # Add timestamp to force cache bust on every page load
     import time
     cache_bust = int(time.time())
-    response = make_response(render_template('index.html', cache_bust=cache_bust))
+    response = make_response(render_template('index.html', cache_bust=cache_bust, app_version=get_app_version()))
     # Add cache-busting headers
     response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0, private'
     response.headers['Pragma'] = 'no-cache'
