@@ -53,13 +53,13 @@
         .version-badge {
             font-size: 16px;
             font-weight: 900;
-            color: #ffffff;
-            background: #d4ff00;
+            color: #000000;
+            background: #4cde80;
             padding: 8px 16px;
             border-radius: 6px;
             border: none;
             letter-spacing: 1px;
-            box-shadow: 0 0 10px rgba(212, 255, 0, 0.5);
+            box-shadow: 0 0 10px rgba(76, 222, 128, 0.5);
         }
         
         .main-container {
@@ -714,7 +714,7 @@
                 setStateIcon('plan', 'complete');
                 setStateIcon('complete', 'complete');
                 stateTexts.classify.textContent = `Classified: ${inferenceState.object_type}`;
-                stateTexts.plan.textContent = `Approach: ${inferenceState.approach_angle || 'N/A'}`;
+                stateTexts.plan.textContent = inferenceState.approach_angle ? `Approach: ${inferenceState.approach_angle}` : 'Planning grasp';
                 stateTexts.complete.textContent = 'Complete';
 
                 updatePrecisionData(inferenceState);
