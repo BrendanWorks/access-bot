@@ -672,10 +672,14 @@
                     addNarrativeLine(`I found a ${inferenceState.object_type || 'object'} (${((inferenceState.confidence || 0) * 100).toFixed(0)}% confident)`, 'found');
                 }
 
+                // Only add planning line if we have REAL values (not N/A or null)
                 if (!displayedNarrativeStages.has('planning')) {
-                    const approachAngle = inferenceState.approach_angle || 'N/A';
-                    const graspPoint = inferenceState.grasp_point || 'N/A';
-                    addNarrativeLine(`I'll approach from ${approachAngle} using a ${graspPoint} grip`, 'planning');
+                    const hasApproachAngle = inferenceState.approach_angle && inferenceState.approach_angle !== 'N/A';
+                    const hasGraspPoint = inferenceState.grasp_point && inferenceState.grasp_point !== 'N/A';
+
+                    if (hasApproachAngle && hasGraspPoint) {
+                        addNarrativeLine(`I'll approach from ${inferenceState.approach_angle} using a ${inferenceState.grasp_point} grip`, 'planning');
+                    }
                 }
             }
 
