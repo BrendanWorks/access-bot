@@ -9,6 +9,7 @@ uvicorn[standard]>=0.27.0
 python-multipart>=0.0.9
 anthropic>=0.25.0
 numpy>=1.21.0
+flask>=2.3.0
 
 # Optional: Depth camera (Astra Pro integration)
 # NOTE: These require manual installation - see DEPTH_CAMERA_SETUP.md
