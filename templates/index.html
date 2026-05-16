@@ -51,12 +51,15 @@
         }
 
         .version-badge {
-            font-size: 11px;
-            color: #666;
-            background: #262626;
-            padding: 4px 8px;
-            border-radius: 3px;
-            border: 1px solid #333;
+            font-size: 16px;
+            font-weight: 900;
+            color: #ffffff;
+            background: #d4ff00;
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: none;
+            letter-spacing: 1px;
+            box-shadow: 0 0 10px rgba(212, 255, 0, 0.5);
         }
         
         .main-container {
@@ -844,11 +847,14 @@
             if (!canvas || !approachAngle || !bboxCenter) return;
 
             const ctx = canvas.getContext('2d');
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            console.log('  🏹 drawApproachArrow:', approachAngle, bboxCenter);
 
             // Parse angle (e.g., "45°" -> 45)
             const angle = parseFloat(approachAngle.toString().replace('°', ''));
-            if (isNaN(angle)) return;
+            if (isNaN(angle)) {
+                console.error('  ❌ Invalid angle:', approachAngle);
+                return;
+            }
 
             // Arrow starting point (bbox center)
             const startX = bboxCenter.x;
@@ -861,9 +867,9 @@
             const endY = startY + arrowLength * Math.sin(radians);
 
             // Draw arrow line
-            ctx.strokeStyle = 'rgba(0, 255, 255, 0.8)';
-            ctx.fillStyle = 'rgba(0, 255, 255, 0.8)';
-            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(0, 255, 255, 0.9)';
+            ctx.fillStyle = 'rgba(0, 255, 255, 0.9)';
+            ctx.lineWidth = 4;
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
 
@@ -874,7 +880,7 @@
             ctx.stroke();
 
             // Draw arrowhead
-            const arrowSize = 12;
+            const arrowSize = 15;
             const angle1 = radians + Math.PI / 6;
             const angle2 = radians - Math.PI / 6;
 
@@ -886,11 +892,11 @@
             ctx.fill();
 
             // Draw label
-            ctx.fillStyle = 'rgba(0, 255, 255, 0.9)';
-            ctx.font = 'bold 12px sans-serif';
+            ctx.fillStyle = 'rgba(0, 255, 255, 1)';
+            ctx.font = 'bold 13px sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'bottom';
-            ctx.fillText(`Approach: ${approachAngle}`, startX, startY - 15);
+            ctx.fillText(`${approachAngle}`, startX, startY - 20);
         }
 
         // Draw grasp point indicator on RGB canvas
@@ -1192,8 +1198,15 @@
                 .catch(e => console.error('State poll error:', e));
         }
         
-        clearButton.addEventListener('click', () => {
+        clearButton.addEventListener('click', async () => {
             clearResults();
+            // Also clear server-side inference state
+            try {
+                await fetch('/api/clear', { method: 'POST' });
+                console.log('✓ Server state cleared');
+            } catch (e) {
+                console.error('Error clearing server state:', e);
+            }
         });
 
         locateButton.addEventListener('click', async () => {

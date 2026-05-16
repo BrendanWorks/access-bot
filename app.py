@@ -696,6 +696,31 @@ def get_state():
     })
 
 
+@app.route('/api/clear', methods=['POST'])
+def clear_inference():
+    """Clear the inference state (reset to idle)."""
+    global inference_state
+
+    with inference_lock:
+        inference_state = {
+            "status": "idle",
+            "object_type": None,
+            "confidence": None,
+            "location": None,
+            "surface": None,
+            "obstacles": None,
+            "grasp_point": None,
+            "approach_angle": None,
+            "reasoning": None,
+            "bbox": None,
+            "distance_mm": None,
+            "object_3d": None,
+        }
+
+    logger.info("✓ Inference state cleared")
+    return jsonify({"status": "cleared"})
+
+
 @app.route('/api/depth')
 def get_depth():
     """Return depth map info and latest distance measurement"""
