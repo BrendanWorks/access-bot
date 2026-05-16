@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AccessBot Demo Simulator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 100%);
+            color: #e0e6ff;
+            line-height: 1.6;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+            animation: fadeIn 0.6s ease-out;
+        }
+
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            background: linear-gradient(45deg, #00d4ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            font-weight: 700;
+        }
+
+        .subtitle {
+            color: #8892b0;
+            font-size: 0.95em;
+            letter-spacing: 1px;
+        }
+
+        /* Status Indicator */
+        .status-container {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(0, 212, 255, 0.2);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 30px;
+            backdrop-filter: blur(10px);
+        }
+
+        .status-display {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .status-indicator {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #4a5f7f;
+            box-shadow: 0 0 10px rgba(74, 95, 127, 0.5);
+            animation: pulse 2s infinite;
+        }
+
+        .status-indicator.idle {
+            background: #4a5f7f;
+            box-shadow: 0 0 10px rgba(74, 95, 127, 0.5);
+        }
+
+        .status-indicator.running {
+            background: #00d4ff;
+            box-shadow: 0 0 20px rgba(0, 212, 255, 0.8);
+            animation: glow 1.5s infinite;
+        }
+
+        .status-indicator.complete {
+            background: #00ff88;
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.8);
+        }
+
+        .status-indicator.error {
+            background: #ff3366;
+            box-shadow: 0 0 20px rgba(255, 51, 102, 0.8);
+            animation: pulse-error 1s infinite;
+        }
+
+        .status-text {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+
+        .status-label {
+            font-size: 0.85em;
+            color: #8892b0;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .status-value {
+            font-size: 1.3em;
+            font-weight: 600;
+            color: #00d4ff;
+        }
+
+        .timer {
+            font-size: 2em;
+            font-weight: 700;
+            color: #00ff88;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+        }
+
+        .progress-text {
+            font-size: 0.9em;
+            color: #8892b0;
+            margin-top: 10px;
+        }
+
+        /* Scenarios Selection */
+        .scenarios-section {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(0, 212, 255, 0.2);
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 30px;
+            backdrop-filter: blur(10px);
+        }
+
+        .section-title {
+            font-size: 1.1em;
+            font-weight: 600;
+            color: #00d4ff;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .scenarios-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .scenario-checkbox {
+            display: flex;
+            align-items: center;
+            padding: 15px;
+            background: rgba(26, 31, 58, 0.6);
+            border: 1px solid rgba(0, 212, 255, 0.1);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .scenario-checkbox:hover {
+            background: rgba(26, 31, 58, 1);
+            border-color: rgba(0, 212, 255, 0.4);
+        }
+
+        .scenario-checkbox input[type="checkbox"] {
+            margin-right: 12px;
+            cursor: pointer;
+            width: 18px;
+            height: 18px;
+            accent-color: #00d4ff;
+        }
+
+        .scenario-label {
+            display: flex;
+            flex-direction: column;
+            cursor: pointer;
+            flex: 1;
+        }
+
+        .scenario-name {
+            font-weight: 500;
+            color: #e0e6ff;
+            margin-bottom: 4px;
+        }
+
+        .scenario-rate {
+            font-size: 0.8em;
+            color: #8892b0;
+        }
+
+        /* Control Buttons */
+        .controls {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            flex: 1;
+            min-width: 120px;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .btn-start {
+            background: linear-gradient(45deg, #00d4ff, #00ff88);
+            color: #0a0e27;
+            box-shadow: 0 0 20px rgba(0, 212, 255, 0.4);
+        }
+
+        .btn-start:hover:not(:disabled) {
+            box-shadow: 0 0 30px rgba(0, 212, 255, 0.6);
+            transform: translateY(-2px);
+        }
+
+        .btn-stop {
+            background: linear-gradient(45deg, #ff3366, #ff6b00);
+            color: white;
+            box-shadow: 0 0 20px rgba(255, 51, 102, 0.4);
+        }
+
+        .btn-stop:hover:not(:disabled) {
+            box-shadow: 0 0 30px rgba(255, 51, 102, 0.6);
+            transform: translateY(-2px);
+        }
+
+        .btn-reset {
+            background: rgba(100, 116, 139, 0.5);
+            color: #cbd5e1;
+            border: 1px solid rgba(100, 116, 139, 0.8);
+        }
+
+        .btn-reset:hover:not(:disabled) {
+            background: rgba(100, 116, 139, 0.8);
+            transform: translateY(-2px);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Results Section */
+        .results-section {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(0, 212, 255, 0.2);
+            border-radius: 12px;
+            padding: 25px;
+            backdrop-filter: blur(10px);
+        }
+
+        .results-list {
+            display: grid;
+            gap: 15px;
+        }
+
+        .result-card {
+            background: rgba(26, 31, 58, 0.6);
+            border-left: 3px solid #00d4ff;
+            border-radius: 8px;
+            padding: 20px;
+            animation: slideIn 0.4s ease-out;
+        }
+
+        .result-card.success {
+            border-left-color: #00ff88;
+        }
+
+        .result-card.failure {
+            border-left-color: #ff3366;
+        }
+
+        .result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .result-object {
+            font-size: 1.2em;
+            font-weight: 600;
+            color: #00d4ff;
+            text-transform: capitalize;
+        }
+
+        .result-status {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.8em;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .result-status.success {
+            background: rgba(0, 255, 136, 0.2);
+            color: #00ff88;
+        }
+
+        .result-status.failure {
+            background: rgba(255, 51, 102, 0.2);
+            color: #ff3366;
+        }
+
+        .result-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+        }
+
+        .result-item {
+            background: rgba(10, 14, 39, 0.8);
+            padding: 12px;
+            border-radius: 6px;
+            border: 1px solid rgba(0, 212, 255, 0.1);
+        }
+
+        .result-item-label {
+            font-size: 0.75em;
+            color: #8892b0;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+
+        .result-item-value {
+            font-size: 1.1em;
+            font-weight: 600;
+            color: #e0e6ff;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #8892b0;
+        }
+
+        .empty-state-icon {
+            font-size: 3em;
+            margin-bottom: 10px;
+            opacity: 0.5;
+        }
+
+        /* Animations */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        @keyframes glow {
+            0%, 100% {
+                box-shadow: 0 0 20px rgba(0, 212, 255, 0.8);
+            }
+            50% {
+                box-shadow: 0 0 30px rgba(0, 212, 255, 1);
+            }
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.6;
+            }
+        }
+
+        @keyframes pulse-error {
+            0%, 100% {
+                box-shadow: 0 0 20px rgba(255, 51, 102, 0.8);
+            }
+            50% {
+                box-shadow: 0 0 10px rgba(255, 51, 102, 0.4);
+            }
+        }
+
+        /* Mobile Responsive */
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 1.8em;
+            }
+
+            .timer {
+                font-size: 1.5em;
+            }
+
+            .scenarios-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .controls {
+                flex-direction: column;
+            }
+
+            button {
+                width: 100%;
+            }
+
+            .result-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .status-display {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <h1>🤖 AccessBot</h1>
+            <p class="subtitle">Local Demo Simulator</p>
+        </header>
+
+        <!-- Status Indicator -->
+        <div class="status-container">
+            <div class="status-display">
+                <div class="status-indicator idle" id="statusIndicator"></div>
+                <div class="status-text">
+                    <span class="status-label">Status</span>
+                    <span class="status-value" id="statusValue">IDLE</span>
+                </div>
+                <div class="timer" id="timer">0:00</div>
+            </div>
+            <div class="progress-text" id="progressText"></div>
+        </div>
+
+        <!-- Scenarios Selection -->
+        <div class="scenarios-section">
+            <div class="section-title">📋 Select Scenarios</div>
+            <div class="scenarios-grid" id="scenariosGrid"></div>
+            <div class="controls">
+                <button class="btn-start" id="startBtn">▶ Start</button>
+                <button class="btn-stop" id="stopBtn" disabled>⏸ Stop</button>
+                <button class="btn-reset" id="resetBtn">↻ Reset</button>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div class="results-section">
+            <div class="section-title">📊 Results</div>
+            <div class="results-list" id="resultsList">
+                <div class="empty-state">
+                    <div class="empty-state-icon">▶</div>
+                    <p>Select scenarios and click Start to begin</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = "";
+        let pollInterval = null;
+        let selectedScenarios = [];
+
+        // Initialize UI
+        async function init() {
+            await loadScenarios();
+            startPolling();
+        }
+
+        // Load available scenarios
+        async function loadScenarios() {
+            try {
+                const response = await fetch(`${API_BASE}/api/scenarios`);
+                const data = await response.json();
+
+                const grid = document.getElementById("scenariosGrid");
+                grid.innerHTML = "";
+
+                data.scenarios.forEach(scenario => {
+                    const label = document.createElement("label");
+                    label.className = "scenario-checkbox";
+
+                    const checkbox = document.createElement("input");
+                    checkbox.type = "checkbox";
+                    checkbox.value = scenario.id;
+                    checkbox.addEventListener("change", updateSelection);
+
+                    const text = document.createElement("div");
+                    text.className = "scenario-label";
+                    text.innerHTML = `
+                        <div class="scenario-name">${scenario.name}</div>
+                        <div class="scenario-rate">Success: ${scenario.success_rate}</div>
+                    `;
+
+                    label.appendChild(checkbox);
+                    label.appendChild(text);
+                    grid.appendChild(label);
+                });
+            } catch (error) {
+                console.error("Error loading scenarios:", error);
+            }
+        }
+
+        // Update selected scenarios
+        function updateSelection() {
+            const checkboxes = document.querySelectorAll(".scenario-checkbox input");
+            selectedScenarios = Array.from(checkboxes)
+                .filter(cb => cb.checked)
+                .map(cb => cb.value);
+
+            document.getElementById("startBtn").disabled = selectedScenarios.length === 0;
+        }
+
+        // Start simulation
+        async function startSimulation() {
+            if (selectedScenarios.length === 0) return;
+
+            try {
+                const response = await fetch(`${API_BASE}/api/start`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ scenarios: selectedScenarios })
+                });
+
+                if (response.ok) {
+                    updateUIForRunning();
+                }
+            } catch (error) {
+                console.error("Error starting simulation:", error);
+            }
+        }
+
+        // Stop simulation
+        async function stopSimulation() {
+            try {
+                await fetch(`${API_BASE}/api/stop`, { method: "POST" });
+            } catch (error) {
+                console.error("Error stopping simulation:", error);
+            }
+        }
+
+        // Reset simulation
+        async function resetSimulation() {
+            try {
+                await fetch(`${API_BASE}/api/reset`, { method: "POST" });
+                document.getElementById("resultsList").innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">▶</div>
+                        <p>Select scenarios and click Start to begin</p>
+                    </div>
+                `;
+                updateUIForIdle();
+            } catch (error) {
+                console.error("Error resetting simulation:", error);
+            }
+        }
+
+        // Poll for state updates
+        async function pollState() {
+            try {
+                const response = await fetch(`${API_BASE}/api/state`);
+                const state = await response.json();
+                updateUI(state);
+            } catch (error) {
+                console.error("Error polling state:", error);
+            }
+        }
+
+        // Update UI based on state
+        function updateUI(state) {
+            // Update status indicator
+            const indicator = document.getElementById("statusIndicator");
+            const statusValue = document.getElementById("statusValue");
+            indicator.className = `status-indicator ${state.status.toLowerCase()}`;
+            statusValue.textContent = state.status;
+
+            // Update timer
+            const minutes = Math.floor(state.elapsed_time / 60);
+            const seconds = Math.floor(state.elapsed_time % 60);
+            document.getElementById("timer").textContent =
+                `${minutes}:${seconds.toString().padStart(2, "0")}`;
+
+            // Update progress
+            const progressText = document.getElementById("progressText");
+            progressText.textContent =
+                `${state.completed_scenarios} of ${state.total_scenarios} scenarios completed`;
+
+            // Update results
+            if (state.results.length > 0 || state.current_result) {
+                const resultsList = document.getElementById("resultsList");
+                resultsList.innerHTML = "";
+
+                state.results.forEach(result => {
+                    addResultCard(resultsList, result);
+                });
+
+                if (state.current_result && state.status === "RUNNING") {
+                    addResultCard(resultsList, state.current_result, true);
+                }
+            }
+
+            // Update button states
+            const isRunning = state.status === "RUNNING";
+            document.getElementById("startBtn").disabled = isRunning;
+            document.getElementById("stopBtn").disabled = !isRunning;
+            document.getElementById("resetBtn").disabled = isRunning;
+        }
+
+        // Add result card to results list
+        function addResultCard(container, result, isLive = false) {
+            const card = document.createElement("div");
+            const isSuccess = result.success;
+            card.className = `result-card ${isSuccess ? "success" : "failure"}`;
+
+            card.innerHTML = `
+                <div class="result-header">
+                    <div class="result-object">${result.object_type}</div>
+                    <span class="result-status ${isSuccess ? "success" : "failure"}">
+                        ${isSuccess ? "✓ Success" : "✗ Failure"}
+                    </span>
+                </div>
+                <div class="result-grid">
+                    <div class="result-item">
+                        <div class="result-item-label">Confidence</div>
+                        <div class="result-item-value">${(result.confidence * 100).toFixed(0)}%</div>
+                    </div>
+                    <div class="result-item">
+                        <div class="result-item-label">Distance</div>
+                        <div class="result-item-value">${result.distance_m.toFixed(2)}m</div>
+                    </div>
+                    <div class="result-item">
+                        <div class="result-item-label">Approach</div>
+                        <div class="result-item-value">${result.approach_angle}</div>
+                    </div>
+                    <div class="result-item">
+                        <div class="result-item-label">Grasp</div>
+                        <div class="result-item-value">${result.grasp_point}</div>
+                    </div>
+                </div>
+                ${isLive ? '<div class="progress-text" style="margin-top: 15px;">Running...</div>' : ''}
+            `;
+
+            container.appendChild(card);
+        }
+
+        // UI state updates
+        function updateUIForRunning() {
+            const checkboxes = document.querySelectorAll(".scenario-checkbox input");
+            checkboxes.forEach(cb => cb.disabled = true);
+            document.getElementById("startBtn").disabled = true;
+            document.getElementById("stopBtn").disabled = false;
+            document.getElementById("resetBtn").disabled = true;
+        }
+
+        function updateUIForIdle() {
+            const checkboxes = document.querySelectorAll(".scenario-checkbox input");
+            checkboxes.forEach(cb => cb.disabled = false);
+            document.getElementById("startBtn").disabled = selectedScenarios.length === 0;
+            document.getElementById("stopBtn").disabled = true;
+            document.getElementById("resetBtn").disabled = true;
+        }
+
+        // Start polling state
+        function startPolling() {
+            pollState(); // Initial call
+            pollInterval = setInterval(pollState, 500); // Poll every 500ms
+        }
+
+        // Event listeners
+        document.getElementById("startBtn").addEventListener("click", startSimulation);
+        document.getElementById("stopBtn").addEventListener("click", stopSimulation);
+        document.getElementById("resetBtn").addEventListener("click", resetSimulation);
+
+        // Initialize
+        init();
+    </script>
+</body>
+</html>
