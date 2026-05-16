@@ -669,7 +669,8 @@
                 addNarrativeLine('I\'m looking for your item...', 'searching');
             } else if (status === 'planning' || status === 'complete') {
                 if (!displayedNarrativeStages.has('found')) {
-                    addNarrativeLine(`I found a ${inferenceState.object_type || 'object'} (${((inferenceState.confidence || 0) * 100).toFixed(0)}% confident)`, 'found');
+                    const confidence = inferenceState.confidence !== null ? (inferenceState.confidence * 100).toFixed(0) : '0';
+                    addNarrativeLine(`I found your ${inferenceState.object_type || 'object'} (${confidence}% confident)`, 'found');
                 }
 
                 // Only add planning line if we have REAL values (not N/A or null)
