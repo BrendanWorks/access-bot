@@ -293,7 +293,7 @@ if __name__ == "__main__":
     ╔═══════════════════════════════════════════════════════════╗
     ║         AccessBot Robot Control Interface                ║
     ║                                                           ║
-    ║  🤖 Starting on http://localhost:5000                    ║
+    ║  🤖 Starting on http://localhost:5002                    ║
     ║                                                           ║
     ║  Features:                                               ║
     ║    • Live camera feed with object detection              ║
@@ -314,4 +314,4 @@ if __name__ == "__main__":
     ╚═══════════════════════════════════════════════════════════╝
     """)
 
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    app.run(host="0.0.0.0", port=5002, debug=False)
