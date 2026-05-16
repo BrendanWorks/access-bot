@@ -589,8 +589,13 @@ def index():
 
 @app.route('/video_feed')
 def video_feed():
-    return Response(camera_feed_generator(),
-                    mimetype='multipart/x-mixed-replace; boundary=frame')
+    response = Response(camera_feed_generator(),
+                        mimetype='multipart/x-mixed-replace; boundary=frame')
+    # Add cache-busting headers to prevent stale stream on browser refresh
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    response.headers['Pragma'] = 'no-cache'
+    response.headers['Expires'] = '0'
+    return response
 
 
 @app.route('/api/frame')

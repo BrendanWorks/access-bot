@@ -670,6 +670,9 @@
 
                 updatePrecisionData(inferenceState);
                 updateResults(inferenceState);
+
+                // Reconnect video stream to show updated bounding box
+                reconnectVideoStream();
             } else if (status === 'error') {
                 setStateIcon('classify', 'idle');
                 setStateIcon('plan', 'idle');
@@ -733,10 +736,23 @@
             // Reset narrative
             displayedNarrativeStages.clear();
             narrativeContent.innerHTML = '<div class="narrative-line" style="opacity: 0; animation: fadeInUp 0.3s ease-out forwards;">Ready to locate...</div>';
+        }
 
-            // Force refresh of video feed to clear bounding box
+        function reconnectVideoStream() {
+            // Force reconnection of MJPEG stream by recreating the img tag
             if (videoFeed) {
-                videoFeed.src = `/api/frame?t=${Date.now()}`;
+                const parent = videoFeed.parentNode;
+                const newFeed = document.createElement('img');
+                newFeed.id = 'video_feed';
+                newFeed.src = '/video_feed';
+                newFeed.alt = 'RGB camera feed';
+                newFeed.style.width = '100%';
+                newFeed.style.height = '100%';
+                newFeed.style.objectFit = 'contain';
+                parent.replaceChild(newFeed, videoFeed);
+                // Update reference
+                window.videoFeed = newFeed;
+                console.log('✓ Video stream reconnected');
             }
         }
 
