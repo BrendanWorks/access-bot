@@ -479,7 +479,7 @@
                 <div>
                     <h3 style="font-size: 12px; color: #888; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px;">RGB Camera</h3>
                     <div class="video-container" style="margin: 0; height: 300px;">
-                        <img id="video_feed" src="/api/frame" alt="RGB camera feed">
+                        <img id="video_feed" src="/video_feed" alt="RGB camera feed">
                     </div>
                 </div>
 
@@ -522,13 +522,6 @@
 
         // Track displayed narrative lines to avoid duplication
         let displayedNarrativeStages = new Set();
-
-        // Reload RGB frame every 100ms (~10 FPS)
-        setInterval(() => {
-            if (videoFeed) {
-                videoFeed.src = `/api/frame?t=${Date.now()}`;
-            }
-        }, 100);
 
         // Reload depth frame every 500ms (~2 FPS)
         function refreshDepthFrame() {
