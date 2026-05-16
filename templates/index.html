@@ -265,6 +265,31 @@
                 opacity: 0.1;
             }
         }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .narrative-line {
+            margin-bottom: 8px;
+        }
+
+        .narrative-spinner {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            background: #d4ff00;
+            border-radius: 50%;
+            margin-left: 4px;
+            animation: dot-flashing 1.3s infinite;
+        }
         
         .loading::after,
         .loading::before {
@@ -362,21 +387,46 @@
     <div class="main-container">
         <div class="left-panel">
             <div class="state-machine">
-                <div class="state-title">Processing</div>
-                
-                <div class="state-item">
-                    <div class="state-icon idle" id="state-classify-icon">●</div>
-                    <span id="state-classify-text">Waiting for capture</span>
+                <div class="state-title">Status</div>
+
+                <!-- Narrative Box -->
+                <div id="narrative-box" style="
+                    background: #262626;
+                    border: 1px solid #333;
+                    border-radius: 6px;
+                    padding: 16px;
+                    margin-bottom: 20px;
+                    min-height: 80px;
+                    max-height: 200px;
+                    overflow-y: auto;
+                ">
+                    <div id="narrative-content" style="
+                        font-size: 13px;
+                        line-height: 1.6;
+                        color: #ccc;
+                    ">
+                        <div class="narrative-line" style="opacity: 0; animation: fadeInUp 0.3s ease-out forwards;">
+                            Ready to locate...
+                        </div>
+                    </div>
                 </div>
-                
-                <div class="state-item">
-                    <div class="state-icon idle" id="state-plan-icon">○</div>
-                    <span id="state-plan-text">Planning grasp</span>
-                </div>
-                
-                <div class="state-item">
-                    <div class="state-icon idle" id="state-complete-icon">○</div>
-                    <span id="state-complete-text">Ready</span>
+
+                <!-- Progress Steps -->
+                <div style="margin-bottom: 20px;">
+                    <div class="state-item">
+                        <div class="state-icon idle" id="state-classify-icon">●</div>
+                        <span id="state-classify-text">Waiting for capture</span>
+                    </div>
+
+                    <div class="state-item">
+                        <div class="state-icon idle" id="state-plan-icon">○</div>
+                        <span id="state-plan-text">Planning grasp</span>
+                    </div>
+
+                    <div class="state-item">
+                        <div class="state-icon idle" id="state-complete-icon">○</div>
+                        <span id="state-complete-text">Ready</span>
+                    </div>
                 </div>
             </div>
             
@@ -468,6 +518,10 @@
         const videoFeed = document.getElementById('video_feed');
         const depthFrame = document.getElementById('depth_frame');
         const depthStatus = document.getElementById('depth-status');
+        const narrativeContent = document.getElementById('narrative-content');
+
+        // Track displayed narrative lines to avoid duplication
+        let displayedNarrativeStages = new Set();
 
         // Reload RGB frame every 100ms (~10 FPS)
         setInterval(() => {
@@ -533,10 +587,69 @@
                 icon.textContent = '✓';
             }
         }
+
+        function addNarrativeLine(text, stage) {
+            // Avoid duplicating narrative lines
+            if (stage && displayedNarrativeStages.has(stage)) {
+                return;
+            }
+
+            if (stage) {
+                displayedNarrativeStages.add(stage);
+            }
+
+            // Remove "Ready to locate..." placeholder if it exists
+            const placeholder = narrativeContent.querySelector('.narrative-line');
+            if (placeholder && placeholder.textContent === 'Ready to locate...') {
+                placeholder.remove();
+            }
+
+            // Create new narrative line with animation
+            const line = document.createElement('div');
+            line.className = 'narrative-line';
+            line.textContent = text;
+            line.style.opacity = '0';
+            line.style.animation = 'fadeInUp 0.3s ease-out forwards';
+
+            narrativeContent.appendChild(line);
+
+            // Auto-scroll narrative box to bottom
+            setTimeout(() => {
+                const narrativeBox = document.getElementById('narrative-box');
+                narrativeBox.scrollTop = narrativeBox.scrollHeight;
+            }, 50);
+        }
+
+        function buildNarrative(inferenceState) {
+            const status = inferenceState.status;
+
+            if (status === 'classifying') {
+                addNarrativeLine('I\'m looking for your item...', 'searching');
+            } else if (status === 'planning' || status === 'complete') {
+                if (!displayedNarrativeStages.has('found')) {
+                    addNarrativeLine(`I found a ${inferenceState.object_type || 'object'} (${((inferenceState.confidence || 0) * 100).toFixed(0)}% confident)`, 'found');
+                }
+
+                if (!displayedNarrativeStages.has('planning')) {
+                    const approachAngle = inferenceState.approach_angle || 'N/A';
+                    const graspPoint = inferenceState.grasp_point || 'N/A';
+                    addNarrativeLine(`I'll approach from ${approachAngle} using a ${graspPoint} grip`, 'planning');
+                }
+            }
+
+            if (status === 'complete') {
+                addNarrativeLine('Ready to grasp', 'ready');
+            } else if (status === 'error') {
+                addNarrativeLine('I couldn\'t locate the item. Please try again.', 'error');
+            }
+        }
         
         function updateState(inferenceState) {
             const status = inferenceState.status;
-            
+
+            // Update narrative (runs on every status change)
+            buildNarrative(inferenceState);
+
             if (status === 'idle') {
                 setStateIcon('classify', 'idle');
                 setStateIcon('plan', 'idle');
@@ -623,6 +736,10 @@
             stateTexts.classify.textContent = 'Waiting for capture';
             stateTexts.plan.textContent = 'Planning grasp';
             stateTexts.complete.textContent = 'Ready';
+
+            // Reset narrative
+            displayedNarrativeStages.clear();
+            narrativeContent.innerHTML = '<div class="narrative-line" style="opacity: 0; animation: fadeInUp 0.3s ease-out forwards;">Ready to locate...</div>';
 
             // Force refresh of video feed to clear bounding box
             if (videoFeed) {
