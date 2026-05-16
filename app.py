@@ -584,11 +584,15 @@ def run_inference_worker(image_path):
 
 @app.route('/')
 def index():
-    response = make_response(render_template('index.html'))
-    # Add cache-busting headers for HTML to prevent stale UI on browser refresh
-    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    # Add timestamp to force cache bust on every page load
+    import time
+    cache_bust = int(time.time())
+    response = make_response(render_template('index.html', cache_bust=cache_bust))
+    # Add cache-busting headers
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0, private'
     response.headers['Pragma'] = 'no-cache'
-    response.headers['Expires'] = '0'
+    response.headers['Expires'] = '-1'
+    response.headers['ETag'] = str(cache_bust)  # Force new ETag on every request
     return response
 
 

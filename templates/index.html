@@ -372,6 +372,10 @@
             grid-column: 1 / -1;
         }
     </style>
+    <!-- Cache buster: {{ cache_bust }} -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
 </head>
 <body>
     <header>
@@ -509,6 +513,16 @@
     </div>
     
     <script>
+        // Force page reload if browser has cached version
+        const currentVersion = '{{ cache_bust }}';
+        const storedVersion = localStorage.getItem('accessbot-version');
+        if (storedVersion && storedVersion !== currentVersion && storedVersion !== '') {
+            console.log('🔄 Page updated, reloading...');
+            localStorage.setItem('accessbot-version', currentVersion);
+            window.location.reload(true);  // Force reload from server
+        }
+        localStorage.setItem('accessbot-version', currentVersion);
+
         const locateButton = document.getElementById('locate-button');
         const clearButton = document.getElementById('clear-button');
         const resultsPanel = document.getElementById('results-panel');
