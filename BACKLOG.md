@@ -1,7 +1,8 @@
 # AccessBot Development Backlog
 
-**Last Updated:** May 15, 2026  
-**Next Major Demo:** June 4, 2026
+**Last Updated:** May 15, 2026 (Updated to move emergency stop + indicator lights to V1)  
+**Next Major Demo:** June 4, 2026  
+**Hardware Delivery:** May 16-17, 2026 (Emergency stop, indicator lights, IMU modules, servo controller)
 
 ---
 
@@ -39,6 +40,24 @@ Final deliverable for AI2 demo. Features locked as of May 15. Use checkboxes to 
 
 > Motor control, navigation, and gripper actuation. Target: June 2-4.
 
+#### Safety Systems (MOVED TO V1 — Hardware Ordered May 15)
+
+- [x] **Emergency stop button** (Hardware ordered)
+  - [ ] GPIO wiring to Jetson
+  - [ ] Hardwired cutoff circuit (no software latency)
+  - [ ] Integration with bot/main.py state machine
+  - [ ] Testing on hardware
+
+- [x] **Indicator light system** (Hardware ordered)
+  - [ ] LED status indicators
+  - [ ] "Thinking" blink pattern during inference
+  - [ ] Solid green when idle
+  - [ ] Red flash on error
+  - [ ] GPIO PWM control
+  - [ ] Integration with state machine
+
+#### Motor & Motion Control
+
 - [ ] Motor control module (bot/motor_control.py)
   - [ ] Jetson GPIO PWM for motor pins
   - [ ] Speed control (0-255 PWM duty cycle)
@@ -46,9 +65,9 @@ Final deliverable for AI2 demo. Features locked as of May 15. Use checkboxes to 
   - [ ] Acceleration/deceleration ramps
   
 - [ ] IMU integration (bot/imu.py)
+  - [x] Driver created (bot/imu.py) — ready for 3× GY-521 modules arriving May 16
   - [ ] Gyroscope reading (3-axis angular velocity)
   - [ ] Accelerometer reading (3-axis linear acceleration)
-  - [ ] Magnetometer reading (compass heading)
   - [ ] Orientation estimation (roll, pitch, yaw)
   
 - [ ] Odometry system (bot/odometry.py)
@@ -65,6 +84,7 @@ Final deliverable for AI2 demo. Features locked as of May 15. Use checkboxes to 
   - [ ] Heading correction using IMU
   
 - [ ] Gripper control (bot/gripper.py)
+  - [x] Servo controller driver created (bot/servo_controller.py) — ready for PCA9685
   - [ ] Servo PWM control (open/close/grip)
   - [ ] Position sensing (finger position feedback)
   - [ ] Force estimation (grip strength)
@@ -75,15 +95,18 @@ Final deliverable for AI2 demo. Features locked as of May 15. Use checkboxes to 
   - [ ] Inference triggering on schedule
   - [ ] Motor command sequencing
   - [ ] Watchdog timer (safety shutdown after N seconds)
-  - [ ] Emergency stop handler
+  - [ ] Emergency stop handler (now integrated with hardware)
   
 - [ ] Integration testing
   - [ ] Motor responds to commands
   - [ ] Bot drives toward objects
   - [ ] Gripper opens/closes on command
+  - [ ] Emergency stop works (hardware + software)
+  - [ ] Indicator lights respond to state changes
   - [ ] End-to-end flow: detect → navigate → grasp
 
 **Target:** Phase B complete by June 3 for final demo day testing.
+**Hardware arriving:** May 16-17 (IMU modules, servo controller, emergency stop, indicator lights)
 
 ---
 
@@ -111,7 +134,8 @@ Final deliverable for AI2 demo. Features locked as of May 15. Use checkboxes to 
 Post-demo enhancements, optimizations, and new capabilities.
 
 ### Safety & Reliability
-- [ ] **Emergency kill switch** — Hardwired GPIO button → immediate motor halt (no software latency)
+- ~~[ ] **Emergency kill switch**~~ — **MOVED TO V1** (hardware ordered May 15)
+- ~~[ ] **"Thinking" indicator light**~~ — **MOVED TO V1** (hardware ordered May 15)
 - [ ] **Watchdog timer** — Automatic shutdown if main loop hangs > 30 seconds
 - [ ] **Motor timeout** — Halt motors if command > N seconds (stuck detection)
 - [ ] **Thermal monitoring** — Jetson CPU/GPU temp; reduce load if overheating
@@ -119,7 +143,6 @@ Post-demo enhancements, optimizations, and new capabilities.
 - [ ] **Gripper force limits** — Prevent crushing objects or jamming mechanism
 
 ### User Experience
-- [ ] **"Thinking" indicator light** — LED blinks during inference, solid when idle
 - [ ] **Audio feedback** — Beep for successful grasp, alert tone for errors
 - [ ] **Voice commands** — "Find [object]", "Come back", "Drop it" using SpeechRecognition
 - [ ] **Text-to-speech** — Report findings ("Found mug 3 feet away") via pyttsx3
