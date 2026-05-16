@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AccessBot Control</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+            background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 100%);
+            color: #ffffff;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ===== HEADER ===== */
+        .header {
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(0, 212, 255, 0.1);
+            background: rgba(10, 14, 39, 0.95);
+            gap: 20px;
+        }
+
+        .status-section {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex: 1;
+        }
+
+        .status-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #00ff88;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: rgba(0, 255, 136, 0.7);
+            animation: pulse 2s infinite;
+        }
+
+        .status-indicator.stopped {
+            background: rgba(255, 68, 68, 0.9);
+            animation: pulse-red 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        @keyframes pulse-red {
+            0%, 100% { opacity: 1; box-shadow: 0 0 8px rgba(255, 68, 68, 0.5); }
+            50% { opacity: 0.7; box-shadow: 0 0 15px rgba(255, 68, 68, 0.8); }
+        }
+
+        .status-message {
+            font-size: 16px;
+            font-weight: 500;
+            color: #00d4ff;
+            letter-spacing: 0.3px;
+        }
+
+        /* WiFi Indicator */
+        .wifi-section {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 0 16px;
+            border-left: 1px solid rgba(0, 212, 255, 0.2);
+            border-right: 1px solid rgba(0, 212, 255, 0.2);
+        }
+
+        .wifi-icon {
+            width: 18px;
+            height: 18px;
+            position: relative;
+        }
+
+        .wifi-bars {
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            gap: 2px;
+            height: 100%;
+        }
+
+        .wifi-bar {
+            width: 3px;
+            background: rgba(0, 255, 136, 0.4);
+            border-radius: 1px;
+        }
+
+        .wifi-bar.active {
+            background: #00ff88;
+        }
+
+        .wifi-info {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            font-size: 11px;
+        }
+
+        .wifi-name {
+            color: #00ff88;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
+        .wifi-strength {
+            color: rgba(0, 255, 136, 0.7);
+            font-size: 10px;
+        }
+
+        .wifi-robot-label {
+            font-size: 9px;
+            color: rgba(0, 212, 255, 0.6);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* Emergency Stop */
+        .emergency-stop-btn {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ff4444 0%, #cc0000 100%);
+            border: 3px solid #ff6666;
+            cursor: pointer;
+            font-size: 11px;
+            font-weight: bold;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 8px;
+            transition: all 0.2s ease;
+            box-shadow: 0 0 20px rgba(255, 68, 68, 0.5);
+            user-select: none;
+        }
+
+        .emergency-stop-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(255, 68, 68, 0.7);
+        }
+
+        .emergency-stop-btn:active {
+            transform: scale(0.95);
+        }
+
+        .emergency-stop-btn.active {
+            background: linear-gradient(135deg, #ffaa00 0%, #ff8800 100%);
+            border-color: #ffcc66;
+            box-shadow: 0 0 30px rgba(255, 170, 0, 0.7);
+        }
+
+        /* ===== MAIN CONTENT ===== */
+        .container {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 180px;
+            gap: 20px;
+            padding: 20px;
+            overflow: hidden;
+        }
+
+        /* Canvas Area */
+        .canvas-container {
+            position: relative;
+            background: #0f1425;
+            border: 2px solid rgba(0, 212, 255, 0.3);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 0 40px rgba(0, 212, 255, 0.1), inset 0 0 40px rgba(0, 212, 255, 0.05);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        /* Controls Panel */
+        .controls-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            padding: 16px;
+            background: rgba(15, 20, 37, 0.8);
+            border: 2px solid rgba(0, 255, 136, 0.3);
+            border-radius: 12px;
+            height: fit-content;
+        }
+
+        .control-section {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .control-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #00ff88;
+            font-weight: 600;
+        }
+
+        /* Movement Grid */
+        .movement-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 6px;
+        }
+
+        .movement-btn {
+            aspect-ratio: 1;
+            border: 2px solid rgba(0, 212, 255, 0.4);
+            background: rgba(0, 212, 255, 0.1);
+            border-radius: 8px;
+            color: #00d4ff;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+            font-weight: bold;
+        }
+
+        .movement-btn:hover {
+            background: rgba(0, 212, 255, 0.25);
+            border-color: rgba(0, 212, 255, 0.8);
+            transform: translateY(-2px);
+            box-shadow: 0 0 12px rgba(0, 212, 255, 0.3);
+        }
+
+        .movement-btn:active {
+            transform: translateY(0);
+            background: rgba(0, 212, 255, 0.4);
+        }
+
+        .movement-btn.disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        /* Grid Layout */
+        .movement-grid [data-dir="up"] { grid-column: 2; grid-row: 1; }
+        .movement-grid [data-dir="left"] { grid-column: 1; grid-row: 2; }
+        .movement-grid [data-dir="stop"] { grid-column: 2; grid-row: 2; }
+        .movement-grid [data-dir="right"] { grid-column: 3; grid-row: 2; }
+        .movement-grid [data-dir="down"] { grid-column: 2; grid-row: 3; }
+
+        .movement-btn[data-dir="stop"] {
+            border-color: rgba(255, 100, 100, 0.4);
+            background: rgba(255, 100, 100, 0.1);
+            color: #ff6464;
+        }
+
+        .movement-btn[data-dir="stop"]:hover {
+            background: rgba(255, 100, 100, 0.25);
+            border-color: rgba(255, 100, 100, 0.8);
+            box-shadow: 0 0 12px rgba(255, 100, 100, 0.3);
+        }
+
+        /* Detect Button */
+        .detect-btn {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid rgba(0, 255, 136, 0.5);
+            background: rgba(0, 255, 136, 0.15);
+            border-radius: 8px;
+            color: #00ff88;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .detect-btn:hover {
+            background: rgba(0, 255, 136, 0.25);
+            border-color: rgba(0, 255, 136, 0.8);
+            box-shadow: 0 0 12px rgba(0, 255, 136, 0.3);
+        }
+
+        .detect-btn:active {
+            transform: scale(0.98);
+        }
+
+        /* Reset Button */
+        .reset-btn {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 6px;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 11px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .reset-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.4);
+        }
+
+        /* ===== FOOTER ===== */
+        .footer {
+            padding: 12px 24px;
+            text-align: center;
+            border-top: 1px solid rgba(0, 212, 255, 0.1);
+            font-size: 11px;
+            color: rgba(255, 255, 255, 0.4);
+            letter-spacing: 0.5px;
+        }
+
+        /* ===== RESPONSIVE ===== */
+        @media (max-width: 900px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+
+            .controls-panel {
+                height: auto;
+                flex-direction: row;
+                flex-wrap: wrap;
+            }
+
+            .control-section {
+                flex: 1;
+                min-width: 150px;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .header {
+                flex-direction: column;
+                gap: 12px;
+                padding: 12px 16px;
+            }
+
+            .container {
+                padding: 12px;
+                gap: 12px;
+            }
+
+            .emergency-stop-btn {
+                width: 48px;
+                height: 48px;
+                font-size: 9px;
+            }
+
+            .controls-panel {
+                padding: 12px;
+                gap: 12px;
+            }
+
+            .wifi-section {
+                padding: 0 8px;
+            }
+
+            .status-message {
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- HEADER -->
+    <div class="header">
+        <div class="status-section">
+            <div class="status-label">
+                <span class="status-indicator"></span>Status
+            </div>
+            <div class="status-message" id="statusMessage">Ready to locate your item...</div>
+        </div>
+
+        <div class="wifi-section">
+            <div class="wifi-icon">
+                <div class="wifi-bars">
+                    <div class="wifi-bar" id="bar1"></div>
+                    <div class="wifi-bar" id="bar2"></div>
+                    <div class="wifi-bar" id="bar3"></div>
+                    <div class="wifi-bar" id="bar4"></div>
+                </div>
+            </div>
+            <div class="wifi-info">
+                <div class="wifi-robot-label">🤖 Jetson</div>
+                <div class="wifi-name" id="wifiName">AccessBot-WiFi</div>
+                <div class="wifi-strength" id="wifiStrength">75%</div>
+            </div>
+        </div>
+
+        <button class="emergency-stop-btn" id="emergencyStop" title="Emergency Stop">
+            🛑<br>STOP
+        </button>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <div class="container">
+        <!-- CANVAS -->
+        <div class="canvas-container">
+            <canvas id="canvas"></canvas>
+        </div>
+
+        <!-- CONTROLS PANEL -->
+        <div class="controls-panel">
+            <div class="control-section">
+                <div class="control-label">Movement</div>
+                <div class="movement-grid">
+                    <button class="movement-btn" data-dir="up" title="Forward (↑)">▲</button>
+                    <button class="movement-btn" data-dir="left" title="Left (←)">◄</button>
+                    <button class="movement-btn" data-dir="stop" title="Stop (Space)">⊘</button>
+                    <button class="movement-btn" data-dir="right" title="Right (→)">►</button>
+                    <button class="movement-btn" data-dir="down" title="Back (↓)">▼</button>
+                </div>
+            </div>
+
+            <div class="control-section">
+                <button class="detect-btn" id="detectBtn">🔍 Detect</button>
+            </div>
+
+            <div class="control-section">
+                <button class="reset-btn" id="resetBtn">Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- FOOTER -->
+    <div class="footer">Powered by Ai2</div>
+
+    <script>
+        // =====================================================================
+        // Robot Control System
+        // =====================================================================
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const statusMessage = document.getElementById('statusMessage');
+        const statusIndicator = document.querySelector('.status-indicator');
+        const emergencyStopBtn = document.getElementById('emergencyStop');
+        const detectBtn = document.getElementById('detectBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const movementBtns = document.querySelectorAll('.movement-btn');
+        const wifiStrengthEl = document.getElementById('wifiStrength');
+
+        let robotState = {
+            status: 'IDLE',
+            position_x: 0.5,
+            position_y: 0.8,
+            detected_object: null,
+            emergency_stopped: false,
+            wifi_strength: 75
+        };
+
+        let isEmergencyStopped = false;
+
+        // ===== CANVAS SETUP =====
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // ===== DRAW FUNCTIONS =====
+        function drawCanvas() {
+            // Clear
+            ctx.fillStyle = '#0f1425';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Grid pattern
+            ctx.strokeStyle = 'rgba(0, 212, 255, 0.05)';
+            ctx.lineWidth = 1;
+            const gridSize = 50;
+            for (let x = 0; x < canvas.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y < canvas.height; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+
+            // Draw detected object
+            if (robotState.detected_object) {
+                drawDetectedObject();
+            }
+
+            // Draw robot
+            drawRobot();
+        }
+
+        function drawDetectedObject() {
+            const obj = robotState.detected_object;
+            const x = obj.x * canvas.width;
+            const y = obj.y * canvas.height;
+            const w = obj.width * canvas.width;
+            const h = obj.height * canvas.height;
+
+            // Bounding box
+            ctx.strokeStyle = '#00ff88';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(x - w/2, y - h/2, w, h);
+
+            // Label background
+            ctx.fillStyle = 'rgba(0, 255, 136, 0.2)';
+            ctx.fillRect(x - w/2, y - h/2 - 30, w, 28);
+
+            // Label text
+            ctx.fillStyle = '#00ff88';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.textAlign = 'center';
+            const label = `${obj.object_type} (${Math.round(obj.confidence * 100)}%)`;
+            ctx.fillText(label, x, y - h/2 - 8);
+
+            // Grasp point
+            ctx.fillStyle = '#00d4ff';
+            ctx.font = '10px sans-serif';
+            ctx.fillText(`Grasp: ${obj.grasp_point}`, x, y + h/2 + 16);
+        }
+
+        function drawRobot() {
+            const x = robotState.position_x * canvas.width;
+            const y = robotState.position_y * canvas.height;
+            const size = 20;
+
+            // Robot circle
+            ctx.fillStyle = '#ff6464';
+            ctx.beginPath();
+            ctx.arc(x, y, size, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Direction indicator
+            ctx.strokeStyle = '#ffaaaa';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x, y - size - 10);
+            ctx.stroke();
+
+            // Label
+            ctx.fillStyle = '#ffaaaa';
+            ctx.font = 'bold 10px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('BOT', x, y + 5);
+        }
+
+        // ===== STATE UPDATES =====
+        async function updateState() {
+            try {
+                const response = await fetch('/api/state');
+                const data = await response.json();
+
+                robotState = {
+                    ...robotState,
+                    ...data,
+                    position_x: data.robot_x,
+                    position_y: data.robot_y,
+                    detected_object: data.detected_object
+                };
+
+                // Update UI
+                statusMessage.textContent = data.status_message;
+
+                if (data.emergency_stopped) {
+                    statusIndicator.classList.add('stopped');
+                } else {
+                    statusIndicator.classList.remove('stopped');
+                }
+
+                // Update WiFi
+                updateWiFiDisplay(data.wifi_strength);
+
+                // Redraw
+                drawCanvas();
+
+            } catch (error) {
+                console.error('State update error:', error);
+            }
+        }
+
+        function updateWiFiDisplay(strength) {
+            wifiStrengthEl.textContent = `${Math.round(strength)}%`;
+
+            // Update bars
+            const bars = document.querySelectorAll('.wifi-bar');
+            const activeCount = Math.ceil((strength / 100) * 4);
+            bars.forEach((bar, i) => {
+                if (i < activeCount) {
+                    bar.classList.add('active');
+                } else {
+                    bar.classList.remove('active');
+                }
+            });
+        }
+
+        // ===== MOVEMENT CONTROLS =====
+        movementBtns.forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                e.preventDefault();
+                const direction = btn.getAttribute('data-dir');
+
+                if (isEmergencyStopped && direction !== 'stop') {
+                    return;
+                }
+
+                try {
+                    await fetch('/api/command/move', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ direction })
+                    });
+
+                    btn.style.transform = 'scale(0.95)';
+                    setTimeout(() => { btn.style.transform = 'scale(1)'; }, 100);
+
+                } catch (error) {
+                    console.error('Move error:', error);
+                }
+            });
+        });
+
+        // ===== DETECT BUTTON =====
+        detectBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+
+            try {
+                await fetch('/api/simulate/detect', { method: 'POST' });
+                detectBtn.style.transform = 'scale(0.95)';
+                setTimeout(() => { detectBtn.style.transform = 'scale(1)'; }, 100);
+            } catch (error) {
+                console.error('Detect error:', error);
+            }
+        });
+
+        // ===== RESET BUTTON =====
+        resetBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+
+            try {
+                await fetch('/api/simulate/reset', { method: 'POST' });
+            } catch (error) {
+                console.error('Reset error:', error);
+            }
+        });
+
+        // ===== EMERGENCY STOP =====
+        emergencyStopBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+
+            try {
+                if (isEmergencyStopped) {
+                    await fetch('/api/command/resume', { method: 'POST' });
+                } else {
+                    await fetch('/api/command/emergency-stop', { method: 'POST' });
+                }
+
+                isEmergencyStopped = !isEmergencyStopped;
+                updateEmergencyStopButton();
+                updateState();
+
+            } catch (error) {
+                console.error('Emergency stop error:', error);
+            }
+        });
+
+        function updateEmergencyStopButton() {
+            if (isEmergencyStopped) {
+                emergencyStopBtn.classList.add('active');
+                emergencyStopBtn.textContent = '⚠️\nRESUME';
+            } else {
+                emergencyStopBtn.classList.remove('active');
+                emergencyStopBtn.textContent = '🛑\nSTOP';
+            }
+        }
+
+        // ===== KEYBOARD CONTROLS =====
+        document.addEventListener('keydown', (e) => {
+            const keyMap = {
+                'ArrowUp': 'up',
+                'ArrowDown': 'down',
+                'ArrowLeft': 'left',
+                'ArrowRight': 'right',
+                ' ': 'stop'
+            };
+
+            const direction = keyMap[e.key];
+            if (direction) {
+                e.preventDefault();
+                const btn = document.querySelector(`[data-dir="${direction}"]`);
+                if (btn) btn.click();
+            }
+        });
+
+        // ===== INITIALIZATION =====
+        updateState();
+        updateEmergencyStopButton();
+
+        // Poll state every 200ms for smooth animation
+        setInterval(updateState, 200);
+
+        // Initial draw
+        drawCanvas();
+    </script>
+</body>
+</html>
