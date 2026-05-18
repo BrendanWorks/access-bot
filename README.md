@@ -1,4 +1,6 @@
-# Porch Patrol
+<img width="508" height="388" alt="AccessBotHero" src="https://github.com/user-attachments/assets/950b2748-8626-4959-ba81-58366697594a" />
+
+# AccessBot
 
 Sub-$600 autonomous bot deploying AI2's MolmoAct2 / Molmo2-ER for context-aware porch theft detection.
 
