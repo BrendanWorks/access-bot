@@ -12,11 +12,20 @@ class BotConfig:
     # Modal endpoints (set via env var after `modal deploy`)
     modal_endpoint_url: str = os.environ.get("PORCH_ENDPOINT_URL", "")
     dropped_object_endpoint_url: str = os.environ.get("DROPPED_OBJECT_ENDPOINT", "")
+    molmo_classifier_endpoint_url: str = os.environ.get(
+        "MOLMO_CLASSIFIER_ENDPOINT", ""
+    )
 
     # Capture cadence
     reasoning_interval_sec: float = float(os.environ.get("PORCH_INTERVAL", "1.5"))
     image_max_dim: int = 1024
     jpeg_quality: int = 85
+    molmo_poll_timeout_sec: float = float(
+        os.environ.get("MOLMO_POLL_TIMEOUT", "600")
+    )  # 10 min for cold start
+    molmo_poll_interval_sec: float = float(
+        os.environ.get("MOLMO_POLL_INTERVAL", "2")
+    )  # 2s between polls
 
     # Camera (CSI / IMX219)
     camera_width: int = 1280

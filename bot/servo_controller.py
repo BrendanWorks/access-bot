@@ -1,321 +1,365 @@
-"""
-PCA9685 PWM Driver Controller
+"""Servo controller for Molmo2-ER grasp execution on Jetson Orin Nano.
 
-Controls up to 16 servo motors and PWM devices using the PCA9685 I2C module.
+Controls two MG996R servos via GPIO PWM:
+- Servo 1 (Pan): Left-right positioning based on image X coordinate
+- Servo 2 (Gripper): Open/close based on grasp sequence
 
-Hardware:
-  • Adafruit PCA9685 16-Channel PWM Driver
-  • 16 PWM outputs (0-15)
-  • I2C address: 0x40 (default) or configurable via solder bridges
-  • Servo frequency: 50 Hz typical (adjustable)
-
-Wiring (PCA9685 to Jetson Orin Nano):
-  • SDA → Pin 3 (GPIO3, I2C-1 SDA)
-  • SCL → Pin 5 (GPIO5, I2C-1 SCL)
-  • GND → GND
-  • VCC → 5V (or 3.3V, depending on module)
-  • V+ → Motor power supply (external 5-6V recommended)
-
-Channel Assignments (AccessBot):
-  Channel  Device              Min (µs)  Center (µs)  Max (µs)
-  ───────────────────────────────────────────────────────────
-  0        Gripper open        500       1500         2500
-  1        Gripper close       500       1500         2500
-  2        Wrist rotate        500       1500         2500
-  3        Wrist tilt          500       1500         2500
-  4        (reserved)
-  ...
-  15       (reserved)
-
-Installation:
-  pip install adafruit-circuitpython-pca9685
+Takes Molmo2-ER output (pixel coordinates + approach angle) and converts to servo commands.
 
 Usage:
-    controller = ServoController(address=0x40)
-    controller.initialize()
-
-    # Move gripper servo to center (1500 µs pulse)
-    controller.set_pulse(channel=0, pulse_us=1500)
-
-    # Move to open position (2000 µs = 90°)
-    controller.set_pulse(channel=0, pulse_us=2000)
-
-    # Move to closed position (1000 µs = 0°)
-    controller.set_pulse(channel=0, pulse_us=1000)
+    controller = ServoController(pan_pin=17, gripper_pin=27)
+    result = controller.execute_grasp_sequence(
+        grasp_point={'x': 640, 'y': 480},
+        approach_angle=45.0
+    )
 """
 
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from enum import Enum
 from typing import Optional
 
+# Try to import GPIO, fallback to mock if not available
 try:
-    import board
-    import busio
-    from adafruit_pca9685 import PCA9685
-    from adafruit_motor import servo
-    HAS_PCA9685 = True
+    import Jetson.GPIO as GPIO
+
+    HAS_GPIO = True
 except ImportError:
-    HAS_PCA9685 = False
+    HAS_GPIO = False
+
+
+class ServoState(Enum):
+    """State machine for gripper control."""
+
+    IDLE = "idle"
+    APPROACH = "approach"
+    GRASP = "grasp"
+    RETRACT = "retract"
 
 
 @dataclass
-class ServoConfig:
-    """Configuration for a single servo."""
+class GraspPoint:
+    """Pixel coordinates for target grasp location."""
 
-    channel: int
-    """PCA9685 channel (0-15)."""
+    x: int  # Pixel X (0 = left edge, max = right edge)
+    y: int  # Pixel Y (0 = top, max = bottom) — not currently used
 
-    name: str
-    """Friendly name (e.g., 'gripper_open', 'wrist_tilt')."""
 
-    min_pulse_us: int = 1000
-    """Minimum pulse width in microseconds (maps to ~0°)."""
+@dataclass
+class GraspResult:
+    """Result of a grasp execution sequence."""
 
-    center_pulse_us: int = 1500
-    """Center pulse width in microseconds (maps to ~90°)."""
+    success: bool
+    state: ServoState
+    pan_angle: float
+    gripper_angle: float
+    sequence_time_ms: float
+    message: str
 
-    max_pulse_us: int = 2000
-    """Maximum pulse width in microseconds (maps to ~180°)."""
 
-    is_continuous: bool = False
-    """If True, servo is continuous rotation (speed control instead of position)."""
+# ============================================================================
+# CALIBRATION CONSTANTS — Update these after hardware wiring
+# ============================================================================
+
+# Servo angle ranges (degrees)
+PAN_MIN_ANGLE = 0.0  # Leftmost
+PAN_MAX_ANGLE = 180.0  # Rightmost
+PAN_CENTER_ANGLE = 90.0  # Neutral (straight ahead)
+
+GRIPPER_OPEN_ANGLE = 180.0  # Fully open
+GRIPPER_CLOSE_ANGLE = 0.0  # Fully closed
+GRIPPER_NEUTRAL_ANGLE = 90.0  # Default position
+
+# Camera frame dimensions (matches camera.py)
+CAMERA_WIDTH = 1280
+CAMERA_HEIGHT = 720
+
+# Pixel-to-pan-angle mapping
+# X=0 (left edge) → PAN_MIN_ANGLE
+# X=CAMERA_WIDTH (right edge) → PAN_MAX_ANGLE
+# Linear interpolation in between
+def _pixel_x_to_pan_angle(x_pixel: int) -> float:
+    """Convert image X pixel coordinate to pan servo angle."""
+    # Clamp to valid range
+    x = max(0, min(CAMERA_WIDTH, x_pixel))
+    # Linear interpolation: 0..1280 → 0..180
+    angle = (x / CAMERA_WIDTH) * (PAN_MAX_ANGLE - PAN_MIN_ANGLE) + PAN_MIN_ANGLE
+    return angle
+
+
+# Timing constants (seconds)
+SERVO_MOVE_TIME = 0.5  # Time for servo to reach target position
+GRIPPER_DWELL_TIME = 0.3  # Time to hold gripper closed before retract
+APPROACH_DWELL_TIME = 0.2  # Time to wait at approach position before grasping
+
+# ============================================================================
+# GPIO PWM Configuration
+# ============================================================================
+
+PWM_FREQUENCY = 50  # Standard servo frequency (Hz)
+PWM_MIN_DUTY = 5.0  # ~1ms pulse (0°)
+PWM_MAX_DUTY = 10.0  # ~2ms pulse (180°)
+
+# Convert angle (0-180) to PWM duty cycle (5-10%)
+def _angle_to_pwm_duty(angle: float) -> float:
+    """Convert servo angle to PWM duty cycle percentage."""
+    # 0° = 5%, 180° = 10% (standard servo control)
+    angle = max(0.0, min(180.0, angle))
+    duty = PWM_MIN_DUTY + (angle / 180.0) * (PWM_MAX_DUTY - PWM_MIN_DUTY)
+    return duty
+
+
+# ============================================================================
+# ServoController Class
+# ============================================================================
 
 
 class ServoController:
-    """Control servos and PWM devices via PCA9685.
+    """Controls two MG996R servos for grasp execution."""
 
-    Manages multiple servo motors on 16 PWM channels.
-    Handles pulse width conversion, angle mapping, and continuous rotation.
-
-    Typical use:
-        controller = ServoController()
-        controller.initialize()
-
-        # Configure a standard servo on channel 0
-        controller.add_servo(ServoConfig(
-            channel=0,
-            name="gripper_open",
-            min_pulse_us=1000,
-            center_pulse_us=1500,
-            max_pulse_us=2000
-        ))
-
-        # Move servo to open position (2000 µs)
-        controller.move_to_angle(channel=0, angle=180)
-
-        # Or move by pulse width directly
-        controller.set_pulse(channel=0, pulse_us=1800)
-    """
-
-    def __init__(self, address: int = 0x40, bus: Optional[busio.I2C] = None, name: str = "ServoController"):
+    def __init__(
+        self,
+        pan_pin: int,
+        gripper_pin: int,
+        verbose: bool = True,
+    ):
         """Initialize servo controller.
 
         Args:
-            address: I2C address of PCA9685 (default 0x40)
-            bus: I2C bus object (created if None)
-            name: Friendly name for logging
+            pan_pin: GPIO pin number for pan servo (BCM numbering)
+            gripper_pin: GPIO pin number for gripper servo
+            verbose: Print debug output to console
         """
-        self.address = address
-        self.bus = bus
-        self.name = name
-        self.device: Optional[PCA9685] = None
-        self.initialized = False
-        self.mock_mode = False
-        self.configs: dict[int, ServoConfig] = {}
-        self.servos: dict[int, servo.Servo] = {}
-        self.last_angles: dict[int, float] = {}  # Track last set angle
+        self.pan_pin = pan_pin
+        self.gripper_pin = gripper_pin
+        self.verbose = verbose
 
-    def initialize(self, frequency: int = 50) -> bool:
-        """Initialize I2C bus and PCA9685 device.
+        self.state = ServoState.IDLE
+        self.pan_angle = PAN_CENTER_ANGLE
+        self.gripper_angle = GRIPPER_NEUTRAL_ANGLE
+
+        self._mock = not HAS_GPIO
+        self._pan_pwm = None
+        self._gripper_pwm = None
+
+        if not self._mock:
+            self._setup_gpio()
+
+    def _setup_gpio(self):
+        """Initialize GPIO pins and PWM."""
+        if self.verbose:
+            print("[servo] Setting up GPIO pins")
+
+        GPIO.setmode(GPIO.BCM)
+        GPIO.setwarnings(False)
+
+        # Setup pins as outputs
+        for pin in (self.pan_pin, self.gripper_pin):
+            GPIO.setup(pin, GPIO.OUT)
+
+        # Create PWM objects
+        self._pan_pwm = GPIO.PWM(self.pan_pin, PWM_FREQUENCY)
+        self._gripper_pwm = GPIO.PWM(self.gripper_pin, PWM_FREQUENCY)
+
+        # Start with neutral positions
+        self._pan_pwm.start(_angle_to_pwm_duty(PAN_CENTER_ANGLE))
+        self._gripper_pwm.start(_angle_to_pwm_duty(GRIPPER_NEUTRAL_ANGLE))
+
+        if self.verbose:
+            print(f"[servo] GPIO initialized: pan_pin={self.pan_pin}, gripper_pin={self.gripper_pin}")
+
+    def pan_to_pixel(self, x_pixel: int) -> float:
+        """Convert image X pixel to pan angle and move servo.
 
         Args:
-            frequency: PWM frequency in Hz (50 Hz for standard servos)
+            x_pixel: X coordinate in image (0 = left, CAMERA_WIDTH = right)
 
-        Returns True on success, False if hardware not found or mock mode.
+        Returns:
+            Pan angle in degrees (0-180)
         """
-        if not HAS_PCA9685:
-            print(f"ℹ️  {self.name}: Adafruit PCA9685 library not installed. Running in mock mode.")
-            self.mock_mode = True
-            self.initialized = True
-            return False
+        angle = _pixel_x_to_pan_angle(x_pixel)
+        self._set_pan_angle(angle)
+        return angle
+
+    def _set_pan_angle(self, angle: float):
+        """Set pan servo to target angle."""
+        angle = max(PAN_MIN_ANGLE, min(PAN_MAX_ANGLE, angle))
+        self.pan_angle = angle
+
+        duty = _angle_to_pwm_duty(angle)
+
+        if self._mock:
+            if self.verbose:
+                print(f"[servo:mock] pan_angle={angle:.1f}° (duty={duty:.1f}%)")
+        else:
+            self._pan_pwm.ChangeDutyCycle(duty)
+            if self.verbose:
+                print(f"[servo:pwm] pan_angle={angle:.1f}° (duty={duty:.1f}%)")
+
+    def gripper_open(self):
+        """Open gripper fully."""
+        self._set_gripper_angle(GRIPPER_OPEN_ANGLE)
+
+    def gripper_close(self):
+        """Close gripper fully."""
+        self._set_gripper_angle(GRIPPER_CLOSE_ANGLE)
+
+    def gripper_neutral(self):
+        """Return gripper to neutral position."""
+        self._set_gripper_angle(GRIPPER_NEUTRAL_ANGLE)
+
+    def _set_gripper_angle(self, angle: float):
+        """Set gripper servo to target angle."""
+        angle = max(0.0, min(180.0, angle))
+        self.gripper_angle = angle
+
+        duty = _angle_to_pwm_duty(angle)
+
+        if self._mock:
+            if self.verbose:
+                print(f"[servo:mock] gripper_angle={angle:.1f}° (duty={duty:.1f}%)")
+        else:
+            self._gripper_pwm.ChangeDutyCycle(duty)
+            if self.verbose:
+                print(f"[servo:pwm] gripper_angle={angle:.1f}° (duty={duty:.1f}%)")
+
+    def execute_grasp_sequence(
+        self,
+        grasp_point: dict | GraspPoint,
+        approach_angle: Optional[float] = None,
+    ) -> GraspResult:
+        """Execute full grasp sequence: approach → grasp → retract.
+
+        State machine:
+            IDLE → APPROACH: Pan to target X, open gripper
+                  ↓
+            APPROACH: Wait for servo to settle
+                  ↓
+            GRASP: Close gripper, dwell
+                  ↓
+            RETRACT: Return to neutral
+                  ↓
+            IDLE: Done
+
+        Args:
+            grasp_point: Dict or GraspPoint with 'x', 'y' pixel coordinates
+            approach_angle: Optional approach angle (currently logged but not used)
+
+        Returns:
+            GraspResult with success status, final state, angles, and timing
+        """
+        t0 = time.time()
 
         try:
-            # Create I2C bus if not provided
-            if self.bus is None:
-                self.bus = busio.I2C(board.SCL, board.SDA)
+            # Parse input
+            if isinstance(grasp_point, dict):
+                x_pixel = grasp_point.get("x", CAMERA_WIDTH // 2)
+                y_pixel = grasp_point.get("y", CAMERA_HEIGHT // 2)
+            else:
+                x_pixel = grasp_point.x
+                y_pixel = grasp_point.y
 
-            # Initialize PCA9685
-            self.device = PCA9685(self.bus, address=self.address)
-            self.device.frequency = frequency
-            self.initialized = True
-            print(f"✓ {self.name} (0x{self.address:02x}): Initialized at {frequency} Hz")
-            return True
+            if self.verbose:
+                print(f"\n[servo] Starting grasp sequence")
+                print(f"  grasp_point: x={x_pixel}, y={y_pixel}")
+                if approach_angle is not None:
+                    print(f"  approach_angle: {approach_angle:.1f}°")
+
+            # State 1: APPROACH
+            self.state = ServoState.APPROACH
+            if self.verbose:
+                print(f"[servo] State: {self.state.value.upper()}")
+
+            # Pan to target X position
+            pan_angle = self.pan_to_pixel(x_pixel)
+            if self.verbose:
+                print(f"  → Panning to x={x_pixel} (angle={pan_angle:.1f}°)")
+
+            # Open gripper
+            self.gripper_open()
+            if self.verbose:
+                print(f"  → Opening gripper")
+
+            # Wait for servo movement
+            time.sleep(APPROACH_DWELL_TIME)
+
+            # State 2: GRASP
+            self.state = ServoState.GRASP
+            if self.verbose:
+                print(f"[servo] State: {self.state.value.upper()}")
+
+            # Close gripper
+            self.gripper_close()
+            if self.verbose:
+                print(f"  → Closing gripper")
+
+            # Dwell with gripper closed
+            time.sleep(GRIPPER_DWELL_TIME)
+
+            # State 3: RETRACT
+            self.state = ServoState.RETRACT
+            if self.verbose:
+                print(f"[servo] State: {self.state.value.upper()}")
+
+            # Return to neutral
+            self._set_pan_angle(PAN_CENTER_ANGLE)
+            self.gripper_neutral()
+            if self.verbose:
+                print(f"  → Returning to neutral (pan={PAN_CENTER_ANGLE:.1f}°, gripper open)")
+
+            # Wait for return movement
+            time.sleep(SERVO_MOVE_TIME)
+
+            # State 4: IDLE (complete)
+            self.state = ServoState.IDLE
+            if self.verbose:
+                print(f"[servo] State: {self.state.value.upper()} (sequence complete)\n")
+
+            latency_ms = (time.time() - t0) * 1000
+
+            return GraspResult(
+                success=True,
+                state=self.state,
+                pan_angle=self.pan_angle,
+                gripper_angle=self.gripper_angle,
+                sequence_time_ms=latency_ms,
+                message="Grasp sequence completed successfully",
+            )
 
         except Exception as e:
-            print(f"⚠️  {self.name} (0x{self.address:02x}): Failed to initialize: {e}")
-            self.mock_mode = True
-            self.initialized = True
-            return False
+            latency_ms = (time.time() - t0) * 1000
+            self.state = ServoState.IDLE
 
-    def add_servo(self, config: ServoConfig) -> None:
-        """Add a servo to the controller.
+            return GraspResult(
+                success=False,
+                state=self.state,
+                pan_angle=self.pan_angle,
+                gripper_angle=self.gripper_angle,
+                sequence_time_ms=latency_ms,
+                message=f"Grasp sequence failed: {e}",
+            )
 
-        Args:
-            config: ServoConfig object with channel and pulse ranges
-        """
-        if not self.initialized:
-            raise RuntimeError(f"{self.name}: Call initialize() first")
-
-        self.configs[config.channel] = config
-
-        if not self.mock_mode and self.device is not None:
+    def cleanup(self):
+        """Clean up GPIO resources."""
+        if not self._mock:
             try:
-                # Create Adafruit Servo object
-                pwm_channel = self.device.channels[config.channel]
-                servo_obj = servo.Servo(
-                    pwm_channel,
-                    min_pulse=config.min_pulse_us / 1_000_000,  # Convert µs to seconds
-                    max_pulse=config.max_pulse_us / 1_000_000,
-                )
-                self.servos[config.channel] = servo_obj
-                print(f"  ✓ Servo '{config.name}' on channel {config.channel}")
+                if self._pan_pwm:
+                    self._pan_pwm.stop()
+                if self._gripper_pwm:
+                    self._gripper_pwm.stop()
+                GPIO.cleanup()
+                if self.verbose:
+                    print("[servo] GPIO cleaned up")
             except Exception as e:
-                print(f"  ⚠️  Failed to add servo on channel {config.channel}: {e}")
-                self.mock_mode = True
-        else:
-            print(f"  ℹ️  Servo '{config.name}' on channel {config.channel} (mock mode)")
+                print(f"[servo] Error during cleanup: {e}")
 
-    def set_pulse(self, channel: int, pulse_us: int) -> None:
-        """Set PWM pulse width for a channel (for direct pulse control).
+    def __enter__(self):
+        return self
 
-        Args:
-            channel: PCA9685 channel (0-15)
-            pulse_us: Pulse width in microseconds
-
-        Useful for:
-            • Direct PWM control of lights, motors, etc.
-            • Continuous rotation servos (speed control)
-            • Devices with custom pulse interpretation
-        """
-        if not self.initialized:
-            raise RuntimeError(f"{self.name}: Call initialize() first")
-
-        if self.mock_mode or self.device is None:
-            print(f"  (mock) Channel {channel}: pulse={pulse_us}µs")
-            return
-
-        try:
-            # Convert pulse width from microseconds to fractional pulse (0.0-1.0)
-            # Standard servo: 1000µs = 0°, 1500µs = 90°, 2000µs = 180°
-            # On PCA9685 at 50 Hz (20ms period):
-            #   pulse_fraction = pulse_us / 20000
-            pwm_channel = self.device.channels[channel]
-            pulse_fraction = pulse_us / 20_000
-            pwm_channel.duty_cycle = int(pulse_fraction * 65535)
-
-        except Exception as e:
-            print(f"⚠️  {self.name}: Failed to set pulse on channel {channel}: {e}")
-
-    def move_to_angle(self, channel: int, angle: float) -> None:
-        """Move servo to a specific angle (0°-180°).
-
-        Args:
-            channel: PCA9685 channel
-            angle: Target angle in degrees (0-180)
-
-        Converts angle to pulse width using channel's servo config.
-        """
-        if channel not in self.configs:
-            raise ValueError(f"Channel {channel} not configured. Add servo first with add_servo().")
-
-        config = self.configs[channel]
-
-        # Convert angle to pulse width
-        # 0° → min_pulse, 90° → center_pulse, 180° → max_pulse
-        if angle < 0 or angle > 180:
-            raise ValueError(f"Angle must be 0-180°, got {angle}°")
-
-        if angle <= 90:
-            # Interpolate between min and center
-            pulse_us = int(config.min_pulse_us + (angle / 90) * (config.center_pulse_us - config.min_pulse_us))
-        else:
-            # Interpolate between center and max
-            pulse_us = int(config.center_pulse_us + ((angle - 90) / 90) * (config.max_pulse_us - config.center_pulse_us))
-
-        self.set_pulse(channel, pulse_us)
-        self.last_angles[channel] = angle
-
-    def move_continuous(self, channel: int, speed: float) -> None:
-        """Set speed for continuous rotation servo.
-
-        Args:
-            channel: PCA9685 channel
-            speed: Speed in range -1.0 (full reverse) to 1.0 (full forward)
-
-        For continuous rotation servos:
-            • 1500 µs = stopped
-            • 1700 µs = forward slow
-            • 2000 µs = forward full
-            • 1300 µs = reverse slow
-            • 1000 µs = reverse full
-        """
-        if not -1.0 <= speed <= 1.0:
-            raise ValueError(f"Speed must be -1.0 to 1.0, got {speed}")
-
-        config = self.configs.get(channel)
-        if config is None:
-            raise ValueError(f"Channel {channel} not configured")
-
-        if not config.is_continuous:
-            raise ValueError(f"Channel {channel} is not configured for continuous rotation")
-
-        # Map speed to pulse width
-        # speed=-1 → 1000µs, speed=0 → 1500µs, speed=1 → 2000µs
-        if speed >= 0:
-            pulse_us = int(1500 + speed * 500)
-        else:
-            pulse_us = int(1500 + speed * 500)
-
-        self.set_pulse(channel, pulse_us)
-
-    def move_by_name(self, name: str, angle: float) -> None:
-        """Move servo by friendly name instead of channel number.
-
-        Args:
-            name: Servo name (from ServoConfig)
-            angle: Target angle in degrees
-        """
-        for channel, config in self.configs.items():
-            if config.name == name:
-                self.move_to_angle(channel, angle)
-                return
-
-        raise ValueError(f"Servo '{name}' not found")
-
-    def get_position(self, channel: int) -> Optional[float]:
-        """Get last set position of servo (if known).
-
-        Returns angle in degrees, or None if servo never moved.
-        """
-        return self.last_angles.get(channel)
-
-    def release_all(self) -> None:
-        """Release all servos (set duty cycle to 0).
-
-        Useful for powering down or freeing servos between actions.
-        """
-        if self.mock_mode or self.device is None:
-            print(f"  (mock) Released all servos")
-            return
-
-        try:
-            for channel in range(16):
-                self.device.channels[channel].duty_cycle = 0
-            print(f"✓ {self.name}: All servos released")
-        except Exception as e:
-            print(f"⚠️  {self.name}: Failed to release servos: {e}")
+    def __exit__(self, *args):
+        self.cleanup()
 
 
 # ============================================================================
@@ -323,48 +367,38 @@ class ServoController:
 # ============================================================================
 
 if __name__ == "__main__":
-    print("Testing PCA9685 Servo Controller")
-    print("=" * 50)
+    print("Testing Servo Controller (Molmo2-ER Grasp)")
+    print("=" * 60)
 
-    # Create controller
-    controller = ServoController(address=0x40, name="test_controller")
-    controller.initialize(frequency=50)
+    # Create controller (mock mode since no GPIO available in most dev environments)
+    controller = ServoController(pan_pin=17, gripper_pin=27, verbose=True)
 
-    # Configure servos
-    print("\nConfiguring servos...")
-    controller.add_servo(ServoConfig(
-        channel=0,
-        name="gripper_open",
-        min_pulse_us=1000,
-        center_pulse_us=1500,
-        max_pulse_us=2000
-    ))
+    print("\nTest 1: Pan mapping (pixel → angle)")
+    print("-" * 60)
+    for x_pixel in [0, 320, 640, 960, 1280]:
+        angle = controller.pan_to_pixel(x_pixel)
+        print(f"  x_pixel={x_pixel:4d} → pan_angle={angle:6.1f}°")
 
-    controller.add_servo(ServoConfig(
-        channel=1,
-        name="wrist_tilt",
-        min_pulse_us=1000,
-        center_pulse_us=1500,
-        max_pulse_us=2000
-    ))
+    print("\nTest 2: Grasp sequence (centered target)")
+    print("-" * 60)
+    result = controller.execute_grasp_sequence(
+        grasp_point={"x": 640, "y": 360},
+        approach_angle=45.0,
+    )
+    print(f"\nSequence result:")
+    print(f"  Success: {result.success}")
+    print(f"  Final state: {result.state.value}")
+    print(f"  Pan angle: {result.pan_angle:.1f}°")
+    print(f"  Gripper angle: {result.gripper_angle:.1f}°")
+    print(f"  Time: {result.sequence_time_ms:.0f}ms")
 
-    # Test moving servos
-    print("\nTesting servo movements...")
+    print("\nTest 3: Grasp sequence (left target)")
+    print("-" * 60)
+    result = controller.execute_grasp_sequence(
+        grasp_point={"x": 200, "y": 360},
+        approach_angle=30.0,
+    )
+    print(f"\nSequence result: {result.message}")
 
-    for angle in [0, 45, 90, 135, 180]:
-        print(f"  Moving to {angle}°")
-        controller.move_to_angle(channel=0, angle=angle)
-        time.sleep(0.1)
-
-    # Move by name
-    print("\n  Moving 'wrist_tilt' to 45°")
-    controller.move_by_name("wrist_tilt", 45)
-
-    # Test direct pulse control
-    print("\n  Testing direct pulse control...")
-    for pulse in [1000, 1250, 1500, 1750, 2000]:
-        print(f"    Pulse: {pulse}µs")
-        controller.set_pulse(channel=0, pulse_us=pulse)
-        time.sleep(0.05)
-
-    print("\n✓ All tests passed")
+    print("\n✓ All tests completed")
+    controller.cleanup()

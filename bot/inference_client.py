@@ -1,14 +1,17 @@
 """Two-stage inference pipeline: Claude vision + Molmo2-ER grasp planning.
 
 This client orchestrates:
-1. Stage 1: Claude Opus 4.1 - fast, accurate object classification (2-3s)
+1. Stage 1: Claude Opus 4.1 or Molmo-7B-D - fast object classification
+   - Claude: 2-3s (low latency, accurate)
+   - Molmo-7B-D: 60-270s (cold start ~270s, subsequent ~60s, detailed reasoning)
 2. Stage 2: Molmo2-ER-4B on Modal - detailed spatial reasoning (10-11s)
 
-Total latency: ~13.5s per image (acceptable for demo)
+Total latency: ~13.5s with Claude, ~70-280s with Molmo-7B-D per image
 
 Usage:
     client = DroppedObjectClient()
-    result = client.classify_and_grasp(jpeg_bytes)
+    result = client.classify_and_grasp(jpeg_bytes)  # Uses Claude (fast)
+    result = client.classify_and_grasp(jpeg_bytes, use_molmo_classifier=True)  # Uses Molmo (detailed)
     print(f"Object: {result.object_type}, Grasp: {result.grasp_point}")
 """
 
@@ -68,13 +71,15 @@ class DroppedObjectClient:
         anthropic_api_key: str | None = None,
         modal_endpoint: str | None = None,
         modal_timeout_sec: float = 60.0,
+        molmo_classifier_endpoint: str | None = None,
     ):
         """Initialize two-stage pipeline client.
 
         Args:
             anthropic_api_key: Claude API key (defaults to env var ANTHROPIC_API_KEY)
-            modal_endpoint: Modal dropped-object endpoint URL
-            modal_timeout_sec: Timeout for Modal requests (default: 900s)
+            modal_endpoint: Modal dropped-object (grasp planning) endpoint URL
+            modal_timeout_sec: Timeout for Modal requests (default: 60s)
+            molmo_classifier_endpoint: Molmo-7B-D classifier endpoint URL (async polling)
 
         Raises:
             RuntimeError: If required environment variables are not set.
@@ -96,46 +101,78 @@ class DroppedObjectClient:
 
         self.modal_timeout_sec = modal_timeout_sec
 
-    def classify_and_grasp(self, jpeg_bytes: bytes) -> DroppedObjectResult:
+        # Initialize Molmo-7B-D classifier endpoint (optional)
+        self.molmo_classifier_endpoint = (
+            molmo_classifier_endpoint or CONFIG.molmo_classifier_endpoint_url
+        )
+        self.molmo_poll_timeout_sec = CONFIG.molmo_poll_timeout_sec
+        self.molmo_poll_interval_sec = CONFIG.molmo_poll_interval_sec
+
+    def classify_and_grasp(
+        self, jpeg_bytes: bytes, use_molmo_classifier: bool = False
+    ) -> DroppedObjectResult:
         """Run two-stage pipeline: classify object, then plan grasp.
 
         This is a synchronous, blocking call that completes both stages before
-        returning. Total latency: ~13.5 seconds (2-3s classification + 10-11s grasp).
+        returning.
 
         Args:
             jpeg_bytes: Raw JPEG image data (must be < 5 MB for Claude)
+            use_molmo_classifier: If True, use Molmo-7B-D for classification (slower but more detailed).
+                                  If False, use Claude Opus 4.1 (faster, 2-3s). Default: False.
 
         Returns:
             DroppedObjectResult with object_type, grasp_point, confidence, etc.
 
         Raises:
             ValueError: Image exceeds 5 MB size limit.
-            RuntimeError: Claude or Modal API error.
+            RuntimeError: Classification or grasp planning API error.
         """
         t0 = time.time()
 
-        # Validate image size (Claude limit: 5 MB base64)
+        # Encode image to base64
         image_b64 = base64.b64encode(jpeg_bytes).decode("ascii")
         size_mb = len(image_b64) / (1024 * 1024)
-        if size_mb > 5.0:
+
+        # Validate image size based on classifier choice
+        if not use_molmo_classifier and size_mb > 5.0:
+            # Claude has a 5 MB limit
             raise ValueError(
                 f"Image too large: {size_mb:.1f} MB exceeds 5 MB limit for Claude. "
                 f"Compress the image before sending."
             )
+        elif use_molmo_classifier and size_mb > 20.0:
+            # Molmo can handle larger images, but not unlimited
+            raise ValueError(
+                f"Image too large: {size_mb:.1f} MB exceeds 20 MB limit. "
+                f"Compress the image before sending."
+            )
 
-        # Stage 1: Claude Vision - Classify object
+        # Stage 1: Classify object (Claude or Molmo-7B-D)
         try:
-            object_type = self._stage1_classify(image_b64)
+            if use_molmo_classifier:
+                if not self.molmo_classifier_endpoint:
+                    raise RuntimeError(
+                        "MOLMO_CLASSIFIER_ENDPOINT not configured. "
+                        "Set via environment variable or constructor."
+                    )
+                object_type, molmo_reasoning = self._stage1_classify_molmo(image_b64)
+            else:
+                object_type = self._stage1_classify(image_b64)
+                molmo_reasoning = None
         except Exception as e:
-            raise RuntimeError(f"Stage 1 (Claude classification) failed: {e}")
+            raise RuntimeError(f"Stage 1 (classification) failed: {e}")
 
         # Stage 2: Molmo2-ER - Plan grasp strategy
         try:
             grasp_result = self._stage2_grasp_plan(image_b64, object_type)
         except Exception as e:
-            raise RuntimeError(f"Stage 2 (Molmo2-ER grasp planning) failed: {e}")
+            raise RuntimeError(f"Stage 2 (grasp planning) failed: {e}")
 
         latency_ms = (time.time() - t0) * 1000
+
+        # Prefer detailed reasoning from Molmo-7B-D if available
+        reasoning = molmo_reasoning or grasp_result.get("reasoning", "")
 
         return DroppedObjectResult(
             object_type=grasp_result.get("object_type", object_type),
@@ -145,7 +182,7 @@ class DroppedObjectClient:
             obstacles=grasp_result.get("obstacles", ""),
             grasp_point=grasp_result.get("grasp_point", ""),
             approach_angle=grasp_result.get("approach_angle", ""),
-            reasoning=grasp_result.get("reasoning", ""),
+            reasoning=reasoning,
             latency_ms=round(latency_ms, 1),
         )
 
@@ -206,6 +243,147 @@ class DroppedObjectClient:
             raise RuntimeError(f"Claude API error: {e}")
         except (IndexError, AttributeError) as e:
             raise RuntimeError(f"Unexpected response format from Claude: {e}")
+
+    def _stage1_classify_molmo(self, image_b64: str) -> tuple[str, str]:
+        """Stage 1 (Alternative): Molmo-7B-D - Classify object with detailed reasoning.
+
+        Uses async polling pattern: submit job, poll until complete.
+        Parses response format: "(1) [object]\n(2) [surface]\n(3) [obstacles]"
+
+        Args:
+            image_b64: Base64-encoded JPEG image
+
+        Returns:
+            Tuple of (object_type, reasoning_text)
+
+        Raises:
+            RuntimeError: Modal endpoint error or polling timeout
+        """
+        try:
+            # Submit job
+            submit_response = requests.post(
+                f"{self.molmo_classifier_endpoint}/api/classify",
+                json={"image_base64": image_b64},
+                timeout=10.0,
+            )
+            submit_response.raise_for_status()
+            submit_data = submit_response.json()
+
+            job_id = submit_data.get("job_id")
+            if not job_id:
+                raise RuntimeError(
+                    f"No job_id in submission response: {submit_data}"
+                )
+
+            # Poll for completion
+            object_type, reasoning = self._poll_for_molmo_job(job_id)
+            return object_type, reasoning
+
+        except requests.RequestException as e:
+            raise RuntimeError(f"Molmo submission failed: {e}")
+        except ValueError as e:
+            raise RuntimeError(f"Invalid response from Molmo endpoint: {e}")
+
+    def _parse_molmo_response(self, reasoning: str) -> str:
+        """Extract object type from Molmo-7B-D reasoning response.
+
+        Response format: "(1) [object type]\n(2) [surface]\n(3) [obstacles]"
+
+        Args:
+            reasoning: Full reasoning text from Molmo
+
+        Returns:
+            Extracted object type, or "unknown" if parsing fails
+        """
+        lines = reasoning.strip().split("\n")
+
+        # Look for line starting with "(1)" — this is the object type
+        for line in lines:
+            if line.strip().startswith("(1)"):
+                # Extract text after "(1) "
+                obj = line.replace("(1)", "").strip()
+                # Clean up common trailing punctuation
+                obj = obj.rstrip(".,;:!?'\"")
+                return obj if obj else "unknown"
+
+        # Fallback: if no (1) found, try to extract first meaningful word
+        # (this handles variations in response format)
+        if lines:
+            first_line = lines[0].strip()
+            # Remove numbering if present
+            for prefix in ["(1)", "(1) ", "-", "• "]:
+                if first_line.startswith(prefix):
+                    first_line = first_line[len(prefix):].strip()
+            return first_line.rstrip(".,;:!?'\"") if first_line else "unknown"
+
+        return "unknown"
+
+    def _poll_for_molmo_job(self, job_id: str) -> tuple[str, str]:
+        """Poll Molmo-7B-D job until completion.
+
+        Args:
+            job_id: Job ID from submission response
+
+        Returns:
+            Tuple of (object_type, reasoning_text). Object type is extracted
+            from reasoning using _parse_molmo_response.
+
+        Raises:
+            RuntimeError: Polling timeout, error status, or API failure
+        """
+        poll_start = time.time()
+        last_status_update = time.time()
+
+        while time.time() - poll_start < self.molmo_poll_timeout_sec:
+            try:
+                response = requests.get(
+                    f"{self.molmo_classifier_endpoint}/api/classify/{job_id}",
+                    timeout=10.0,
+                )
+                response.raise_for_status()
+                data = response.json()
+
+                status = data.get("status")
+
+                if status == "complete":
+                    result = data.get("result", {})
+                    reasoning = result.get("reasoning", "")
+                    # Parse object type from the reasoning text
+                    object_type = self._parse_molmo_response(reasoning)
+                    return object_type, reasoning
+
+                elif status == "error":
+                    error = data.get("error", "Unknown error")
+                    traceback_info = data.get("traceback", "")
+                    raise RuntimeError(
+                        f"Molmo job failed: {error}\n{traceback_info[-500:]}"
+                    )
+
+                elif status in ("queued", "running"):
+                    now = time.time()
+                    if now - last_status_update > 10:
+                        elapsed = now - poll_start
+                        print(f"[Molmo] {status.upper()} for {elapsed:.0f}s...")
+                        last_status_update = now
+                    time.sleep(self.molmo_poll_interval_sec)
+                    continue
+
+                else:
+                    raise RuntimeError(
+                        f"Unknown job status: {status}. Job data: {data}"
+                    )
+
+            except requests.RequestException as e:
+                raise RuntimeError(f"Poll request failed: {e}")
+            except ValueError as e:
+                raise RuntimeError(f"Invalid JSON in poll response: {e}")
+
+        # Timeout
+        elapsed = time.time() - poll_start
+        raise RuntimeError(
+            f"Molmo polling timeout after {elapsed:.1f}s "
+            f"(max {self.molmo_poll_timeout_sec}s)"
+        )
 
     def _stage2_grasp_plan(self, image_b64: str, object_type: str) -> dict:
         """Stage 2: Molmo2-ER - Plan grasp strategy for identified object.
