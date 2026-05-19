@@ -32,7 +32,13 @@ from dataclasses import dataclass
 from typing import Optional, List
 from datetime import datetime
 
+from bot.robot_controller import RobotController
+
 app = Flask(__name__, template_folder='templates', static_folder='static')
+
+# Initialize hardware abstraction layer
+# Automatically detects real hardware (Jetson) or mock mode (laptop)
+robot = RobotController(verbose=True)
 
 # =============================================================================
 # Simulation State
@@ -172,44 +178,44 @@ def get_state():
 
 @app.route("/api/command/move", methods=["POST"])
 def move_command():
-    """Handle movement commands"""
+    """Handle movement commands via hardware abstraction layer"""
     data = request.get_json()
     direction = data.get("direction")
 
     if direction not in ["forward", "back", "left", "right", "stop"]:
         return jsonify({"error": f"Unknown direction: {direction}"}), 400
 
+    # Call hardware abstraction layer (real GPIO on Jetson, mock on laptop)
+    if direction == "forward":
+        result = robot.move_forward(speed=0.5)
+    elif direction == "back":
+        result = robot.move_backward(speed=0.5)
+    elif direction == "left":
+        result = robot.move_left(speed=0.5)
+    elif direction == "right":
+        result = robot.move_right(speed=0.5)
+    elif direction == "stop":
+        result = robot.stop()
+
+    # Update simulation state from robot controller
     with state_lock:
-        if state.emergency_stopped and direction != "stop":
-            return jsonify({"error": "Emergency stop active"}), 423
-
-        # Move robot on canvas (0.05 per command)
-        move_distance = 0.05
-
-        if direction == "forward":
-            state.position_y = max(0.1, state.position_y - move_distance)
-        elif direction == "back":
-            state.position_y = min(0.9, state.position_y + move_distance)
-        elif direction == "left":
-            state.position_x = max(0.1, state.position_x - move_distance)
-        elif direction == "right":
-            state.position_x = min(0.9, state.position_x + move_distance)
-        elif direction == "stop":
-            pass
-
+        state.position_x = robot.position_x
+        state.position_y = robot.position_y
         state.last_command = direction
         state.timestamp = time.time()
 
-        print(f"Move: {direction} → Position ({state.position_x:.2f}, {state.position_y:.2f})")
-
     return jsonify({
-        "status": "ok",
-        "command": direction
+        "status": "ok" if result.success else "error",
+        "command": direction,
+        "message": result.message
     })
 
 @app.route("/api/command/emergency-stop", methods=["POST"])
 def emergency_stop():
-    """Emergency stop - cut all power"""
+    """Emergency stop - cut all power via hardware abstraction layer"""
+    # Call hardware abstraction layer
+    result = robot.emergency_stop()
+
     with state_lock:
         state.emergency_stopped = True
         state.status = "STOPPED"
@@ -218,22 +224,31 @@ def emergency_stop():
         state.timestamp = time.time()
 
     print("EMERGENCY STOP ACTIVATED")
-    return jsonify({"status": "stopped"})
+    return jsonify({
+        "status": "stopped",
+        "message": result["message"]
+    })
 
 @app.route("/api/command/resume", methods=["POST"])
 def resume():
-    """Resume after emergency stop"""
-    with state_lock:
-        if not state.emergency_stopped:
-            return jsonify({"error": "Not in emergency stop"}), 400
+    """Resume after emergency stop via hardware abstraction layer"""
+    # Call hardware abstraction layer
+    result = robot.resume()
 
+    if "error" in result:
+        return jsonify(result), 400
+
+    with state_lock:
         state.emergency_stopped = False
         state.status = "IDLE"
         state.status_message = "Ready to locate your item..."
         state.timestamp = time.time()
 
     print("Emergency stop cleared")
-    return jsonify({"status": "resumed"})
+    return jsonify({
+        "status": "resumed",
+        "message": result["message"]
+    })
 
 @app.route("/api/simulate/detect", methods=["POST"])
 def simulate_detect():
@@ -243,13 +258,30 @@ def simulate_detect():
 
 @app.route("/api/simulate/grasp", methods=["POST"])
 def simulate_grasp():
-    """Simulate grasping sequence"""
+    """Execute grasp sequence via hardware abstraction layer"""
+    data = request.get_json() or {}
+    grasp_point = data.get("grasp_point", {"x": 640, "y": 360})
+    approach_angle = data.get("approach_angle")
+
     with state_lock:
         state.status = "GRASPING"
         state.status_message = "Executing grasp..."
 
-    print("Starting grasp simulation...")
-    return jsonify({"status": "grasping"})
+    # Call hardware abstraction layer (real servos on Jetson, mock on laptop)
+    result = robot.grasp(grasp_point=grasp_point, approach_angle=approach_angle)
+
+    with state_lock:
+        if result.success:
+            state.status = "IDLE"
+            state.status_message = "Grasp complete"
+        else:
+            state.status = "IDLE"
+            state.status_message = f"Grasp failed: {result.message}"
+
+    return jsonify({
+        "status": "grasped" if result.success else "failed",
+        "message": result.message
+    })
 
 @app.route("/api/simulate/reset", methods=["POST"])
 def simulate_reset():
@@ -284,6 +316,12 @@ def background_tasks():
 # Main
 # =============================================================================
 
+def cleanup_on_shutdown():
+    """Clean up hardware resources on shutdown."""
+    print("\n[app] Shutting down, cleaning up hardware...")
+    robot.cleanup()
+
+
 if __name__ == "__main__":
     # Start background task thread
     bg_thread = threading.Thread(target=background_tasks, daemon=True)
@@ -301,7 +339,8 @@ if __name__ == "__main__":
     ║    • Movement controls (forward, back, left, right)      ║
     ║    • Emergency stop button                               ║
     ║    • WiFi connectivity indicator                         ║
-    ║    • Demo/simulator mode                                 ║
+    ║    • Hardware abstraction layer (real GPIO on Jetson)    ║
+    ║    • Mock mode on laptop (graceful fallback)             ║
     ║    • Powered by Ai2                                      ║
     ║                                                           ║
     ║  Controls:                                               ║
@@ -314,4 +353,7 @@ if __name__ == "__main__":
     ╚═══════════════════════════════════════════════════════════╝
     """)
 
-    app.run(host="0.0.0.0", port=5002, debug=False)
+    try:
+        app.run(host="0.0.0.0", port=5002, debug=False)
+    finally:
+        cleanup_on_shutdown()
