@@ -22,6 +22,7 @@ import time
 from typing import Optional, Tuple
 
 from .servo_controller import ServoController
+from .motor_controller import DriveTrain
 from .config import CONFIG
 
 
@@ -95,7 +96,10 @@ class RobotController:
         self,
         pan_pin: int = 17,
         gripper_pin: int = 27,
-        motor_pins: Optional[dict] = None,
+        left_front_pin: int = 17,
+        left_rear_pin: int = 27,
+        right_front_pin: int = 22,
+        right_rear_pin: int = 23,
         verbose: bool = True,
     ):
         """Initialize robot controller.
@@ -103,7 +107,10 @@ class RobotController:
         Args:
             pan_pin: GPIO pin for pan servo (BCM numbering)
             gripper_pin: GPIO pin for gripper servo
-            motor_pins: Dict with motor pin configuration (future)
+            left_front_pin: GPIO pin for left front motor PWM
+            left_rear_pin: GPIO pin for left rear motor PWM
+            right_front_pin: GPIO pin for right front motor PWM
+            right_rear_pin: GPIO pin for right rear motor PWM
             verbose: Print debug output
         """
         self.verbose = verbose
@@ -117,11 +124,11 @@ class RobotController:
         # Hardware availability
         self._has_gpio = HAS_GPIO
         self._has_servo = False
-        self._has_motors = HAS_MOTOR_DRIVER
+        self._has_motors = False
 
         # Hardware objects
         self._servo = None
-        self._motors = None
+        self._drivetrain = None
 
         # Initialize servo controller
         if self._has_gpio:
@@ -142,14 +149,22 @@ class RobotController:
             if self.verbose:
                 print("[robot] No Jetson.GPIO available, servo in mock mode")
 
-        # Motor controller (stub for now, Phase B integration)
-        # Will import from bot.motor_control when available
-        if self._has_motors:
+        # Initialize drive train (4-motor controller)
+        try:
+            self._drivetrain = DriveTrain(
+                left_front_pin=left_front_pin,
+                left_rear_pin=left_rear_pin,
+                right_front_pin=right_front_pin,
+                right_rear_pin=right_rear_pin,
+                verbose=verbose,
+            )
+            self._has_motors = True
             if self.verbose:
-                print("[robot] Motor controller initialized (real GPIO)")
-        else:
+                print("[robot] Drive train initialized (4-motor controller)")
+        except Exception as e:
             if self.verbose:
-                print("[robot] No motor driver available, movement in mock mode")
+                print(f"[robot] Drive train init failed, using mock: {e}")
+            self._has_motors = False
 
     def move_forward(self, speed: float = 0.5) -> MovementCommand:
         """Move robot forward."""
@@ -162,26 +177,26 @@ class RobotController:
                 message="Emergency stop active",
             )
 
+        self.mode = RobotMode.MOVING
+
+        # Call drive train (real GPIO on Jetson, mock on laptop)
+        if self._drivetrain:
+            drive_result = self._drivetrain.move_forward(speed=speed)
+        else:
+            if self.verbose:
+                print(f"[robot:mock] forward speed={speed:.1%}")
+            drive_result = None
+
         # Update position estimate (0-1 normalized canvas)
         move_distance = 0.05 * speed
         self.position_y = max(0.1, self.position_y - move_distance)
-        self.mode = RobotMode.MOVING
-
-        if self._has_motors:
-            # Real motor control (Phase B)
-            if self.verbose:
-                print(f"[robot:pwm] forward speed={speed:.1%}")
-        else:
-            # Mock mode
-            if self.verbose:
-                print(f"[robot:mock] forward speed={speed:.1%} → position_y={self.position_y:.2f}")
 
         return MovementCommand(
             success=True,
             direction="forward",
             estimated_x=self.position_x,
             estimated_y=self.position_y,
-            message=f"Moving forward at {speed:.1%} speed",
+            message=drive_result.message if drive_result else f"Moving forward at {speed:.1%} speed",
         )
 
     def move_backward(self, speed: float = 0.5) -> MovementCommand:
@@ -195,23 +210,26 @@ class RobotController:
                 message="Emergency stop active",
             )
 
-        move_distance = 0.05 * speed
-        self.position_y = min(0.9, self.position_y + move_distance)
         self.mode = RobotMode.MOVING
 
-        if self._has_motors:
-            if self.verbose:
-                print(f"[robot:pwm] backward speed={speed:.1%}")
+        # Call drive train (real GPIO on Jetson, mock on laptop)
+        if self._drivetrain:
+            drive_result = self._drivetrain.move_backward(speed=speed)
         else:
             if self.verbose:
-                print(f"[robot:mock] backward speed={speed:.1%} → position_y={self.position_y:.2f}")
+                print(f"[robot:mock] backward speed={speed:.1%}")
+            drive_result = None
+
+        # Update position estimate (0-1 normalized canvas)
+        move_distance = 0.05 * speed
+        self.position_y = min(0.9, self.position_y + move_distance)
 
         return MovementCommand(
             success=True,
             direction="back",
             estimated_x=self.position_x,
             estimated_y=self.position_y,
-            message=f"Moving backward at {speed:.1%} speed",
+            message=drive_result.message if drive_result else f"Moving backward at {speed:.1%} speed",
         )
 
     def move_left(self, speed: float = 0.5) -> MovementCommand:
@@ -225,23 +243,26 @@ class RobotController:
                 message="Emergency stop active",
             )
 
-        move_distance = 0.05 * speed
-        self.position_x = max(0.1, self.position_x - move_distance)
         self.mode = RobotMode.MOVING
 
-        if self._has_motors:
-            if self.verbose:
-                print(f"[robot:pwm] left speed={speed:.1%}")
+        # Call drive train (real GPIO on Jetson, mock on laptop)
+        if self._drivetrain:
+            drive_result = self._drivetrain.turn_left(speed=speed)
         else:
             if self.verbose:
-                print(f"[robot:mock] left speed={speed:.1%} → position_x={self.position_x:.2f}")
+                print(f"[robot:mock] left speed={speed:.1%}")
+            drive_result = None
+
+        # Update position estimate (0-1 normalized canvas)
+        move_distance = 0.05 * speed
+        self.position_x = max(0.1, self.position_x - move_distance)
 
         return MovementCommand(
             success=True,
             direction="left",
             estimated_x=self.position_x,
             estimated_y=self.position_y,
-            message=f"Moving left at {speed:.1%} speed",
+            message=drive_result.message if drive_result else f"Moving left at {speed:.1%} speed",
         )
 
     def move_right(self, speed: float = 0.5) -> MovementCommand:
@@ -255,42 +276,46 @@ class RobotController:
                 message="Emergency stop active",
             )
 
-        move_distance = 0.05 * speed
-        self.position_x = min(0.9, self.position_x + move_distance)
         self.mode = RobotMode.MOVING
 
-        if self._has_motors:
-            if self.verbose:
-                print(f"[robot:pwm] right speed={speed:.1%}")
+        # Call drive train (real GPIO on Jetson, mock on laptop)
+        if self._drivetrain:
+            drive_result = self._drivetrain.turn_right(speed=speed)
         else:
             if self.verbose:
-                print(f"[robot:mock] right speed={speed:.1%} → position_x={self.position_x:.2f}")
+                print(f"[robot:mock] right speed={speed:.1%}")
+            drive_result = None
+
+        # Update position estimate (0-1 normalized canvas)
+        move_distance = 0.05 * speed
+        self.position_x = min(0.9, self.position_x + move_distance)
 
         return MovementCommand(
             success=True,
             direction="right",
             estimated_x=self.position_x,
             estimated_y=self.position_y,
-            message=f"Moving right at {speed:.1%} speed",
+            message=drive_result.message if drive_result else f"Moving right at {speed:.1%} speed",
         )
 
     def stop(self) -> MovementCommand:
         """Stop all movement."""
         self.mode = RobotMode.IDLE
 
-        if self._has_motors:
-            if self.verbose:
-                print("[robot:pwm] stop")
+        # Call drive train (real GPIO on Jetson, mock on laptop)
+        if self._drivetrain:
+            drive_result = self._drivetrain.stop()
         else:
             if self.verbose:
                 print(f"[robot:mock] stop → position=({self.position_x:.2f}, {self.position_y:.2f})")
+            drive_result = None
 
         return MovementCommand(
             success=True,
             direction="stop",
             estimated_x=self.position_x,
             estimated_y=self.position_y,
-            message="Robot stopped",
+            message=drive_result.message if drive_result else "Robot stopped",
         )
 
     def grasp(
@@ -411,6 +436,8 @@ class RobotController:
         """Clean up hardware resources."""
         if self._servo:
             self._servo.cleanup()
+        if self._drivetrain:
+            self._drivetrain.cleanup()
         if self.verbose:
             print("[robot] Cleanup complete")
 
