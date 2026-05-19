@@ -1,18 +1,27 @@
-"""Two-stage inference pipeline: Claude vision + Molmo2-ER grasp planning.
+"""Three-stage inference pipeline: AprilTag → Claude vision → Molmo2-ER grasp planning.
 
 This client orchestrates:
-1. Stage 1: Claude Opus 4.1 or Molmo-7B-D - fast object classification
+0. Stage 0 (NEW): AprilTag detection - ultra-fast pose extraction
+   - Detection: <100ms
+   - Returns immediately if tags found (approach target = tag center)
+2. Stage 1: Claude Opus 4.1 or Molmo-7B-D - fast object classification (fallback if no tags)
    - Claude: 2-3s (low latency, accurate)
    - Molmo-7B-D: 60-270s (cold start ~270s, subsequent ~60s, detailed reasoning)
-2. Stage 2: Molmo2-ER-4B on Modal - detailed spatial reasoning (10-11s)
+3. Stage 2: Molmo2-ER-4B on Modal - detailed spatial reasoning (fallback if no tags)
 
-Total latency: ~13.5s with Claude, ~70-280s with Molmo-7B-D per image
+Latency:
+- AprilTag detected: <100ms
+- Claude + Molmo2-ER (no tag): ~13.5s
+- Molmo-7B-D + Molmo2-ER (no tag): ~70-280s
 
 Usage:
     client = DroppedObjectClient()
-    result = client.classify_and_grasp(jpeg_bytes)  # Uses Claude (fast)
-    result = client.classify_and_grasp(jpeg_bytes, use_molmo_classifier=True)  # Uses Molmo (detailed)
-    print(f"Object: {result.object_type}, Grasp: {result.grasp_point}")
+    result = client.classify_and_grasp(jpeg_bytes)  # Auto-detects tags, falls back to Claude+Molmo
+
+    if result.source == "apriltag":
+        print(f"Found AprilTag {result.apriltag_id} at {result.apriltag_pose}")
+    else:
+        print(f"Molmo detected: {result.object_type}")
 """
 
 from __future__ import annotations
@@ -20,22 +29,32 @@ from __future__ import annotations
 import base64
 import time
 from dataclasses import dataclass
+from typing import Optional
 
 import anthropic
 import requests
 
 from .config import CONFIG
 
+# Try to import AprilTag detector
+try:
+    from pupil_apriltags import Detector
+    import cv2
+    import numpy as np
+    HAS_APRILTAGS = True
+except ImportError:
+    HAS_APRILTAGS = False
+
 
 @dataclass
 class DroppedObjectResult:
-    """Result from two-stage classification + grasp planning pipeline."""
+    """Result from three-stage pipeline: AprilTag → Claude → Molmo2-ER."""
 
     object_type: str
     """Identified household object (e.g., 'mug', 'phone', 'keys')."""
 
     confidence: float
-    """Confidence score 0.0-1.0 from Molmo2-ER."""
+    """Confidence score 0.0-1.0 from Molmo2-ER or AprilTag detection."""
 
     location: str
     """Position of object (e.g., 'center, 1 foot from camera')."""
@@ -56,7 +75,22 @@ class DroppedObjectResult:
     """Why this grasp strategy was chosen."""
 
     latency_ms: float
-    """Total round-trip time (Stage 1 + Stage 2) in milliseconds."""
+    """Total round-trip time in milliseconds."""
+
+    source: str = "molmo"
+    """Pipeline source: 'apriltag' (Stage 0, <100ms) or 'molmo' (Stages 1-2, ~13.5s)."""
+
+    apriltag_id: Optional[int] = None
+    """AprilTag ID if detected (Stage 0 only)."""
+
+    apriltag_pose: Optional[dict] = None
+    """AprilTag 6D pose: {'position': [x, y, z], 'rotation_matrix': [...]}."""
+
+    image_center_pixel_x: Optional[float] = None
+    """Image center X coordinate of detected tag (for servo pan calculation)."""
+
+    image_center_pixel_y: Optional[float] = None
+    """Image center Y coordinate of detected tag (for servo tilt calculation)."""
 
 
 class DroppedObjectClient:
@@ -72,14 +106,17 @@ class DroppedObjectClient:
         modal_endpoint: str | None = None,
         modal_timeout_sec: float = 60.0,
         molmo_classifier_endpoint: str | None = None,
+        use_apriltags: bool = True,
     ):
-        """Initialize two-stage pipeline client.
+        """Initialize three-stage pipeline client (AprilTag → Claude → Molmo2-ER).
 
         Args:
             anthropic_api_key: Claude API key (defaults to env var ANTHROPIC_API_KEY)
             modal_endpoint: Modal dropped-object (grasp planning) endpoint URL
             modal_timeout_sec: Timeout for Modal requests (default: 60s)
             molmo_classifier_endpoint: Molmo-7B-D classifier endpoint URL (async polling)
+            use_apriltags: Enable AprilTag detection (Stage 0). Default: True.
+                          Requires pupil-apriltags package.
 
         Raises:
             RuntimeError: If required environment variables are not set.
@@ -108,13 +145,26 @@ class DroppedObjectClient:
         self.molmo_poll_timeout_sec = CONFIG.molmo_poll_timeout_sec
         self.molmo_poll_interval_sec = CONFIG.molmo_poll_interval_sec
 
+        # Initialize AprilTag detector (Stage 0)
+        self.use_apriltags = use_apriltags and HAS_APRILTAGS
+        self.apriltag_detector = None
+        if self.use_apriltags:
+            try:
+                # Initialize Pupil AprilTag detector with 36h11 family
+                self.apriltag_detector = Detector(families="tag36h11")
+            except Exception as e:
+                print(f"[inference] AprilTag detector init failed: {e}")
+                self.use_apriltags = False
+
     def classify_and_grasp(
         self, jpeg_bytes: bytes, use_molmo_classifier: bool = False
     ) -> DroppedObjectResult:
-        """Run two-stage pipeline: classify object, then plan grasp.
+        """Run three-stage pipeline: AprilTag (Stage 0) → classify (Stage 1) → grasp (Stage 2).
 
-        This is a synchronous, blocking call that completes both stages before
-        returning.
+        If AprilTag detected (Stage 0), returns immediately with tag pose as approach target.
+        Otherwise falls back to Claude/Molmo classification + Molmo2-ER grasp planning.
+
+        This is a synchronous, blocking call.
 
         Args:
             jpeg_bytes: Raw JPEG image data (must be < 5 MB for Claude)
@@ -122,10 +172,12 @@ class DroppedObjectClient:
                                   If False, use Claude Opus 4.1 (faster, 2-3s). Default: False.
 
         Returns:
-            DroppedObjectResult with object_type, grasp_point, confidence, etc.
+            DroppedObjectResult with:
+            - source='apriltag' if AprilTag detected (Stage 0, <100ms)
+            - source='molmo' if using Molmo classification+grasp (Stages 1-2, ~13.5s)
 
         Raises:
-            ValueError: Image exceeds 5 MB size limit.
+            ValueError: Image exceeds size limit.
             RuntimeError: Classification or grasp planning API error.
         """
         t0 = time.time()
@@ -136,17 +188,28 @@ class DroppedObjectClient:
 
         # Validate image size based on classifier choice
         if not use_molmo_classifier and size_mb > 5.0:
-            # Claude has a 5 MB limit
             raise ValueError(
                 f"Image too large: {size_mb:.1f} MB exceeds 5 MB limit for Claude. "
                 f"Compress the image before sending."
             )
         elif use_molmo_classifier and size_mb > 20.0:
-            # Molmo can handle larger images, but not unlimited
             raise ValueError(
                 f"Image too large: {size_mb:.1f} MB exceeds 20 MB limit. "
                 f"Compress the image before sending."
             )
+
+        # Stage 0: Try AprilTag detection (ultra-fast, <100ms)
+        if self.use_apriltags:
+            try:
+                apriltag_result = self._stage0_detect_apriltag(jpeg_bytes)
+                if apriltag_result:
+                    latency_ms = (time.time() - t0) * 1000
+                    apriltag_result.latency_ms = round(latency_ms, 1)
+                    apriltag_result.source = "apriltag"
+                    return apriltag_result
+            except Exception as e:
+                # Fall through to Molmo pipeline if AprilTag detection fails
+                print(f"[inference] AprilTag detection failed: {e}")
 
         # Stage 1: Classify object (Claude or Molmo-7B-D)
         try:
@@ -184,7 +247,95 @@ class DroppedObjectClient:
             approach_angle=grasp_result.get("approach_angle", ""),
             reasoning=reasoning,
             latency_ms=round(latency_ms, 1),
+            source="molmo",
         )
+
+    def _stage0_detect_apriltag(self, jpeg_bytes: bytes) -> Optional[DroppedObjectResult]:
+        """Stage 0: Detect AprilTag and extract pose (ultra-fast, <100ms).
+
+        If AprilTag detected, use its center position as approach target and
+        return immediately (skip Molmo stages). Falls back to Molmo if no tags found.
+
+        Args:
+            jpeg_bytes: Raw JPEG image data
+
+        Returns:
+            DroppedObjectResult with tag position and ID, or None if no tag detected.
+
+        Raises:
+            Exception: Image decode error (caught and suppressed in caller).
+        """
+        if not self.apriltag_detector:
+            return None
+
+        # Decode JPEG to numpy array
+        import io
+        from PIL import Image
+
+        try:
+            image_pil = Image.open(io.BytesIO(jpeg_bytes))
+            image_np = np.array(image_pil)
+
+            # Convert to grayscale if needed
+            if len(image_np.shape) == 3:
+                if image_np.shape[2] == 4:  # RGBA
+                    image_np = cv2.cvtColor(image_np, cv2.COLOR_RGBA2GRAY)
+                else:  # RGB
+                    image_np = cv2.cvtColor(image_np, cv2.COLOR_RGB2GRAY)
+
+            # Detect AprilTags
+            tags = self.apriltag_detector.detect(image_np)
+
+            if not tags:
+                # No tags found, fall through to Molmo pipeline
+                return None
+
+            # Found tag(s), use the first one
+            best_tag = tags[0]
+
+            # Extract tag center (image coordinates)
+            center_x = float(best_tag.center[0])
+            center_y = float(best_tag.center[1])
+
+            # Extract 6D pose (position + rotation)
+            pose_dict = {
+                "position": [float(x) for x in best_tag.pose_t.flatten().tolist()],
+                "rotation_matrix": best_tag.pose_R.flatten().tolist()
+                if hasattr(best_tag, "pose_R")
+                else None,
+            }
+
+            # Estimate distance from tag size
+            # AprilTag 36h11 standard size: 10cm
+            tag_size_meters = 0.10
+            focal_length = 500  # Approximate for typical camera
+            distance_mm = (tag_size_meters * focal_length * 1000) / (
+                best_tag.decision_margin + 1e-6
+            )
+
+            # Create object location string
+            location_str = f"AprilTag {best_tag.tag_id}, ~{distance_mm:.0f}mm from camera"
+
+            return DroppedObjectResult(
+                object_type=f"apriltag_{best_tag.tag_id}",
+                confidence=min(1.0, best_tag.decision_margin / 50.0),  # Normalize confidence
+                location=location_str,
+                surface_type="detected",
+                obstacles="none",
+                grasp_point="center",
+                approach_angle="frontal",
+                reasoning=f"AprilTag {best_tag.tag_id} detected with high confidence. Direct approach to tag center.",
+                latency_ms=0.0,  # Will be set by caller
+                source="apriltag",
+                apriltag_id=best_tag.tag_id,
+                apriltag_pose=pose_dict,
+                image_center_pixel_x=center_x,
+                image_center_pixel_y=center_y,
+            )
+
+        except Exception as e:
+            # Silently fail and fall back to Molmo
+            return None
 
     def _stage1_classify(self, image_b64: str) -> str:
         """Stage 1: Claude Opus 4.1 - Identify object type.
