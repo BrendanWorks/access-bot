@@ -26,8 +26,22 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 30px;
             border-bottom: 1px solid rgba(0, 212, 255, 0.1);
             background: rgba(10, 14, 39, 0.9);
+        }
+
+        .logo-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            min-width: 80px;
+        }
+
+        .logo-image {
+            height: 50px;
+            width: auto;
+            filter: drop-shadow(0 0 8px rgba(0, 212, 255, 0.3));
         }
 
         .status-display {
@@ -296,29 +310,6 @@
             color: rgba(255, 255, 255, 0.4);
         }
 
-        /* Logo Section in Control Panel */
-        .logo-section {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            padding: 30px 15px 20px 15px;
-            margin-top: auto;
-            border-top: 1px solid rgba(0, 212, 255, 0.2);
-        }
-
-        .panel-logo {
-            height: 100px;
-            width: auto;
-            filter: drop-shadow(0 0 12px rgba(0, 212, 255, 0.4));
-            opacity: 0.9;
-            transition: all 0.3s ease;
-        }
-
-        .panel-logo:hover {
-            opacity: 1;
-            filter: drop-shadow(0 0 20px rgba(0, 212, 255, 0.6));
-        }
-
         .powered-by {
             font-size: 11px;
             letter-spacing: 0.5px;
@@ -387,6 +378,9 @@
 <body>
     <!-- HEADER -->
     <div class="header">
+        <div class="logo-container">
+            <img src="/static/logo.png" alt="AccessBot Logo" class="logo-image">
+        </div>
         <div class="status-display">
             <div class="status-sublabel">
                 <span class="status-indicator"></span>STATUS
@@ -459,11 +453,6 @@
                     <div>Motors: <span id="motorStatus">idle</span></div>
                     <div>Stop: <span id="stopStatus">armed</span></div>
                 </div>
-            </div>
-
-            <!-- Logo Section -->
-            <div class="logo-section">
-                <img src="/static/logo.png" alt="AccessBot Logo" class="panel-logo">
             </div>
         </div>
     </div>
