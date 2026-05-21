@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AccessBot Control</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+            background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 100%);
+            color: #ffffff;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ===== HEADER ===== */
+        .header {
+            padding: 20px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 30px;
+            border-bottom: 1px solid rgba(0, 212, 255, 0.1);
+            background: rgba(10, 14, 39, 0.9);
+        }
+
+        .logo-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            min-width: 80px;
+        }
+
+        .logo-image {
+            height: 50px;
+            width: auto;
+            filter: drop-shadow(0 0 8px rgba(0, 212, 255, 0.3));
+        }
+
+        .status-display {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            flex: 1;
+        }
+
+        .status-message {
+            font-size: 18px;
+            font-weight: 500;
+            color: #00ff88;
+            letter-spacing: 0.5px;
+            min-height: 24px;
+        }
+
+        .status-sublabel {
+            font-size: 12px;
+            color: #00d4ff;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .emergency-stop-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .emergency-stop {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ff4444 0%, #cc0000 100%);
+            border: 3px solid #ff6666;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: bold;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 8px;
+            transition: all 0.2s ease;
+            box-shadow: 0 0 20px rgba(255, 68, 68, 0.5);
+            user-select: none;
+        }
+
+        .emergency-stop:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(255, 68, 68, 0.7);
+        }
+
+        .emergency-stop:active {
+            transform: scale(0.95);
+        }
+
+        .emergency-stop.active {
+            background: linear-gradient(135deg, #ffaa00 0%, #ff8800 100%);
+            border-color: #ffcc66;
+            box-shadow: 0 0 30px rgba(255, 170, 0, 0.7);
+        }
+
+        /* ===== MAIN CONTENT ===== */
+        .container {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 200px;
+            gap: 30px;
+            padding: 30px;
+            overflow: hidden;
+        }
+
+        /* ===== VIDEO AREA ===== */
+        .video-container {
+            position: relative;
+            background: #0f1425;
+            border: 2px solid rgba(0, 212, 255, 0.3);
+            border-radius: 12px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 400px;
+            box-shadow: 0 0 40px rgba(0, 212, 255, 0.1), inset 0 0 40px rgba(0, 212, 255, 0.05);
+        }
+
+        .video-feed {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+
+        .video-feed.active {
+            display: block;
+        }
+
+        .video-placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            padding: 40px;
+            text-align: center;
+            position: relative;
+        }
+
+        .video-placeholder.hidden {
+            display: none;
+        }
+
+        .accessbot-logo {
+            width: 180px;
+            height: 180px;
+            opacity: 0.7;
+        }
+
+        .play-button {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: rgba(0, 212, 255, 0.1);
+            border: 3px solid rgba(0, 212, 255, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: absolute;
+            cursor: not-allowed;
+        }
+
+        .play-button svg {
+            width: 40px;
+            height: 40px;
+            fill: rgba(0, 212, 255, 0.3);
+        }
+
+        .camera-status {
+            font-size: 14px;
+            color: rgba(0, 212, 255, 0.6);
+            margin-top: 20px;
+        }
+
+        /* ===== CONTROLS PANEL ===== */
+        .controls-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 30px;
+            padding: 20px;
+            background: rgba(15, 20, 37, 0.8);
+            border: 2px solid rgba(0, 255, 136, 0.3);
+            border-radius: 12px;
+            height: fit-content;
+        }
+
+        .control-section {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .control-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #00ff88;
+            font-weight: 600;
+        }
+
+        /* Movement Grid */
+        .movement-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 8px;
+            width: 100%;
+        }
+
+        .movement-btn {
+            aspect-ratio: 1;
+            border: 2px solid rgba(0, 212, 255, 0.4);
+            background: rgba(0, 212, 255, 0.1);
+            border-radius: 8px;
+            color: #00d4ff;
+            font-size: 20px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+            font-weight: bold;
+        }
+
+        .movement-btn:hover {
+            background: rgba(0, 212, 255, 0.25);
+            border-color: rgba(0, 212, 255, 0.8);
+            transform: translateY(-2px);
+            box-shadow: 0 0 15px rgba(0, 212, 255, 0.3);
+        }
+
+        .movement-btn:active {
+            transform: translateY(0);
+            background: rgba(0, 212, 255, 0.4);
+        }
+
+        .movement-btn.disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        /* Arrow Grid Layout */
+        .movement-grid [data-dir="up"] { grid-column: 2; grid-row: 1; }
+        .movement-grid [data-dir="left"] { grid-column: 1; grid-row: 2; }
+        .movement-grid [data-dir="stop"] { grid-column: 2; grid-row: 2; }
+        .movement-grid [data-dir="right"] { grid-column: 3; grid-row: 2; }
+        .movement-grid [data-dir="down"] { grid-column: 2; grid-row: 3; }
+
+        .movement-btn[data-dir="stop"] {
+            border-color: rgba(255, 100, 100, 0.4);
+            background: rgba(255, 100, 100, 0.1);
+            color: #ff6464;
+        }
+
+        .movement-btn[data-dir="stop"]:hover {
+            background: rgba(255, 100, 100, 0.25);
+            border-color: rgba(255, 100, 100, 0.8);
+            box-shadow: 0 0 15px rgba(255, 100, 100, 0.3);
+        }
+
+        /* Status Indicator */
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: rgba(0, 255, 136, 0.6);
+            display: inline-block;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        .status-indicator.stopped {
+            background: rgba(255, 68, 68, 0.8);
+            animation: pulse-red 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        @keyframes pulse-red {
+            0%, 100% { opacity: 1; box-shadow: 0 0 10px rgba(255, 68, 68, 0.5); }
+            50% { opacity: 0.7; box-shadow: 0 0 20px rgba(255, 68, 68, 0.8); }
+        }
+
+        /* ===== FOOTER ===== */
+        .footer {
+            padding: 15px 30px;
+            text-align: right;
+            border-top: 1px solid rgba(0, 212, 255, 0.1);
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.4);
+        }
+
+        .powered-by {
+            font-size: 11px;
+            letter-spacing: 0.5px;
+        }
+
+        /* ===== RESPONSIVE ===== */
+        @media (max-width: 900px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+
+            .controls-panel {
+                height: auto;
+                width: 100%;
+            }
+
+            .movement-grid {
+                grid-template-columns: repeat(5, 1fr);
+            }
+
+            .movement-grid [data-dir="up"] { grid-column: 3; grid-row: 1; }
+            .movement-grid [data-dir="left"] { grid-column: 1; grid-row: 2; }
+            .movement-grid [data-dir="stop"] { grid-column: 3; grid-row: 2; }
+            .movement-grid [data-dir="right"] { grid-column: 5; grid-row: 2; }
+            .movement-grid [data-dir="down"] { grid-column: 3; grid-row: 3; }
+        }
+
+        @media (max-width: 600px) {
+            .header {
+                flex-direction: column;
+                gap: 15px;
+            }
+
+            .container {
+                padding: 15px;
+                gap: 15px;
+            }
+
+            .emergency-stop {
+                width: 48px;
+                height: 48px;
+                font-size: 10px;
+            }
+
+            .controls-panel {
+                padding: 15px;
+                gap: 20px;
+            }
+
+            .video-container {
+                min-height: 300px;
+            }
+
+            .accessbot-logo {
+                width: 120px;
+                height: 120px;
+            }
+
+            .play-button {
+                width: 60px;
+                height: 60px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- HEADER -->
+    <div class="header">
+        <div class="logo-container">
+            <img src="/static/logo.png" alt="AccessBot Logo" class="logo-image">
+        </div>
+        <div class="status-display">
+            <div class="status-sublabel">
+                <span class="status-indicator"></span>STATUS
+            </div>
+            <div class="status-message" id="statusMessage">Ready to locate your item...</div>
+        </div>
+        <div class="emergency-stop-container">
+            <button class="emergency-stop" id="emergencyStop" title="Emergency Stop - Cuts all power">
+                🛑<br>STOP
+            </button>
+        </div>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <div class="container">
+        <!-- VIDEO FEED -->
+        <div class="video-container">
+            <video class="video-feed" id="videoFeed"></video>
+            <div class="video-placeholder" id="videoPlaceholder">
+                <!-- AccessBot Logo SVG -->
+                <svg class="accessbot-logo" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+                    <!-- Gripper -->
+                    <g stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="40" cy="60" r="8"/>
+                        <circle cx="40" cy="100" r="8"/>
+                        <circle cx="40" cy="140" r="8"/>
+                        <path d="M 50 60 Q 60 70 70 60"/>
+                        <path d="M 50 100 Q 60 110 70 100"/>
+                        <path d="M 50 140 Q 60 150 70 140"/>
+                    </g>
+                    <!-- Container -->
+                    <g stroke="#ffffff" stroke-width="2" fill="none">
+                        <circle cx="140" cy="60" r="20"/>
+                        <circle cx="140" cy="100" r="20"/>
+                        <circle cx="140" cy="140" r="20"/>
+                        <path d="M 120 50 L 160 50 L 160 150 L 120 150 Z"/>
+                    </g>
+                </svg>
+
+                <!-- Play Button Overlay -->
+                <div class="play-button">
+                    <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M8 5v14l11-7z"/>
+                    </svg>
+                </div>
+
+                <div class="camera-status">Camera not available</div>
+            </div>
+        </div>
+
+        <!-- CONTROLS PANEL -->
+        <div class="controls-panel">
+            <!-- Movement Controls -->
+            <div class="control-section">
+                <div class="control-label">Movement</div>
+                <div class="movement-grid">
+                    <button class="movement-btn" data-dir="up" title="Move forward">▲</button>
+                    <button class="movement-btn" data-dir="left" title="Move left">◄</button>
+                    <button class="movement-btn" data-dir="stop" title="Stop movement">⊘</button>
+                    <button class="movement-btn" data-dir="right" title="Move right">►</button>
+                    <button class="movement-btn" data-dir="down" title="Move backward">▼</button>
+                </div>
+            </div>
+
+            <!-- Status Info -->
+            <div class="control-section">
+                <div class="control-label">System</div>
+                <div style="font-size: 12px; color: #00d4ff; line-height: 1.6;">
+                    <div>Camera: <span id="cameraStatus">offline</span></div>
+                    <div>Motors: <span id="motorStatus">idle</span></div>
+                    <div>Stop: <span id="stopStatus">armed</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- FOOTER -->
+    <div class="footer">
+        <div class="powered-by">Powered by Ai2</div>
+    </div>
+
+    <script>
+        // =====================================================================
+        // Control Interface
+        // =====================================================================
+
+        const statusMessage = document.getElementById('statusMessage');
+        const statusIndicator = document.querySelector('.status-indicator');
+        const emergencyStopBtn = document.getElementById('emergencyStop');
+        const movementBtns = document.querySelectorAll('.movement-btn');
+        const cameraStatus = document.getElementById('cameraStatus');
+        const motorStatus = document.getElementById('motorStatus');
+        const stopStatus = document.getElementById('stopStatus');
+
+        let isEmergencyStopped = false;
+        let statusIndex = 0;
+
+        // Status message cycle (like Flask app)
+        const statusMessages = [
+            "Ready to locate your item...",
+            "I'm looking for your item...",
+            "I found your item...",
+            "Planning the best grasp...",
+            "Ready to grasp"
+        ];
+
+        // ===== STATUS UPDATES =====
+        async function updateStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const data = await response.json();
+
+                statusMessage.textContent = data.status_message;
+
+                // Update indicator
+                if (data.emergency_stopped) {
+                    statusIndicator.classList.add('stopped');
+                    cameraStatus.textContent = 'offline';
+                    motorStatus.textContent = 'stopped';
+                    stopStatus.textContent = 'ACTIVE';
+                } else {
+                    statusIndicator.classList.remove('stopped');
+                    cameraStatus.textContent = data.camera_available ? 'online' : 'offline';
+                    motorStatus.textContent = data.last_command || 'idle';
+                    stopStatus.textContent = 'armed';
+                }
+
+                // Sync button state
+                isEmergencyStopped = data.emergency_stopped;
+                updateEmergencyStopButton();
+
+            } catch (error) {
+                console.error('Status update error:', error);
+            }
+        }
+
+        // ===== MOVEMENT CONTROLS =====
+        movementBtns.forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                e.preventDefault();
+
+                const direction = btn.getAttribute('data-dir');
+
+                // Block movement if emergency stopped (except for stop button)
+                if (isEmergencyStopped && direction !== 'stop') {
+                    console.log('Movement blocked - emergency stop active');
+                    return;
+                }
+
+                try {
+                    const response = await fetch('/api/command/move', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ direction: direction })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        console.log('Move command sent:', data);
+
+                        // Visual feedback
+                        btn.style.transform = 'scale(0.95)';
+                        setTimeout(() => {
+                            btn.style.transform = 'scale(1)';
+                        }, 100);
+                    }
+
+                } catch (error) {
+                    console.error('Movement command error:', error);
+                }
+            });
+        });
+
+        // ===== EMERGENCY STOP =====
+        emergencyStopBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+
+            try {
+                if (isEmergencyStopped) {
+                    // Resume
+                    const response = await fetch('/api/command/resume', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' }
+                    });
+
+                    if (response.ok) {
+                        console.log('Emergency stop cleared');
+                    }
+                } else {
+                    // Activate emergency stop
+                    const response = await fetch('/api/command/emergency-stop', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' }
+                    });
+
+                    if (response.ok) {
+                        console.log('Emergency stop activated');
+                    }
+                }
+
+                updateStatus();
+
+            } catch (error) {
+                console.error('Emergency stop error:', error);
+            }
+        });
+
+        function updateEmergencyStopButton() {
+            if (isEmergencyStopped) {
+                emergencyStopBtn.classList.add('active');
+                emergencyStopBtn.textContent = '⚠️\nRESUME';
+            } else {
+                emergencyStopBtn.classList.remove('active');
+                emergencyStopBtn.textContent = '🛑\nSTOP';
+            }
+        }
+
+        // ===== KEYBOARD CONTROLS =====
+        document.addEventListener('keydown', (e) => {
+            const keyMap = {
+                'ArrowUp': 'up',
+                'ArrowDown': 'down',
+                'ArrowLeft': 'left',
+                'ArrowRight': 'right',
+                ' ': 'stop'  // Spacebar for stop
+            };
+
+            const direction = keyMap[e.key];
+            if (direction) {
+                e.preventDefault();
+                const btn = document.querySelector(`[data-dir="${direction}"]`);
+                if (btn) {
+                    btn.click();
+                }
+            }
+        });
+
+        // ===== INITIALIZATION =====
+        updateStatus();
+        updateEmergencyStopButton();
+
+        // Poll status every 500ms
+        setInterval(updateStatus, 500);
+    </script>
+</body>
+</html>
