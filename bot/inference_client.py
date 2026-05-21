@@ -1,27 +1,30 @@
-"""Three-stage inference pipeline: AprilTag → Claude vision → Molmo2-ER grasp planning.
+"""Three-stage inference pipeline: AprilTag → Molmo-7B-D (AI2) → Molmo2-ER (AI2) grasp planning.
 
-This client orchestrates:
-0. Stage 0 (NEW): AprilTag detection - ultra-fast pose extraction
+This client orchestrates an AI2-first architecture:
+0. Stage 0: AprilTag detection - ultra-fast pose extraction
    - Detection: <100ms
    - Returns immediately if tags found (approach target = tag center)
-2. Stage 1: Claude Opus 4.1 or Molmo-7B-D - fast object classification (fallback if no tags)
-   - Claude: 2-3s (low latency, accurate)
-   - Molmo-7B-D: 60-270s (cold start ~270s, subsequent ~60s, detailed reasoning)
-3. Stage 2: Molmo2-ER-4B on Modal - detailed spatial reasoning (fallback if no tags)
+1. Stage 1: Molmo-7B-D (AI2, PRIMARY) - detailed object classification
+   - Speed: 60-270s (cold start ~270s, subsequent ~60s)
+   - Fallback: Claude Opus 4.1 (DEPRECATED, 2-3s) if Molmo fails and fallback enabled
+2. Stage 2: Molmo2-ER-4B (AI2, Modal) - detailed spatial reasoning & grasp planning
 
 Latency:
 - AprilTag detected: <100ms
-- Claude + Molmo2-ER (no tag): ~13.5s
-- Molmo-7B-D + Molmo2-ER (no tag): ~70-280s
+- Molmo-7B-D + Molmo2-ER (no tag, warm): ~70-80s
+- Molmo-7B-D + Molmo2-ER (no tag, cold): ~280-300s
+- Claude + Molmo2-ER (fallback only): ~13-15s
 
 Usage:
     client = DroppedObjectClient()
-    result = client.classify_and_grasp(jpeg_bytes)  # Auto-detects tags, falls back to Claude+Molmo
+    result = client.classify_and_grasp(jpeg_bytes)  # Uses Molmo-7B-D by default
 
     if result.source == "apriltag":
         print(f"Found AprilTag {result.apriltag_id} at {result.apriltag_pose}")
-    else:
-        print(f"Molmo detected: {result.object_type}")
+    elif result.source == "molmo":
+        print(f"Molmo (AI2) detected: {result.object_type}")
+    elif result.source == "claude":
+        print(f"Claude (DEPRECATED fallback) detected: {result.object_type}")
 """
 
 from __future__ import annotations
@@ -78,7 +81,7 @@ class DroppedObjectResult:
     """Total round-trip time in milliseconds."""
 
     source: str = "molmo"
-    """Pipeline source: 'apriltag' (Stage 0, <100ms) or 'molmo' (Stages 1-2, ~13.5s)."""
+    """Pipeline source: 'apriltag' (Stage 0, <100ms), 'molmo' (Molmo-7B-D primary, ~70-280s), or 'claude' (deprecated fallback, ~13-15s)."""
 
     apriltag_id: Optional[int] = None
     """AprilTag ID if detected (Stage 0 only)."""
@@ -94,10 +97,11 @@ class DroppedObjectResult:
 
 
 class DroppedObjectClient:
-    """Synchronous two-stage vision pipeline client.
+    """AI2-first vision pipeline client using Molmo models on Modal.
 
-    Stage 1 (Claude): Identifies object type from image.
-    Stage 2 (Modal): Plans optimal grasp strategy for that object type.
+    Stage 1 (Molmo-7B-D, AI2): Identifies object type and environment.
+    Stage 2 (Molmo2-ER-4B, AI2): Plans optimal grasp strategy.
+    Fallback (Claude): Only used if Molmo fails and fallback enabled (DEPRECATED).
     """
 
     def __init__(
@@ -157,24 +161,27 @@ class DroppedObjectClient:
                 self.use_apriltags = False
 
     def classify_and_grasp(
-        self, jpeg_bytes: bytes, use_molmo_classifier: bool = False
+        self, jpeg_bytes: bytes, use_molmo_classifier: bool = True, use_claude_fallback: bool = True
     ) -> DroppedObjectResult:
         """Run three-stage pipeline: AprilTag (Stage 0) → classify (Stage 1) → grasp (Stage 2).
 
         If AprilTag detected (Stage 0), returns immediately with tag pose as approach target.
-        Otherwise falls back to Claude/Molmo classification + Molmo2-ER grasp planning.
+        Otherwise uses Molmo-7B-D (primary, AI2) classification + Molmo2-ER grasp planning.
+        Falls back to Claude only if Molmo fails and fallback enabled.
 
         This is a synchronous, blocking call.
 
         Args:
-            jpeg_bytes: Raw JPEG image data (must be < 5 MB for Claude)
-            use_molmo_classifier: If True, use Molmo-7B-D for classification (slower but more detailed).
-                                  If False, use Claude Opus 4.1 (faster, 2-3s). Default: False.
+            jpeg_bytes: Raw JPEG image data (< 20 MB for Molmo)
+            use_molmo_classifier: If True, use Molmo-7B-D (AI2, primary). Default: True.
+                                  If False, use Claude Opus 4.1 (deprecated fallback).
+            use_claude_fallback: If Molmo classification fails, retry with Claude. Default: True.
 
         Returns:
             DroppedObjectResult with:
             - source='apriltag' if AprilTag detected (Stage 0, <100ms)
-            - source='molmo' if using Molmo classification+grasp (Stages 1-2, ~13.5s)
+            - source='molmo' if using Molmo classification+grasp (Stages 1-2, ~70-280s)
+            - source='claude' if using deprecated Claude classifier (Stages 1-2, ~13-15s)
 
         Raises:
             ValueError: Image exceeds size limit.
@@ -211,20 +218,40 @@ class DroppedObjectClient:
                 # Fall through to Molmo pipeline if AprilTag detection fails
                 print(f"[inference] AprilTag detection failed: {e}")
 
-        # Stage 1: Classify object (Claude or Molmo-7B-D)
-        try:
-            if use_molmo_classifier:
+        # Stage 1: Classify object (Molmo-7B-D primary, Claude fallback if enabled)
+        object_type = None
+        molmo_reasoning = None
+        classification_error = None
+        used_classifier = "molmo"  # Track which classifier was used
+
+        # Try primary classifier (Molmo-7B-D, AI2)
+        if use_molmo_classifier:
+            try:
                 if not self.molmo_classifier_endpoint:
                     raise RuntimeError(
                         "MOLMO_CLASSIFIER_ENDPOINT not configured. "
                         "Set via environment variable or constructor."
                     )
                 object_type, molmo_reasoning = self._stage1_classify_molmo(image_b64)
-            else:
+            except Exception as e:
+                classification_error = e
+                if use_claude_fallback:
+                    print(f"[inference] Molmo classification failed, falling back to Claude: {e}")
+                else:
+                    raise RuntimeError(f"Stage 1 (Molmo classification) failed and fallback disabled: {e}")
+
+        # Fall back to Claude if Molmo failed and fallback enabled
+        if object_type is None and use_claude_fallback:
+            try:
                 object_type = self._stage1_classify(image_b64)
                 molmo_reasoning = None
-        except Exception as e:
-            raise RuntimeError(f"Stage 1 (classification) failed: {e}")
+                used_classifier = "claude"
+                print("[inference] Using Claude classifier (DEPRECATED fallback)")
+            except Exception as e:
+                raise RuntimeError(f"Stage 1 (both Molmo and Claude classification) failed: {e}")
+
+        if object_type is None:
+            raise RuntimeError(f"Stage 1 (classification) failed: {classification_error}")
 
         # Stage 2: Molmo2-ER - Plan grasp strategy
         try:
@@ -247,7 +274,7 @@ class DroppedObjectClient:
             approach_angle=grasp_result.get("approach_angle", ""),
             reasoning=reasoning,
             latency_ms=round(latency_ms, 1),
-            source="molmo",
+            source=used_classifier,
         )
 
     def _stage0_detect_apriltag(self, jpeg_bytes: bytes) -> Optional[DroppedObjectResult]:

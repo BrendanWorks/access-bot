@@ -24,21 +24,45 @@ Features:
   • Emergency stop with clear visual feedback
 """
 
-from flask import Flask, render_template, jsonify, request
+from flask import Flask, render_template, jsonify, request, Response
 import threading
 import time
 import random
 from dataclasses import dataclass
 from typing import Optional, List
 from datetime import datetime
+from collections import deque
 
 from bot.robot_controller import RobotController
+from bot.camera import Camera
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
+
+# Debug console logging
+event_log = deque(maxlen=100)  # Keep last 100 events
+log_lock = threading.Lock()
+
+def log_event(level: str, message: str):
+    """Log an event to the debug console."""
+    with log_lock:
+        timestamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
+        event = {
+            "timestamp": timestamp,
+            "level": level,
+            "message": message
+        }
+        event_log.append(event)
 
 # Initialize hardware abstraction layer
 # Automatically detects real hardware (Jetson) or mock mode (laptop)
 robot = RobotController(verbose=True)
+
+# Initialize camera (falls back to mock mode on laptop)
+try:
+    camera = Camera()
+except Exception as e:
+    print(f"[app] Camera init failed: {e}, using mock")
+    camera = Camera()  # Uses mock mode automatically
 
 # =============================================================================
 # Simulation State
@@ -176,13 +200,40 @@ def get_state():
             "timestamp": state.timestamp
         })
 
+@app.route("/api/camera/frame", methods=["GET"])
+def camera_frame():
+    """Return current camera frame as JPEG"""
+    try:
+        jpeg_data = camera.capture_jpeg()
+        return Response(jpeg_data, mimetype="image/jpeg")
+    except Exception as e:
+        log_event("ERROR", f"Camera frame capture failed: {e}")
+        # Return 500 error
+        return jsonify({"error": str(e)}), 500
+
 @app.route("/api/command/move", methods=["POST"])
 def move_command():
     """Handle movement commands via hardware abstraction layer"""
     data = request.get_json()
     direction = data.get("direction")
 
+    # Map direction names for clearer logging
+    direction_names = {
+        "up": "FORWARD",
+        "down": "BACKWARD",
+        "forward": "FORWARD",
+        "back": "BACKWARD",
+        "backward": "BACKWARD",
+        "left": "LEFT",
+        "right": "RIGHT",
+        "stop": "STOP"
+    }
+    display_name = direction_names.get(direction.lower(), direction.upper())
+
+    log_event("INPUT", f"User pressed: {display_name}")
+
     if direction not in ["forward", "back", "left", "right", "stop"]:
+        log_event("ERROR", f"Unknown direction: {direction}")
         return jsonify({"error": f"Unknown direction: {direction}"}), 400
 
     # Call hardware abstraction layer (real GPIO on Jetson, mock on laptop)
@@ -204,6 +255,10 @@ def move_command():
         state.last_command = direction
         state.timestamp = time.time()
 
+    # Log state and output
+    log_event("STATE", f"Robot position: ({state.position_x:.2f}, {state.position_y:.2f})")
+    log_event("OUTPUT", f"{display_name}: {result.message}")
+
     return jsonify({
         "status": "ok" if result.success else "error",
         "command": direction,
@@ -213,6 +268,8 @@ def move_command():
 @app.route("/api/command/emergency-stop", methods=["POST"])
 def emergency_stop():
     """Emergency stop - cut all power via hardware abstraction layer"""
+    log_event("INPUT", "User pressed: EMERGENCY STOP")
+
     # Call hardware abstraction layer
     result = robot.emergency_stop()
 
@@ -223,7 +280,8 @@ def emergency_stop():
         state.last_command = "stop"
         state.timestamp = time.time()
 
-    print("EMERGENCY STOP ACTIVATED")
+    log_event("STATE", "Robot state: EMERGENCY STOPPED")
+    log_event("OUTPUT", "All motors disabled")
     return jsonify({
         "status": "stopped",
         "message": result["message"]
@@ -232,10 +290,13 @@ def emergency_stop():
 @app.route("/api/command/resume", methods=["POST"])
 def resume():
     """Resume after emergency stop via hardware abstraction layer"""
+    log_event("INPUT", "User pressed: RESUME")
+
     # Call hardware abstraction layer
     result = robot.resume()
 
     if "error" in result:
+        log_event("ERROR", result.get("message", "Resume failed"))
         return jsonify(result), 400
 
     with state_lock:
@@ -244,7 +305,8 @@ def resume():
         state.status_message = "Ready to locate your item..."
         state.timestamp = time.time()
 
-    print("Emergency stop cleared")
+    log_event("STATE", "Robot state: IDLE (resumed)")
+    log_event("OUTPUT", "Emergency stop cleared")
     return jsonify({
         "status": "resumed",
         "message": result["message"]
@@ -253,7 +315,15 @@ def resume():
 @app.route("/api/simulate/detect", methods=["POST"])
 def simulate_detect():
     """Trigger object detection simulation"""
+    log_event("INPUT", "User pressed: DETECT")
     simulate_detection()
+
+    with state_lock:
+        obj = state.detected_object
+        if obj:
+            log_event("OUTPUT", f"Detected: {obj.object_type.upper()} (confidence: {obj.confidence:.0%})")
+            log_event("STATE", f"Grasp strategy: {obj.grasp_point}")
+
     return jsonify({"status": "detecting"})
 
 @app.route("/api/simulate/grasp", methods=["POST"])
@@ -288,6 +358,8 @@ def simulate_reset():
     """Reset simulation"""
     global current_status_index
 
+    log_event("INPUT", "User pressed: RESET")
+
     with state_lock:
         state.status = "IDLE"
         state.status_message = "Ready to locate your item..."
@@ -299,8 +371,16 @@ def simulate_reset():
         state.timestamp = time.time()
 
     current_status_index = 0
-    print("Simulation reset")
+    log_event("STATE", "Simulation reset to initial state")
     return jsonify({"status": "reset"})
+
+@app.route("/api/logs", methods=["GET"])
+def get_logs():
+    """Get debug console logs"""
+    with log_lock:
+        return jsonify({
+            "logs": list(event_log)
+        })
 
 # =============================================================================
 # Background Tasks
@@ -320,6 +400,8 @@ def cleanup_on_shutdown():
     """Clean up hardware resources on shutdown."""
     print("\n[app] Shutting down, cleaning up hardware...")
     robot.cleanup()
+    if camera:
+        camera.close()
 
 
 if __name__ == "__main__":

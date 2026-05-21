@@ -332,6 +332,92 @@
             border-color: rgba(255, 255, 255, 0.4);
         }
 
+        /* ===== DEBUG CONSOLE ===== */
+        .debug-console {
+            display: none;
+            position: fixed;
+            bottom: 60px;
+            left: 0;
+            right: 0;
+            height: 200px;
+            background: #0a0e27;
+            border-top: 2px solid #00d4ff;
+            border-bottom: 1px solid rgba(0, 212, 255, 0.1);
+            overflow: hidden;
+            flex-direction: column;
+            z-index: 100;
+            font-family: 'Monaco', 'Courier New', 'Courier', monospace;
+            font-size: 11px;
+        }
+
+        .debug-console.active {
+            display: flex;
+        }
+
+        .debug-console-header {
+            padding: 8px 12px;
+            background: rgba(0, 212, 255, 0.1);
+            border-bottom: 1px solid rgba(0, 212, 255, 0.2);
+            font-weight: 600;
+            color: #00d4ff;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .debug-console-toggle {
+            background: none;
+            border: none;
+            color: #00d4ff;
+            cursor: pointer;
+            font-size: 10px;
+            padding: 2px 8px;
+            opacity: 0.7;
+            transition: opacity 0.2s;
+        }
+
+        .debug-console-toggle:hover {
+            opacity: 1;
+        }
+
+        .debug-console-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px 12px;
+            font-family: 'Monaco', 'Courier New', monospace;
+            background: #0f1425;
+        }
+
+        .log-entry {
+            margin: 2px 0;
+            line-height: 1.4;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .log-entry.input {
+            color: #00ff88;
+        }
+
+        .log-entry.state {
+            color: #00d4ff;
+        }
+
+        .log-entry.output {
+            color: #ffaa44;
+        }
+
+        .log-entry.error {
+            color: #ff6464;
+        }
+
+        .log-timestamp {
+            color: rgba(255, 255, 255, 0.4);
+            margin-right: 8px;
+        }
+
         /* ===== FOOTER ===== */
         .footer {
             padding: 12px 24px;
@@ -426,9 +512,10 @@
 
     <!-- MAIN CONTENT -->
     <div class="container">
-        <!-- CANVAS -->
+        <!-- CAMERA FEED + CANVAS OVERLAY -->
         <div class="canvas-container">
-            <canvas id="canvas"></canvas>
+            <img id="cameraFeed" src="" alt="Camera feed" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #0f1425;">
+            <canvas id="canvas" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></canvas>
         </div>
 
         <!-- CONTROLS PANEL -->
@@ -454,8 +541,17 @@
         </div>
     </div>
 
+    <!-- DEBUG CONSOLE -->
+    <div class="debug-console" id="debugConsole">
+        <div class="debug-console-header">
+            🔧 Debug Console
+            <button class="debug-console-toggle" id="toggleDebugBtn">△ HIDE</button>
+        </div>
+        <div class="debug-console-content" id="debugConsoleContent"></div>
+    </div>
+
     <!-- FOOTER -->
-    <div class="footer">Powered by Ai2</div>
+    <div class="footer">Powered by Ai2 | Press <kbd>D</kbd> to toggle debug console</div>
 
     <script>
         // =====================================================================
@@ -483,6 +579,19 @@
 
         let isEmergencyStopped = false;
 
+        // ===== CAMERA FEED SETUP =====
+        const cameraFeed = document.getElementById('cameraFeed');
+
+        function updateCameraFrame() {
+            // Add timestamp to bust cache and get fresh frame
+            const timestamp = Date.now();
+            cameraFeed.src = `/api/camera/frame?t=${timestamp}`;
+        }
+
+        // Update camera frame every 100ms (~10 FPS)
+        setInterval(updateCameraFrame, 100);
+        updateCameraFrame(); // Initial frame
+
         // ===== CANVAS SETUP =====
         function resizeCanvas() {
             const container = canvas.parentElement;
@@ -495,12 +604,11 @@
 
         // ===== DRAW FUNCTIONS =====
         function drawCanvas() {
-            // Clear
-            ctx.fillStyle = '#0f1425';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            // Clear with transparent background (camera feed shows through)
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-            // Grid pattern
-            ctx.strokeStyle = 'rgba(0, 212, 255, 0.05)';
+            // Grid pattern (subtle overlay)
+            ctx.strokeStyle = 'rgba(0, 212, 255, 0.03)';
             ctx.lineWidth = 1;
             const gridSize = 50;
             for (let x = 0; x < canvas.width; x += gridSize) {
@@ -633,7 +741,18 @@
         movementBtns.forEach(btn => {
             btn.addEventListener('click', async (e) => {
                 e.preventDefault();
-                const direction = btn.getAttribute('data-dir');
+                let direction = btn.getAttribute('data-dir');
+
+                // Map UI directions to API directions
+                const directionMap = {
+                    'up': 'forward',
+                    'down': 'back',
+                    'left': 'left',
+                    'right': 'right',
+                    'stop': 'stop'
+                };
+
+                direction = directionMap[direction] || direction;
 
                 if (isEmergencyStopped && direction !== 'stop') {
                     return;
@@ -727,12 +846,72 @@
             }
         });
 
+        // ===== DEBUG CONSOLE =====
+        const debugConsole = document.getElementById('debugConsole');
+        const debugConsoleContent = document.getElementById('debugConsoleContent');
+        const toggleDebugBtn = document.getElementById('toggleDebugBtn');
+        let debugConsoleVisible = false;
+        let lastLogCount = 0;
+
+        toggleDebugBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            debugConsoleVisible = !debugConsoleVisible;
+            if (debugConsoleVisible) {
+                debugConsole.classList.add('active');
+                toggleDebugBtn.textContent = '▼ HIDE';
+            } else {
+                debugConsole.classList.remove('active');
+                toggleDebugBtn.textContent = '△ SHOW';
+            }
+        });
+
+        // Toggle console with 'D' key
+        document.addEventListener('keydown', (e) => {
+            if (e.key.toLowerCase() === 'd' && !e.target.matches('input, textarea')) {
+                debugConsoleVisible = !debugConsoleVisible;
+                if (debugConsoleVisible) {
+                    debugConsole.classList.add('active');
+                    toggleDebugBtn.textContent = '▼ HIDE';
+                } else {
+                    debugConsole.classList.remove('active');
+                    toggleDebugBtn.textContent = '△ SHOW';
+                }
+            }
+        });
+
+        async function updateDebugConsole() {
+            try {
+                const response = await fetch('/api/logs');
+                const data = await response.json();
+                const logs = data.logs;
+
+                if (logs.length > lastLogCount) {
+                    // New logs arrived
+                    lastLogCount = logs.length;
+                    debugConsoleContent.innerHTML = logs
+                        .map(log => {
+                            const className = `log-entry ${log.level.toLowerCase()}`;
+                            return `<div class="${className}"><span class="log-timestamp">[${log.timestamp}]</span>${log.level.padEnd(6)} │ ${log.message}</div>`;
+                        })
+                        .join('');
+
+                    // Auto-scroll to bottom
+                    debugConsoleContent.scrollTop = debugConsoleContent.scrollHeight;
+                }
+            } catch (error) {
+                console.error('Debug console update error:', error);
+            }
+        }
+
         // ===== INITIALIZATION =====
         updateState();
         updateEmergencyStopButton();
 
         // Poll state every 200ms for smooth animation
         setInterval(updateState, 200);
+
+        // Poll debug logs every 100ms
+        setInterval(updateDebugConsole, 100);
 
         // Initial draw
         drawCanvas();
