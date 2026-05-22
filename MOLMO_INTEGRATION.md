@@ -1,7 +1,15 @@
 # Molmo-7B-D Integration for AccessBot
 
-AI2-first inference architecture using Molmo-7B-D (classification) + Molmo2-ER (grasp planning) on Modal.
-Claude classifier is deprecated and only used as fallback if Molmo fails.
+**STATUS:** ✅ Fully deployed and validated (May 21, 2026)
+
+AI2-first inference architecture using **Molmo-7B-D-0924** (classification) + **Molmo2-ER** (grasp planning) on Modal.
+Claude Opus 4.1 is deprecated and only used as fallback if Molmo fails.
+
+**Performance Summary:**
+- **Cold start:** 255s (model loading + inference)
+- **Warm start:** 60-62s per image
+- **Confidence:** 0.85 (target >0.70) ✅
+- **Endpoint:** https://brendanworks--molmo-7b-d-api-api.modal.run
 
 ## Quick Start
 
@@ -60,7 +68,7 @@ The `DroppedObjectClient` uses Molmo-7B-D (AI2) as primary, with Claude as depre
 - **Speed**: 60-270 seconds (cold start ~270s, warm ~60s)
 - **Best for**: Production, detailed reasoning, spatial understanding
 - **Use**: `client.classify_and_grasp(image_bytes)` (default)
-- **Model**: https://huggingface.co/allenai/Molmo-7B-D-0924
+- **Model**: [allenai/Molmo-7B-D-0924](https://huggingface.co/allenai/Molmo-7B-D-0924) on HuggingFace
 
 #### Fallback: Claude Opus 4.1 (DEPRECATED)
 - **Speed**: 2-3 seconds per image
@@ -145,21 +153,32 @@ GET /api/classify/uuid-1234 (poll)
 └─ Response: {"status": "complete", "result": {...}}
 ```
 
-## Performance Characteristics
+## Performance Characteristics (Verified May 21, 2026)
 
 ### Timing Breakdown
 
 **Cold Start (first call):**
-- Model loading: ~180s
-- Inference: ~60-90s
-- Polling overhead: ~10-30s
-- **Total: ~270s (4.5 minutes)**
+- Model loading: ~47.5s
+- Processor loading: ~1.6s
+- Image decode: ~0.1s
+- Inference: ~9.7s
+- Polling overhead: ~194s (container startup + other)
+- **Total: ~255s (4 minutes 15 seconds)**
 
 **Warm Start (subsequent calls):**
-- Model already loaded
-- Inference: ~40-60s
-- Polling overhead: ~5-10s
-- **Total: ~60s (1 minute)**
+- Model already loaded (0s)
+- Processor already loaded (0s)
+- Image decode: ~0.1s
+- Inference: ~9.6-9.7s
+- Polling overhead: ~50s
+- **Total: ~60-62s (1 minute)**
+
+**Example Test Results (May 21, 2026):**
+| Test | Image | Latency | Server | Confidence | Notes |
+|------|-------|---------|--------|------------|-------|
+| WARMUP | Mug.jpg | 255.2s | 241.0s | 0.85 | Cold start (modal container boot) |
+| TEST 1 | Mug.jpg | 62.4s | 59.5s | 0.85 | Warm start (model cached) |
+| TEST 2 | Bottle.jpg | 60.0s | 57.8s | 0.85 | Warm stability verified |
 
 ### Memory Requirements
 
@@ -168,6 +187,7 @@ GET /api/classify/uuid-1234 (poll)
   - Model: ~25-28 GB
   - Inputs/outputs: ~2-3 GB
   - Reserve: ~8-10 GB
+- **dtype handling:** All image tensors auto-cast to bfloat16 to match model
 
 ## Demo Preparation (June 4, AI2)
 

@@ -8,37 +8,46 @@ Sub-$600 autonomous bot deploying AI2's MolmoAct2 / Molmo2-ER for context-aware 
 
 ## Status
 
-✅ **Phase A (Static Guard) Complete** as of 2026-05-15. Full inference pipeline with live visual feedback:
-- Two-stage Claude vision + Molmo2-ER classification
+✅ **Phase A (Static Guard) Complete** as of 2026-05-21. AI2-first inference pipeline deployed and validated:
+- **Primary classifier:** Molmo-7B-D-0924 (AI2, 60-270s latency)
+- **Grasp planner:** Molmo2-ER (AI2, 10-11s latency)
+- **Fallback:** Claude Opus 4.1 (DEPRECATED, only if Molmo fails)
 - **Live bounding box drawing** on video feed (real-time object annotation)
 - OrbbecSDK depth camera integration with real measurements (mm precision)
 - Web UI with live video + precision data + 3D coordinates
-- Configuration & secrets management via `.env`
+- Async Modal job store with persistent polling ✅
+- Fully instrumented latency monitoring ✅
 - Complete deployment documentation for Jetson Orin Nano
 
-📋 **Next:** Phase B (Active Retrieval) with motor + gripper integration.
+📋 **Next:** Phase B (Active Retrieval) with motor + gripper integration (target: June 4 demo).
 
 **Start Here:** 
 - **For quick overview:** [CURRENT_STATUS_2026-05-15.md](CURRENT_STATUS_2026-05-15.md) — What's working NOW
 - **For deployment:** [QUICKSTART.md](QUICKSTART.md) 
 - **For technical deep-dive:** [IMPLEMENTATION_SUMMARY.md](IMPLEMENTATION_SUMMARY.md)
 
-## Architecture
+## Architecture (AI2-First Inference)
 
 ```
-┌─────────────────────┐       Wi-Fi / WebRTC       ┌──────────────────────┐
-│  Bot                │  ─────────────────────────►│  Modal (A10G)        │
-│  Jetson Orin Nano   │                            │                      │
-│  • RGB camera (CSI) │                            │  Molmo2-ER           │
-│  • Depth camera     │                            │  • vision-language   │
-│    (Astra Pro USB)  │                            │  • reasoning         │
-│  • motors           │                            │  • returns decision  │
-│  • pan-tilt servos  │                            │                      │
-│  • audio + LEDs     │  ◄─────────────────────────│                      │
-│  • safety stop      │     HTTPS (commands)       │                      │
-└─────────────────────┘                            └──────────────────────┘
-    ⚡ Distance + 3D detection locally
+┌─────────────────────┐    Image (base64)    ┌────────────────────────────┐
+│  Bot                │  ─────────────────►  │  Modal (A100-40GB)         │
+│  Jetson Orin Nano   │                      │                            │
+│  • RGB camera (CSI) │  Stage 0: AprilTag   │  Stage 1: Molmo-7B-D       │
+│  • Depth camera     │  (<100ms)            │  (60-270s, AI2)            │
+│    (Astra Pro USB)  │  ↓ if no tags        │  ↓                         │
+│  • motors           │                      │  Stage 2: Molmo2-ER        │
+│  • pan-tilt servos  │                      │  (10-11s, AI2 grasp)       │
+│  • audio + LEDs     │  ◄─────────────────  │                            │
+│  • safety stop      │    Result + Grasp    │  Fallback: Claude Opus     │
+└─────────────────────┘    (JSON)            │  (DEPRECATED, 2-3s)        │
+    ⚡ Depth + 3D local      HTTPS/REST        └────────────────────────────┘
 ```
+
+**Performance (Verified May 2026):**
+- Cold start: **255s** (model load + inference)
+- Warm start: **60-62s** (per image, subsequent calls)
+- Confidence: **0.85** (target >0.70) ✅
+- Pipeline latency: 70-280s total (cold to warm)
 
 ## Layout
 
@@ -99,6 +108,13 @@ See [DEPTH_CAMERA_SETUP.md](DEPTH_CAMERA_SETUP.md) for full setup and [JETSON_QU
 - [QUICKSTART.md](QUICKSTART.md) — **Read this first.** 3-step deployment, testing roadmap, FAQ
 - [DEPLOYMENT.md](DEPLOYMENT.md) — Full Jetson setup guide (400+ lines, comprehensive)
 - [VALIDATION.md](VALIDATION.md) — Testing procedures with checklists and troubleshooting
+
+**Molmo Inference Pipeline (NEW - May 21, 2026):**
+- [MOLMO_INTEGRATION.md](MOLMO_INTEGRATION.md) — **Molmo-7B-D-0924 classifier integration.** Architecture, API interface, performance characteristics, demo prep
+- [MOLMO_TESTING_ON_JETSON.md](MOLMO_TESTING_ON_JETSON.md) — **Comprehensive test procedures.** Warmup, latency testing, fallback behavior, troubleshooting
+  - Cold start: 255s (model loading + inference)
+  - Warm start: 60-62s per image
+  - Confidence: 0.85 ✅
 
 **Technical Reference:**
 - [IMPLEMENTATION_SUMMARY.md](IMPLEMENTATION_SUMMARY.md) — What's been built, design decisions, performance expectations
