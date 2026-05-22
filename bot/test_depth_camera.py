@@ -20,19 +20,7 @@ from dotenv import load_dotenv
 
 def main():
     """Main entry point for depth camera testing."""
-    # Load environment variables from .env file FIRST
-    search_paths = [
-        Path.cwd() / ".env",
-        Path(__file__).parent.parent / ".env",  # project root
-    ]
-    for path in search_paths:
-        if path.exists():
-            load_dotenv(path, override=True)
-            break
-
-    # Now import modules that depend on environment variables
-    from .config import CONFIG
-    from .depth_camera import DepthCamera
+    import os
 
     parser = argparse.ArgumentParser(
         description="Test Astra Pro depth camera integration",
@@ -69,6 +57,24 @@ Examples:
     )
 
     args = parser.parse_args()
+
+    # Set environment variable BEFORE loading config
+    if args.mock:
+        os.environ["PORCH_MOCK"] = "1"
+
+    # Load environment variables from .env file AFTER parsing args
+    search_paths = [
+        Path.cwd() / ".env",
+        Path(__file__).parent.parent / ".env",  # project root
+    ]
+    for path in search_paths:
+        if path.exists():
+            load_dotenv(path, override=False)  # Don't override PORCH_MOCK
+            break
+
+    # Now import modules that depend on environment variables
+    from .config import CONFIG
+    from .depth_camera import DepthCamera
 
     return test_depth_camera(
         verbose=args.verbose,
@@ -117,14 +123,9 @@ def test_depth_camera(
     print("\n🎥 Initializing depth camera...")
     try:
         if verbose:
-            print(f"   Mock mode: {mock}")
+            print(f"   Mock mode: {CONFIG.mock_hardware}")
             print(f"   Camera width: {CONFIG.camera_width}")
             print(f"   Camera height: {CONFIG.camera_height}")
-
-        # Force mock mode if requested
-        if mock:
-            from .config import CONFIG as cfg_obj
-            cfg_obj.mock_hardware = True
 
         depth_camera = DepthCamera()
         print("   ✓ Depth camera initialized")
