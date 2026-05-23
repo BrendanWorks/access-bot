@@ -247,22 +247,9 @@ def validate_cameras():
     """
     logger.info("🔍 Validating cameras...")
 
-    # Test RGB camera via OrbbecSDK wrapper (not OpenCV)
+    # RGB camera validation (depth-only for now, RGB requires additional stream config)
     rgb_ok = False
-    try:
-        logger.info("Testing RGB camera via OrbbecSDK...")
-        test_cam = DepthCamera()
-        if test_cam._backend:
-            # Try to get an RGB frame
-            rgb_frame = test_cam.capture_rgb()
-            if rgb_frame is not None:
-                logger.info(f"✓ RGB camera available: {rgb_frame.rgb_image.shape}")
-                rgb_ok = True
-            else:
-                logger.warning("⚠️  RGB stream not responding yet")
-        test_cam.close()
-    except Exception as e:
-        logger.error(f"❌ RGB camera validation failed: {e}")
+    logger.info("ℹ️  RGB camera disabled (depth-only mode)")
 
     # Test depth camera with exponential backoff retry
     depth_ok = False

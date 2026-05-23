@@ -74,12 +74,19 @@ class DepthCamera:
 
             logger.info(f"🔄 Starting depth wrapper from {WRAPPER_PATH}")
 
-            # Start the wrapper process
+            # Start the wrapper process with OrbbecSDK library path
+            import os
+            env = os.environ.copy()
+            orbbec_lib = Path.home() / "OrbbecSDK" / "lib" / "arm64"
+            if orbbec_lib.exists():
+                env["LD_LIBRARY_PATH"] = f"{orbbec_lib}:{env.get('LD_LIBRARY_PATH', '')}"
+
             self._process = subprocess.Popen(
                 [str(WRAPPER_PATH)],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 bufsize=0,  # Unbuffered
+                env=env
             )
 
             logger.info("✓ Depth wrapper process started")
