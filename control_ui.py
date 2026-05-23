@@ -95,6 +95,8 @@ def get_status():
 @app.route("/api/command/move", methods=["POST"])
 def move_command():
     """Handle movement commands: forward, back, left, right, stop"""
+    global motor_controller, motor_controller_available
+
     data = request.get_json()
     direction = data.get("direction")  # forward, back, left, right, stop
 
@@ -154,6 +156,8 @@ def move_command():
 @app.route("/api/command/emergency-stop", methods=["POST"])
 def emergency_stop():
     """Emergency stop - cuts all power to motors"""
+    global motor_controller, motor_controller_available
+
     control_state.emergency_stopped = True
     control_state.status = "STOPPED"
     control_state.status_message = "🛑 EMERGENCY STOP ACTIVE"
