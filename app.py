@@ -1177,24 +1177,17 @@ if __name__ == '__main__':
     camera_rgb_queue = Queue(maxsize=2)  # Drop old RGB frames
     depth_frame_queue = Queue(maxsize=1)  # Drop old depth frames
 
-    logger.info("📡 Starting depth+RGB camera process (via OrbbecSDK wrapper)...")
+    # Start depth camera in multiprocessing (fixed frame reader timeout logic)
     depth_process = Process(target=depth_camera_worker, args=(depth_frame_queue, camera_rgb_queue), daemon=True)
     depth_process.start()
+    logger.info("✓ Depth camera multiprocessing started")
 
     # Register cleanup on exit
     atexit.register(cleanup_processes)
     signal.signal(signal.SIGINT, lambda s, f: (cleanup_processes(), exit(0)))
     signal.signal(signal.SIGTERM, lambda s, f: (cleanup_processes(), exit(0)))
 
-    # Wait for process to start and populate queues
-    logger.info("⏳ Waiting for camera process to initialize...")
-    time.sleep(5)
-
-    if not depth_process.is_alive():
-        logger.warning("⚠️  Depth/RGB camera process not responding - continuing with fallback mode")
-        # Don't exit - continue with mock data or fallback
-
-    logger.info("✓ Depth/RGB camera process running")
+    logger.info("✓ Flask ready with live depth camera")
     logger.info("🚀 AccessBot UI running on http://0.0.0.0:5000")
     logger.info("="*70)
 

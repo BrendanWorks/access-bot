@@ -102,24 +102,19 @@ class DepthCamera:
 
             logger.info("✓ Frame reader thread started")
 
-            # Try to read first frame to verify it works
+            # Try to read first depth frame to verify it works
             try:
                 first_depth = self._depth_frame_queue.get(timeout=10)
-                first_rgb = self._rgb_frame_queue.get(timeout=1)
-                if first_depth and first_rgb:
+                if first_depth:
                     logger.info(
                         f"✓ Depth camera initialized: {first_depth.depth_map.shape}, "
                         f"range {first_depth.depth_map.min()}-{first_depth.depth_map.max()}mm"
                     )
-                    logger.info(
-                        f"✓ RGB camera initialized: {first_rgb.rgb_image.shape}"
-                    )
                     self._backend = "orbbecsdk_wrapper"
-                    # Put frames back for next capture
+                    # Put frame back for next capture
                     self._depth_frame_queue.put(first_depth)
-                    self._rgb_frame_queue.put(first_rgb)
             except queue_module.Empty:
-                logger.warning("⚠️  No frames received from wrapper (timeout)")
+                logger.warning("⚠️  No depth frames received from wrapper (timeout)")
                 # Check if process crashed
                 poll_result = self._process.poll() if self._process else None
                 if poll_result is not None:
@@ -166,6 +161,7 @@ class DepthCamera:
         frames_read = 0
         consecutive_errors = 0
         MAX_CONSECUTIVE_ERRORS = 10
+        SEARCH_LIMIT = 1000  # Timeout faster on desync instead of searching forever
 
         try:
             while self._running and self._process and self._process.poll() is None:
@@ -173,7 +169,8 @@ class DepthCamera:
                     # Read frame marker (4 bytes) - use as synchronization point
                     marker_bytes = self._process.stdout.read(4)
                     if len(marker_bytes) < 4:
-                        logger.warning(f"⚠️  Marker read failed at frame {frames_read}: got {len(marker_bytes)} bytes, expected 4 (process alive: {self._process.poll() is None})")
+                        process_alive = self._process.poll() is None if self._process else False
+                        logger.warning(f"⚠️  Marker read failed at frame {frames_read}: got {len(marker_bytes)} bytes, expected 4 (process alive: {process_alive})")
                         break
 
                     marker = struct.unpack("<I", marker_bytes)[0]
@@ -188,9 +185,7 @@ class DepthCamera:
                         # Try to resynchronize by searching for next marker byte-by-byte
                         logger.info("🔄 Attempting byte-by-byte resynchronization...")
                         sync_found = False
-                        search_limit = 100000  # Increased search limit
-
-                        for search_attempt in range(search_limit):
+                        for search_attempt in range(SEARCH_LIMIT):
                             # Shift bytes and read one more
                             marker_bytes = marker_bytes[1:] + self._process.stdout.read(1)
                             if len(marker_bytes) < 4:
@@ -231,11 +226,16 @@ class DepthCamera:
                             consecutive_errors = 0
                             continue
                         # Search for next marker
-                        for _ in range(100000):
+                        found_sync = False
+                        for search_attempt in range(SEARCH_LIMIT):
                             marker_bytes = marker_bytes[1:] + self._process.stdout.read(1)
                             if struct.unpack("<I", marker_bytes[:4])[0] == FRAME_MARKER:
                                 consecutive_errors = 0
+                                found_sync = True
                                 break
+                        if not found_sync:
+                            logger.error(f"❌ Could not resync after {SEARCH_LIMIT} bytes")
+                            break
                         continue
 
                     stream_type, width, height, data_size, crc32_received = struct.unpack("<IIIII", header)
@@ -353,13 +353,13 @@ class DepthCamera:
 
                         # Search byte-by-byte
                         sync_found = False
-                        for search_attempt in range(100000):
+                        for search_attempt in range(SEARCH_LIMIT):
                             marker_bytes = marker_bytes[1:] + self._process.stdout.read(1)
                             if len(marker_bytes) < 4:
                                 logger.warning("❌ EOF while searching")
                                 raise RuntimeError("Lost sync, EOF reached")
 
-                            marker = struct.unpack("<I", marker_bytes[:4])[0]  # Only unpack first 4 bytes
+                            marker = struct.unpack("<I", marker_bytes[:4])[0]
                             if marker == FRAME_MARKER:
                                 logger.info(f"✓ Resync successful at byte {search_attempt}")
                                 sync_found = True
@@ -367,7 +367,7 @@ class DepthCamera:
                                 break
 
                         if not sync_found:
-                            logger.error("❌ Could not resynchronize")
+                            logger.error(f"❌ Could not resynchronize after {SEARCH_LIMIT} bytes")
                             break
 
                         continue
@@ -392,13 +392,13 @@ class DepthCamera:
 
                         # Search byte-by-byte
                         sync_found = False
-                        for search_attempt in range(100000):
+                        for search_attempt in range(SEARCH_LIMIT):
                             marker_bytes = marker_bytes[1:] + self._process.stdout.read(1)
                             if len(marker_bytes) < 4:
                                 logger.warning("❌ EOF while searching")
                                 raise RuntimeError("Lost sync, EOF reached")
 
-                            marker = struct.unpack("<I", marker_bytes[:4])[0]  # Only unpack first 4 bytes
+                            marker = struct.unpack("<I", marker_bytes[:4])[0]
                             if marker == FRAME_MARKER:
                                 logger.info(f"✓ Resync successful at byte {search_attempt}")
                                 sync_found = True
@@ -406,7 +406,7 @@ class DepthCamera:
                                 break
 
                         if not sync_found:
-                            logger.error("❌ Could not resynchronize")
+                            logger.error(f"❌ Could not resynchronize after {SEARCH_LIMIT} bytes")
                             break
 
                         continue
