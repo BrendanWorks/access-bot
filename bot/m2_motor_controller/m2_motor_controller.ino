@@ -9,12 +9,22 @@
  * MODIFIED FOR ACCESSBOT:
  * - Removed demo sequence from setup()
  * - Added serial command listener (9600 baud via USB)
- * - Commands: move_forward, move_backward, turn_left, turn_right, stop
+ * - Commands with THREE speed levels:
+ *   * move_forward_slow/normal/fast, move_backward_slow/normal/fast
+ *   * turn_left_slow/normal/fast, turn_right_slow/normal/fast
+ *   * stop (works at any speed)
  * - All original motor control functions preserved
  */
 
-#define SPEED 100
-#define TURN_SPEED 100
+// Speed levels for forward/backward movement
+#define SPEED_SLOW 60
+#define SPEED_NORMAL 130
+#define SPEED_FAST 220
+
+// Speed levels for turning
+#define TURN_SPEED_SLOW 50
+#define TURN_SPEED_NORMAL 100
+#define TURN_SPEED_FAST 180
 #define speedPinR 9   //  Front Wheel PWM pin connect Right MODEL-X ENA
 #define RightMotorDirPin1  22    //Front Right Motor direction pin 1 to Right MODEL-X IN1  (K1)
 #define RightMotorDirPin2  24   //Front Right Motor direction pin 2 to Right MODEL-X IN2   (K1)
@@ -189,7 +199,7 @@ void init_GPIO()
   stop_Stop();
 }
 
-/* NEW: Serial command parser */
+/* NEW: Serial command parser with three speed levels */
 void processCommand(char* cmd) {
   // Trim whitespace
   int len = strlen(cmd);
@@ -198,22 +208,59 @@ void processCommand(char* cmd) {
   }
 
   // Parse and execute command
-  if (strcmp(cmd, "move_forward") == 0) {
-    go_advance(SPEED);
+  // MOVE FORWARD
+  if (strcmp(cmd, "move_forward_slow") == 0) {
+    go_advance(SPEED_SLOW);
     Serial.println("OK");
   }
-  else if (strcmp(cmd, "move_backward") == 0) {
-    go_back(SPEED);
+  else if (strcmp(cmd, "move_forward_normal") == 0 || strcmp(cmd, "move_forward") == 0) {
+    go_advance(SPEED_NORMAL);
     Serial.println("OK");
   }
-  else if (strcmp(cmd, "turn_left") == 0) {
-    left_turn(TURN_SPEED);
+  else if (strcmp(cmd, "move_forward_fast") == 0) {
+    go_advance(SPEED_FAST);
     Serial.println("OK");
   }
-  else if (strcmp(cmd, "turn_right") == 0) {
-    right_turn(TURN_SPEED);
+  // MOVE BACKWARD
+  else if (strcmp(cmd, "move_backward_slow") == 0) {
+    go_back(SPEED_SLOW);
     Serial.println("OK");
   }
+  else if (strcmp(cmd, "move_backward_normal") == 0 || strcmp(cmd, "move_backward") == 0) {
+    go_back(SPEED_NORMAL);
+    Serial.println("OK");
+  }
+  else if (strcmp(cmd, "move_backward_fast") == 0) {
+    go_back(SPEED_FAST);
+    Serial.println("OK");
+  }
+  // TURN LEFT
+  else if (strcmp(cmd, "turn_left_slow") == 0) {
+    left_turn(TURN_SPEED_SLOW);
+    Serial.println("OK");
+  }
+  else if (strcmp(cmd, "turn_left_normal") == 0 || strcmp(cmd, "turn_left") == 0) {
+    left_turn(TURN_SPEED_NORMAL);
+    Serial.println("OK");
+  }
+  else if (strcmp(cmd, "turn_left_fast") == 0) {
+    left_turn(TURN_SPEED_FAST);
+    Serial.println("OK");
+  }
+  // TURN RIGHT
+  else if (strcmp(cmd, "turn_right_slow") == 0) {
+    right_turn(TURN_SPEED_SLOW);
+    Serial.println("OK");
+  }
+  else if (strcmp(cmd, "turn_right_normal") == 0 || strcmp(cmd, "turn_right") == 0) {
+    right_turn(TURN_SPEED_NORMAL);
+    Serial.println("OK");
+  }
+  else if (strcmp(cmd, "turn_right_fast") == 0) {
+    right_turn(TURN_SPEED_FAST);
+    Serial.println("OK");
+  }
+  // STOP
   else if (strcmp(cmd, "stop") == 0) {
     stop_Stop();
     Serial.println("OK");

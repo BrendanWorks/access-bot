@@ -27,7 +27,8 @@ logger = logging.getLogger(__name__)
 def rgb_camera_worker(queue: Queue):
     """RGB camera capture worker process.
 
-    Captures frames from /dev/video0 using OpenCV and outputs to queue.
+    Captures frames from Astra Pro RGB stream (/dev/videoN) using OpenCV.
+    Tries multiple devices if /dev/video0 isn't ready or working.
     Runs until process is terminated.
 
     Args:
@@ -37,24 +38,70 @@ def rgb_camera_worker(queue: Queue):
 
     cap = None
     frame_count = 0
+    successful_device = None
 
     try:
-        # Open camera with OpenCV
-        cap = cv2.VideoCapture(0)
+        # Try multiple video devices - Astra Pro might be on any of them
+        devices_to_try = [0, 2, 1, 3, 4]  # Prioritize 0, then 2 (common for multi-camera setups)
+        max_retries = 5
 
-        if not cap.isOpened():
-            raise RuntimeError("Failed to open camera at /dev/video0")
+        for device_id in devices_to_try:
+            logger.info(f"🔍 Trying /dev/video{device_id}...")
+            for attempt in range(max_retries):
+                try:
+                    logger.info(f"📹 Attempting to open /dev/video{device_id} (attempt {attempt + 1}/{max_retries})...")
+                    cap = cv2.VideoCapture(device_id)
 
-        # Set resolution and FPS
+                    if cap.isOpened():
+                        # Check if we got valid dimensions
+                        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+                        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+
+                        if width > 0 and height > 0:
+                            # Try to read a frame to confirm it's working
+                            ret, test_frame = cap.read()
+                            if ret and test_frame is not None:
+                                logger.info(f"✓ Camera opened successfully at /dev/video{device_id}: {width}x{height}")
+                                successful_device = device_id
+                                break
+                            else:
+                                logger.warning(f"⚠️  /dev/video{device_id} opened but can't read frames")
+                                cap.release()
+                                cap = None
+                        else:
+                            logger.warning(f"⚠️  /dev/video{device_id} opened but resolution is {width}x{height}")
+                            cap.release()
+                            cap = None
+                    else:
+                        logger.warning(f"⚠️  /dev/video{device_id}: Camera not ready")
+                        cap = None
+
+                except Exception as e:
+                    logger.warning(f"⚠️  Attempt {attempt + 1} failed: {e}")
+                    cap = None
+
+                if successful_device is not None:
+                    break
+
+                if attempt < max_retries - 1:
+                    time.sleep(1)  # Wait 1 second before retry
+
+            if successful_device is not None:
+                break
+
+        if cap is None or successful_device is None:
+            raise RuntimeError("Failed to open RGB camera from any /dev/video* device")
+
+        # Set resolution and FPS (may not be honored by device)
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
         cap.set(cv2.CAP_PROP_FPS, 30)
 
-        # Verify what we got
+        # Verify what we got (device may ignore requested values)
         width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         fps = cap.get(cv2.CAP_PROP_FPS)
-        logger.info(f"✓ RGB camera opened: {width}x{height} @ {fps} FPS")
+        logger.info(f"✓ RGB camera (device {successful_device}): {width}x{height} @ {fps} FPS")
 
         # Main capture loop
         while True:

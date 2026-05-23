@@ -1,9 +1,10 @@
 /**
- * Robust OrbbecSDK depth frame reader with frame synchronization
+ * Robust OrbbecSDK RGB+Depth frame reader with frame synchronization
  *
  * Frame Format:
- *   [FRAME_MARKER:4][WIDTH:4][HEIGHT:4][SIZE:4][CRC32:4][DATA:SIZE][FRAME_MARKER:4]
+ *   [FRAME_MARKER:4][STREAM_TYPE:4][WIDTH:4][HEIGHT:4][SIZE:4][CRC32:4][DATA:SIZE][FRAME_MARKER:4]
  *   All integers are little-endian uint32
+ *   STREAM_TYPE: 0 = DEPTH (uint16), 1 = RGB (uint8 x 3 channels)
  *
  * This format ensures the Python reader can resynchronize if corruption occurs.
  */
@@ -20,24 +21,28 @@
 // Frame synchronization markers
 const uint32_t FRAME_MARKER = 0xDEADBEEF;
 
+// Stream type identifiers
+const uint32_t STREAM_TYPE_DEPTH = 0;
+const uint32_t STREAM_TYPE_RGB = 1;
+
 // Calculate CRC32 of data
 uint32_t calculate_crc32(const uint8_t* data, uint32_t length) {
     return crc32(0L, data, length);
 }
 
 // Write frame with robust header and CRC32 checksum
-void write_frame(uint32_t width, uint32_t height, const uint16_t* data) {
-    uint32_t data_size = width * height * 2;
-    const uint8_t* data_bytes = (const uint8_t*)data;
-
-    // Calculate CRC32 of the depth data
-    uint32_t crc32_value = calculate_crc32(data_bytes, data_size);
+void write_frame(uint32_t stream_type, uint32_t width, uint32_t height, const uint8_t* data, uint32_t data_size) {
+    // Calculate CRC32 of the frame data
+    uint32_t crc32_value = calculate_crc32(data, data_size);
 
     // Flush stderr before writing binary data to stdout
     fflush(stderr);
 
     // Write frame marker (synchronization point)
     fwrite(&FRAME_MARKER, 4, 1, stdout);
+
+    // Write stream type (DEPTH=0, RGB=1)
+    fwrite(&stream_type, 4, 1, stdout);
 
     // Write width, height, size (all little-endian uint32)
     fwrite(&width, 4, 1, stdout);
@@ -47,17 +52,17 @@ void write_frame(uint32_t width, uint32_t height, const uint16_t* data) {
     // Write CRC32
     fwrite(&crc32_value, 4, 1, stdout);
 
-    // Write depth data in chunks
+    // Write frame data in chunks
     const uint32_t CHUNK_SIZE = 65536;  // 64KB chunks
     for (uint32_t offset = 0; offset < data_size; offset += CHUNK_SIZE) {
         uint32_t to_write = (offset + CHUNK_SIZE > data_size) ? (data_size - offset) : CHUNK_SIZE;
-        fwrite(data_bytes + offset, to_write, 1, stdout);
+        fwrite(data + offset, to_write, 1, stdout);
     }
 
     // Write end marker
     fwrite(&FRAME_MARKER, 4, 1, stdout);
 
-    // Flush stdout to ensure frame is sent immediately (unbuffered, but flush anyway)
+    // Flush stdout to ensure frame is sent immediately
     fflush(stdout);
 }
 
@@ -73,8 +78,9 @@ int main() {
         setvbuf(stderr, NULL, _IONBF, 0);
 
         // Debug: Log startup (all to stderr only)
-        fprintf(stderr, "[wrapper] Starting robust depth wrapper...\n");
-        fprintf(stderr, "[wrapper] Frame format: [MARKER:4][W:4][H:4][SIZE:4][CRC32:4][DATA:SIZE][MARKER:4]\n");
+        fprintf(stderr, "[wrapper] Starting depth-only wrapper (RGB disabled due to hardware constraints)...\n");
+        fprintf(stderr, "[wrapper] Frame format: [MARKER:4][STREAM_TYPE:4][W:4][H:4][SIZE:4][CRC32:4][DATA:SIZE][MARKER:4]\n");
+        fprintf(stderr, "[wrapper] STREAM_TYPE: 0=DEPTH (uint16), 1=RGB (unused)\n");
         fflush(stderr);
 
         // Create pipeline with default device
@@ -84,8 +90,9 @@ int main() {
         fprintf(stderr, "[wrapper] Pipeline created\n");
         fflush(stderr);
 
-        // Configure depth stream
-        fprintf(stderr, "[wrapper] Configuring depth stream...\n");
+        // Configure depth stream ONLY
+        // (RGB was causing hardware crashes on this Astra Pro + Jetson combo)
+        fprintf(stderr, "[wrapper] Configuring depth stream only...\n");
         fflush(stderr);
         auto config = std::make_shared<ob::Config>();
         config->enableVideoStream(OB_STREAM_DEPTH);
@@ -96,39 +103,82 @@ int main() {
         fprintf(stderr, "[wrapper] Starting pipeline...\n");
         fflush(stderr);
         pipe.start(config);
-        fprintf(stderr, "[wrapper] Pipeline started, entering frame loop\n");
+        fprintf(stderr, "[wrapper] Pipeline started\n");
+        fflush(stderr);
+
+        // Skip profile verification - just start streaming
+        // (The profile will be determined from the first depth frame)
+
+        fprintf(stderr, "[wrapper] Entering frame loop\n");
         fflush(stderr);
 
         // Main capture loop
         int frame_count = 0;
+        int consecutive_timeouts = 0;
+        const int MAX_CONSECUTIVE_TIMEOUTS = 600;  // Allow up to 600 consecutive 500ms timeouts (~5 minutes)
+
         while(true) {
-            // Wait for frames (100ms timeout)
-            auto frameset = pipe.waitForFrames(100);
-            if(!frameset) {
+            try {
+                // Wait for synchronized frame set (timeout 500ms for reliable frame capture)
+                auto frameset = pipe.waitForFrames(500);
+                if(!frameset) {
+                    consecutive_timeouts++;
+                    if(consecutive_timeouts == 1) {
+                        fprintf(stderr, "[wrapper] First timeout at frame %d\n", frame_count);
+                        fflush(stderr);
+                    }
+                    if(consecutive_timeouts > MAX_CONSECUTIVE_TIMEOUTS) {
+                        fprintf(stderr, "[wrapper] ERROR: Exceeded max consecutive timeouts (%d), stopping\n",
+                                consecutive_timeouts);
+                        fflush(stderr);
+                        break;
+                    }
+                    // Keep trying even with timeouts
+                    continue;
+                }
+
+                consecutive_timeouts = 0;  // Reset timeout counter on successful frame
+
+                // Get depth frame (only stream enabled)
+                auto depthFrame = frameset->depthFrame();
+                if(!depthFrame) {
+                    fprintf(stderr, "[wrapper] Warning: frameset has no depth frame at frame %d\n", frame_count);
+                    fflush(stderr);
+                    continue;
+                }
+
+                // Extract depth frame data
+                uint32_t depth_width = depthFrame->width();
+                uint32_t depth_height = depthFrame->height();
+                uint8_t* depth_data = (uint8_t*)depthFrame->data();
+                uint32_t depth_size = depth_width * depth_height * 2;  // 16-bit depth
+
+                // Only log every 10 frames to reduce noise
+                if(frame_count % 10 == 0 || frame_count < 5) {
+                    fprintf(stderr, "[wrapper] Frame %d: Depth %ux%u (%u bytes)\n",
+                            frame_count, depth_width, depth_height, depth_size);
+                    fflush(stderr);
+                }
+
+                // Write depth frame to stdout
+                write_frame(STREAM_TYPE_DEPTH, depth_width, depth_height, depth_data, depth_size);
+
+                frame_count++;
+
+            } catch(const std::exception& loop_e) {
+                fprintf(stderr, "[wrapper] ERROR in main loop at frame %d: %s\n", frame_count, loop_e.what());
+                fflush(stderr);
+                // Continue trying to recover
+                continue;
+            } catch(...) {
+                fprintf(stderr, "[wrapper] UNKNOWN ERROR in main loop at frame %d\n", frame_count);
+                fflush(stderr);
                 continue;
             }
-
-            // Get depth frame
-            auto depthFrame = frameset->depthFrame();
-            if(!depthFrame) {
-                continue;
-            }
-
-            // Extract frame data
-            uint32_t width = depthFrame->width();
-            uint32_t height = depthFrame->height();
-            uint16_t* data = (uint16_t*)depthFrame->data();
-            uint32_t data_size = width * height * 2;
-
-            fprintf(stderr, "[wrapper] Frame %d: %ux%u (%u bytes)\n", frame_count, width, height, data_size);
-            fflush(stderr);
-
-            // Write frame with robust format (STDOUT ONLY - binary data)
-            // write_frame() handles all flushing internally
-            write_frame(width, height, data);
-
-            frame_count++;
         }
+
+        fprintf(stderr, "[wrapper] Main loop exited after %d frames\n", frame_count);
+        fflush(stderr);
 
         pipe.stop();
         return 0;
