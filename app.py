@@ -729,199 +729,140 @@ def get_state():
 
 
 # ============================================================================
+# Motor Control Helper
+# ============================================================================
+
+def execute_motor_command(method_name: str, display_name: str):
+    """Execute a motor command with error handling.
+
+    Args:
+        method_name: Name of MotorController method to call
+        display_name: Human-readable name for logging/response
+
+    Returns:
+        JSON response tuple (dict, status_code)
+    """
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+
+    try:
+        method = getattr(motor_controller, method_name)
+        result = method()
+        logger.info(f"✓ Motor command '{display_name}': {result.status.value}")
+        return jsonify({
+            "status": result.status.value,
+            "message": result.message or display_name
+        }), 200 if result.status == CommandStatus.OK else 500
+    except Exception as e:
+        logger.error(f"❌ Motor command '{display_name}' error: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e), "command": display_name}), 500
+
+# ============================================================================
 # Motor Control Endpoints
 # ============================================================================
 
 @app.route('/api/motor/move_forward_slow', methods=['POST'])
 def motor_move_forward_slow():
     """Move forward at slow speed."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.move_forward_slow()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Moving forward (slow)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("move_forward_slow", "Moving forward (slow)")
 
 
 @app.route('/api/motor/move_forward_normal', methods=['POST'])
 def motor_move_forward_normal():
     """Move forward at normal speed."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.move_forward_normal()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Moving forward (normal)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("move_forward_normal", "Moving forward (normal)")
 
 
 @app.route('/api/motor/move_forward', methods=['POST'])
 def motor_move_forward():
     """Move forward at normal speed (default)."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.move_forward()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Moving forward (normal)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("move_forward", "Moving forward (normal)")
 
 
 @app.route('/api/motor/move_forward_fast', methods=['POST'])
 def motor_move_forward_fast():
     """Move forward at fast speed."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.move_forward_fast()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Moving forward (fast)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("move_forward_fast", "Moving forward (fast)")
 
 
 @app.route('/api/motor/move_backward_slow', methods=['POST'])
 def motor_move_backward_slow():
     """Move backward at slow speed."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.move_backward_slow()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Moving backward (slow)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("move_backward_slow", "Moving backward (slow)")
 
 
 @app.route('/api/motor/move_backward_normal', methods=['POST'])
 def motor_move_backward_normal():
     """Move backward at normal speed."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.move_backward_normal()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Moving backward (normal)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("move_backward_normal", "Moving backward (normal)")
 
 
 @app.route('/api/motor/move_backward', methods=['POST'])
 def motor_move_backward():
     """Move backward at normal speed (default)."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.move_backward()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Moving backward (normal)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("move_backward", "Moving backward (normal)")
 
 
 @app.route('/api/motor/move_backward_fast', methods=['POST'])
 def motor_move_backward_fast():
     """Move backward at fast speed."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.move_backward_fast()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Moving backward (fast)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("move_backward_fast", "Moving backward (fast)")
 
 
 @app.route('/api/motor/turn_left_slow', methods=['POST'])
 def motor_turn_left_slow():
     """Turn left at slow speed."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.turn_left_slow()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Turning left (slow)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("turn_left_slow", "Turning left (slow)")
 
 
 @app.route('/api/motor/turn_left_normal', methods=['POST'])
 def motor_turn_left_normal():
     """Turn left at normal speed."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.turn_left_normal()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Turning left (normal)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("turn_left_normal", "Turning left (normal)")
 
 
 @app.route('/api/motor/turn_left', methods=['POST'])
 def motor_turn_left():
     """Turn left at normal speed (default)."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.turn_left()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Turning left (normal)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("turn_left", "Turning left (normal)")
 
 
 @app.route('/api/motor/turn_left_fast', methods=['POST'])
 def motor_turn_left_fast():
     """Turn left at fast speed."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.turn_left_fast()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Turning left (fast)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("turn_left_fast", "Turning left (fast)")
 
 
 @app.route('/api/motor/turn_right_slow', methods=['POST'])
 def motor_turn_right_slow():
     """Turn right at slow speed."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.turn_right_slow()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Turning right (slow)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("turn_right_slow", "Turning right (slow)")
 
 
 @app.route('/api/motor/turn_right_normal', methods=['POST'])
 def motor_turn_right_normal():
     """Turn right at normal speed."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.turn_right_normal()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Turning right (normal)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("turn_right_normal", "Turning right (normal)")
 
 
 @app.route('/api/motor/turn_right', methods=['POST'])
 def motor_turn_right():
     """Turn right at normal speed (default)."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.turn_right()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "Turning right (normal)"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("turn_right", "Turning right (normal)")
+
+
+@app.route('/api/motor/turn_right_fast', methods=['POST'])
+def motor_turn_right_fast():
+    """Turn right at fast speed."""
+    return execute_motor_command("turn_right_fast", "Turning right (fast)")
 
 
 @app.route('/api/motor/stop', methods=['POST'])
 def motor_stop():
     """Stop all motors."""
-    if not motor_controller:
-        return jsonify({"error": "Motor controller not available"}), 503
-    result = motor_controller.stop()
-    return jsonify({
-        "status": result.status.value,
-        "message": result.message or "All motors stopped"
-    }), 200 if result.status == CommandStatus.OK else 500
+    return execute_motor_command("stop", "All motors stopped")
 
 
 @app.route('/api/debug/depth')
