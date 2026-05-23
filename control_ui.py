@@ -30,9 +30,9 @@ motor_controller = None
 motor_controller_available = False
 
 try:
-    motor_controller = MotorController(port="/dev/ttyUSB0", timeout=5.0)
+    motor_controller = MotorController(port="/dev/ttyACM0", timeout=5.0)
     motor_controller_available = True
-    print("✓ Motor controller connected on /dev/ttyUSB0")
+    print("✓ Motor controller connected on /dev/ttyACM0")
 except Exception as e:
     print(f"⚠ Motor controller unavailable: {e}")
     print("  Web UI will still work, but movement commands will log only (no motor execution)")
