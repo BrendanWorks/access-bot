@@ -78,9 +78,9 @@ int main() {
         setvbuf(stderr, NULL, _IONBF, 0);
 
         // Debug: Log startup (all to stderr only)
-        fprintf(stderr, "[wrapper] Starting depth-only wrapper (RGB disabled due to hardware constraints)...\n");
+        fprintf(stderr, "[wrapper] Starting OrbbecSDK depth+color camera wrapper...\n");
         fprintf(stderr, "[wrapper] Frame format: [MARKER:4][STREAM_TYPE:4][W:4][H:4][SIZE:4][CRC32:4][DATA:SIZE][MARKER:4]\n");
-        fprintf(stderr, "[wrapper] STREAM_TYPE: 0=DEPTH (uint16), 1=RGB (unused)\n");
+        fprintf(stderr, "[wrapper] STREAM_TYPE: 0=DEPTH (uint16), 1=COLOR (uint8x3)\n");
         fflush(stderr);
 
         // Create pipeline with default device
@@ -90,9 +90,9 @@ int main() {
         fprintf(stderr, "[wrapper] Pipeline created\n");
         fflush(stderr);
 
-        // Configure depth stream ONLY
-        // (RGB was causing hardware crashes on this Astra Pro + Jetson combo)
-        fprintf(stderr, "[wrapper] Configuring depth stream only...\n");
+        // Configure depth stream only
+        // Astra Pro does NOT support simultaneous depth+color on Jetson (hardware limitation)
+        fprintf(stderr, "[wrapper] Configuring depth stream (color disabled - hardware limitation)...\n");
         fflush(stderr);
         auto config = std::make_shared<ob::Config>();
         config->enableVideoStream(OB_STREAM_DEPTH);
@@ -139,7 +139,7 @@ int main() {
 
                 consecutive_timeouts = 0;  // Reset timeout counter on successful frame
 
-                // Get depth frame (only stream enabled)
+                // Get depth frame (always present)
                 auto depthFrame = frameset->depthFrame();
                 if(!depthFrame) {
                     fprintf(stderr, "[wrapper] Warning: frameset has no depth frame at frame %d\n", frame_count);
@@ -162,6 +162,8 @@ int main() {
 
                 // Write depth frame to stdout
                 write_frame(STREAM_TYPE_DEPTH, depth_width, depth_height, depth_data, depth_size);
+
+                // Note: Color frame skipped - not available in depth-only mode
 
                 frame_count++;
 

@@ -247,9 +247,10 @@ def validate_cameras():
     """
     logger.info("🔍 Validating cameras...")
 
-    # RGB camera validation (depth-only for now, RGB requires additional stream config)
+    # RGB camera disabled - Astra Pro doesn't support simultaneous depth+RGB on Jetson
+    # Inference will work with colorized depth frames instead
     rgb_ok = False
-    logger.info("ℹ️  RGB camera disabled (depth-only mode)")
+    logger.info("ℹ️  RGB camera disabled (Astra Pro hardware limitation on Jetson)")
 
     # Test depth camera with exponential backoff retry
     depth_ok = False
@@ -1020,10 +1021,25 @@ def get_depth_frame():
 @app.route('/api/infer', methods=['POST'])
 def infer():
     """Capture current frame and run inference"""
-    global latest_frame, inference_state
-    
-    if latest_frame is None:
-        return jsonify({"error": "No frame available"}), 400
+    global latest_frame, latest_depth_frame, inference_state
+
+    # Use RGB frame if available, otherwise use colorized depth
+    frame_to_infer = latest_frame
+    if frame_to_infer is None and latest_depth_frame is not None:
+        # Create colorized depth representation for inference
+        depth_map = latest_depth_frame.depth_map
+        # Normalize depth to 0-255 range
+        depth_min = depth_map.min()
+        depth_max = depth_map.max()
+        if depth_max > depth_min:
+            depth_normalized = ((depth_map - depth_min) * 255 / (depth_max - depth_min)).astype(np.uint8)
+        else:
+            depth_normalized = np.zeros_like(depth_map, dtype=np.uint8)
+        # Apply colormap: blue (close) to red (far)
+        frame_to_infer = cv2.applyColorMap(depth_normalized, cv2.COLORMAP_TURBO)
+
+    if frame_to_infer is None:
+        return jsonify({"error": "No frame available (need depth or RGB camera)"}), 400
     
     # Reset state
     with inference_lock:
@@ -1044,14 +1060,14 @@ def infer():
     
     # Save frame temporarily
     temp_path = "/tmp/inference_frame.jpg"
-    cv2.imwrite(temp_path, latest_frame)
-    
+    cv2.imwrite(temp_path, frame_to_infer)
+
     # Run inference in background
     thread = threading.Thread(target=run_inference_worker, args=(temp_path,))
     thread.daemon = True
     thread.start()
-    
-    return jsonify({"status": "started"})
+
+    return jsonify({"status": "started", "source": "RGB" if latest_frame is not None else "Depth (colorized)"})
 
 
 @app.route('/api/log-result', methods=['POST'])
