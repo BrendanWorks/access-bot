@@ -1,17 +1,19 @@
-"""Production-grade depth camera process.
+"""Production-grade depth and RGB camera process.
 
-Runs in a separate process to capture depth frames from Astra Pro / OAK-D.
-Handles USB errors gracefully without crashing the main process.
+Runs in a separate process to capture both depth and RGB frames from Astra Pro / OAK-D
+via the OrbbecSDK wrapper. Handles USB errors gracefully without crashing the main process.
 
 Usage:
     from multiprocessing import Queue, Process
-    q = Queue(maxsize=1)
-    proc = Process(target=depth_camera_worker, args=(q,))
+    depth_q = Queue(maxsize=1)
+    rgb_q = Queue(maxsize=2)
+    proc = Process(target=depth_camera_worker, args=(depth_q, rgb_q))
     proc.start()
 
     # In main loop:
     try:
-        depth_frame = q.get_nowait()  # Non-blocking poll
+        depth_frame = depth_q.get_nowait()  # Non-blocking poll
+        rgb_frame = rgb_q.get_nowait()
     except Empty:
         pass  # Use last frame
 """
@@ -23,31 +25,33 @@ import time
 logger = logging.getLogger(__name__)
 
 
-def depth_camera_worker(queue: Queue):
-    """Depth camera capture worker process.
+def depth_camera_worker(depth_queue: Queue, rgb_queue: Queue = None):
+    """Depth and RGB camera capture worker process.
 
-    Captures depth frames from Astra Pro / OAK-D and outputs to queue.
+    Captures frames from Astra Pro / OAK-D via OrbbecSDK wrapper and outputs to queues.
     Runs until process is terminated.
 
     Args:
-        queue: multiprocessing.Queue to output DepthFrame objects (maxsize=1)
+        depth_queue: multiprocessing.Queue to output DepthFrame objects (maxsize=1)
+        rgb_queue: multiprocessing.Queue to output RGB frames (maxsize=2), optional
     """
     logger.info("📡 Depth camera process starting...")
 
     # Import here so this process has its own instance
-    from .depth_camera import DepthCamera
+    from .depth_camera_orbbecsdk import DepthCamera
 
     depth_camera = None
-    frame_count = 0
+    depth_frame_count = 0
+    rgb_frame_count = 0
 
     try:
         # Initialize with exponential backoff retry (USB handshake timing issue)
         max_retries = 5
         for attempt in range(max_retries):
             try:
-                logger.info(f"🔄 Initializing Astra Pro depth camera (attempt {attempt + 1}/{max_retries})...")
+                logger.info(f"🔄 Initializing Astra Pro depth/RGB camera (attempt {attempt + 1}/{max_retries})...")
                 depth_camera = DepthCamera()
-                logger.info("✓ Depth camera initialized successfully")
+                logger.info("✓ Depth/RGB camera initialized successfully")
                 break
             except Exception as e:
                 logger.warning(f"⚠️  Attempt {attempt + 1} failed: {str(e)}")
@@ -62,26 +66,69 @@ def depth_camera_worker(queue: Queue):
         if depth_camera._backend is None:
             logger.warning("⚠️  Depth camera in mock mode")
         else:
-            logger.info(f"✓ Depth camera initialized: {depth_camera._backend}")
+            logger.info(f"✓ Depth/RGB camera initialized: {depth_camera._backend}")
 
-        # Main capture loop
+        # Main capture loop with auto-restart on wrapper crash
+        consecutive_failures = 0
+        max_consecutive_failures = 10
+
         while True:
             try:
+                # Capture depth frame
                 depth_frame = depth_camera.capture_depth()
 
                 if depth_frame:
-                    frame_count += 1
+                    depth_frame_count += 1
+                    consecutive_failures = 0
 
-                    # Put frame in queue (non-blocking, drop oldest if full)
+                    # Put depth frame in queue (non-blocking, drop oldest if full)
                     try:
-                        queue.put_nowait(depth_frame)
-                    except:
-                        # Queue full, oldest frame already dropped
-                        pass
+                        depth_queue.put_nowait(depth_frame)
+                        if depth_frame_count % 10 == 0:
+                            logger.info(f"📤 Depth Frame {depth_frame_count} queued (ID: {depth_frame.frame_id})")
+                    except Exception as e:
+                        logger.warning(f"⚠️  Depth Frame {depth_frame_count} DROPPED (queue full): {e}")
 
-                    # Log every 50 frames (~5s at 10 FPS)
-                    if frame_count % 50 == 0:
-                        logger.debug(f"Depth: {frame_count} frames captured")
+                    # Capture RGB frame if rgb_queue is provided
+                    if rgb_queue:
+                        rgb_frame = depth_camera.capture_rgb()
+                        if rgb_frame:
+                            rgb_frame_count += 1
+                            try:
+                                rgb_queue.put_nowait(rgb_frame.rgb_image)
+                                if rgb_frame_count % 10 == 0:
+                                    logger.info(f"📤 RGB Frame {rgb_frame_count} queued (ID: {rgb_frame.frame_id})")
+                            except Exception as e:
+                                logger.warning(f"⚠️  RGB Frame {rgb_frame_count} DROPPED (queue full): {e}")
+
+                    # Log every 50 depth frames with stats
+                    if depth_frame_count % 50 == 0:
+                        if rgb_queue:
+                            logger.info(f"✓ {depth_frame_count} depth + {rgb_frame_count} RGB frames captured")
+                        else:
+                            logger.info(f"✓ {depth_frame_count} frames captured")
+                else:
+                    consecutive_failures += 1
+                    logger.warning(f"⚠️  capture_depth() returned None (reader thread may have crashed) - failure #{consecutive_failures}")
+
+                    # Detect persistent wrapper crashes and restart
+                    if consecutive_failures >= max_consecutive_failures:
+                        logger.error(f"❌ Wrapper process appears dead after {consecutive_failures} failures, attempting restart...")
+                        depth_camera.close()
+                        time.sleep(1)
+
+                        # Restart the camera
+                        try:
+                            depth_camera = DepthCamera()
+                            if depth_camera._backend:
+                                logger.info(f"✓ Depth/RGB camera restarted: {depth_camera._backend}")
+                                consecutive_failures = 0
+                            else:
+                                logger.warning("⚠️  Restarted camera in mock mode")
+                                consecutive_failures = 0
+                        except Exception as e:
+                            logger.error(f"❌ Failed to restart camera: {e}")
+                            consecutive_failures += 1
 
                 # Small sleep to prevent busy-waiting
                 time.sleep(0.01)
