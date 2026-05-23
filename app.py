@@ -1201,9 +1201,9 @@ if __name__ == '__main__':
     rgb_ok, depth_ok = validate_cameras()
 
     if not rgb_ok:
-        logger.error("❌ RGB camera not available")
-        exit(1)
+        logger.warning("⚠️  RGB camera not available (continuing anyway for motor testing)")
 
+    logger.info(f"RGB camera: {'✓ Available' if rgb_ok else '⚠️  Unavailable (mock mode)'}")
     logger.info(f"Depth camera: {'✓ Real' if depth_ok else '⚠️  Mock'}")
 
     # Initialize YOLO for object detection
