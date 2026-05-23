@@ -538,14 +538,22 @@ class MotorController:
             self.serial = serial.Serial(
                 port=port, baudrate=baudrate, timeout=timeout, write_timeout=timeout
             )
-            time.sleep(0.5)  # Wait for Mega to be ready
+            time.sleep(1.0)  # Wait for Mega to be ready
 
-            # Read initial READY message from Mega
-            if self.serial.in_waiting > 0:
-                response = self.serial.readline().decode("utf-8", errors="ignore").strip()
-                if response != "READY":
-                    print(f"Warning: Expected READY, got: {response}")
-            else:
+            # Read initial READY message from Mega (with retry)
+            ready_received = False
+            for attempt in range(5):
+                if self.serial.in_waiting > 0:
+                    response = self.serial.readline().decode("utf-8", errors="ignore").strip()
+                    if response == "READY":
+                        ready_received = True
+                        print(f"✓ Arduino READY message received")
+                        break
+                    else:
+                        print(f"Discarding: {response}")
+                time.sleep(0.1)
+
+            if not ready_received:
                 print("Warning: No READY message from Mega (may not be connected)")
 
         except serial.SerialException as e:
@@ -564,17 +572,24 @@ class MotorController:
             return CommandResult(CommandStatus.DISCONNECTED, "Serial port not open")
 
         try:
+            # Clear any stale data in buffer
+            if self.serial.in_waiting > 0:
+                self.serial.reset_input_buffer()
+
             # Send command with newline
             self.serial.write(f"{command}\n".encode("utf-8"))
             self.serial.flush()
 
-            # Read response with timeout
+            # Read response with timeout, skip READY or other noise
             start = time.time()
             response = ""
             while time.time() - start < self.timeout:
                 if self.serial.in_waiting > 0:
-                    response = self.serial.readline().decode("utf-8", errors="ignore").strip()
-                    break
+                    line = self.serial.readline().decode("utf-8", errors="ignore").strip()
+                    # Skip READY messages and empty lines
+                    if line and line != "READY":
+                        response = line
+                        break
                 time.sleep(0.01)
 
             if not response:

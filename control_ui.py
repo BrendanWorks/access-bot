@@ -78,7 +78,7 @@ current_message_index = 0
 @app.route("/")
 def index():
     """Serve the control UI"""
-    return render_template("control.html")
+    return render_template("robot_control.html")
 
 @app.route("/api/status", methods=["GET"])
 def get_status():
