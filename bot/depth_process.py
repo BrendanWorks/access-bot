@@ -91,15 +91,27 @@ def depth_camera_worker(depth_queue: Queue, rgb_queue: Queue = None):
 
                     # Capture RGB frame if rgb_queue is provided
                     if rgb_queue:
-                        rgb_frame = depth_camera.capture_rgb()
-                        if rgb_frame:
-                            rgb_frame_count += 1
-                            try:
-                                rgb_queue.put_nowait(rgb_frame.rgb_image)
-                                if rgb_frame_count % 10 == 0:
-                                    logger.info(f"📤 RGB Frame {rgb_frame_count} queued (ID: {rgb_frame.frame_id})")
-                            except Exception as e:
-                                logger.warning(f"⚠️  RGB Frame {rgb_frame_count} DROPPED (queue full): {e}")
+                        try:
+                            rgb_frame = depth_camera.capture_rgb()
+                            if rgb_frame and hasattr(rgb_frame, 'rgb_image'):
+                                rgb_image = rgb_frame.rgb_image
+                                # Validate RGB image is a valid numpy array
+                                if rgb_image is not None and hasattr(rgb_image, 'shape') and rgb_image.size > 0:
+                                    rgb_frame_count += 1
+                                    try:
+                                        rgb_queue.put_nowait(rgb_image)
+                                        if rgb_frame_count % 10 == 0:
+                                            logger.info(f"📤 RGB Frame {rgb_frame_count} queued (ID: {rgb_frame.frame_id})")
+                                    except Exception as e:
+                                        logger.warning(f"⚠️  RGB Frame {rgb_frame_count} DROPPED (queue full): {e}")
+                                else:
+                                    logger.warning(f"⚠️  RGB image invalid: type={type(rgb_image)}, skipping")
+                            elif not rgb_frame:
+                                pass  # capture_rgb returned None, normal when camera not ready
+                            else:
+                                logger.warning(f"⚠️  RGB frame missing rgb_image attribute")
+                        except Exception as e:
+                            logger.warning(f"⚠️  RGB capture error: {e}")
 
                     # Log every 50 depth frames with stats
                     if depth_frame_count % 50 == 0:

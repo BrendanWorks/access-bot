@@ -436,39 +436,64 @@ def camera_feed_generator():
     global latest_frame, inference_state
 
     while True:
-        # Poll queues to update latest_frame
-        poll_camera_queues()
+        try:
+            # Poll queues to update latest_frame
+            poll_camera_queues()
 
-        if latest_frame is None:
+            if latest_frame is None:
+                time.sleep(0.033)
+                continue
+
+            # Validate frame is a proper numpy array before using it
+            if not isinstance(latest_frame, np.ndarray):
+                logger.warning(f"⚠️  Invalid frame type: {type(latest_frame)}, skipping")
+                time.sleep(0.033)
+                continue
+
+            if latest_frame.size == 0:
+                logger.warning("⚠️  Frame is empty, skipping")
+                time.sleep(0.033)
+                continue
+
+            try:
+                frame = latest_frame.copy()
+            except Exception as e:
+                logger.warning(f"⚠️  Failed to copy frame: {e}, skipping")
+                time.sleep(0.033)
+                continue
+
+            # Draw bounding box if we have inference results
+            with inference_lock:
+                if inference_state["object_type"] and inference_state["bbox"]:
+                    frame = draw_bounding_box(
+                        frame,
+                        inference_state["bbox"],
+                        inference_state["object_type"],
+                        inference_state["confidence"] or 0
+                    )
+
+            # Encode frame to JPEG
+            try:
+                ret, buffer = cv2.imencode('.jpg', frame)
+                if not ret:
+                    logger.warning("⚠️  cv2.imencode failed, skipping frame")
+                    time.sleep(0.033)
+                    continue
+
+                frame_bytes = buffer.tobytes()
+
+                yield (b'--frame\r\n'
+                       b'Content-Type: image/jpeg\r\n'
+                       b'Content-Length: ' + str(len(frame_bytes)).encode() + b'\r\n\r\n'
+                       + frame_bytes + b'\r\n')
+
+                time.sleep(0.033)  # ~30 FPS
+            except Exception as e:
+                logger.error(f"❌ Frame encoding error: {e}", exc_info=True)
+                time.sleep(0.033)
+        except Exception as e:
+            logger.error(f"❌ Camera feed generator error: {e}", exc_info=True)
             time.sleep(0.033)
-            continue
-
-        frame = latest_frame.copy()
-
-        # Draw bounding box if we have inference results
-        with inference_lock:
-            if inference_state["object_type"] and inference_state["bbox"]:
-                frame = draw_bounding_box(
-                    frame,
-                    inference_state["bbox"],
-                    inference_state["object_type"],
-                    inference_state["confidence"] or 0
-                )
-
-        # Encode frame to JPEG
-        ret, buffer = cv2.imencode('.jpg', frame)
-        if not ret:
-            time.sleep(0.033)
-            continue
-
-        frame_bytes = buffer.tobytes()
-
-        yield (b'--frame\r\n'
-               b'Content-Type: image/jpeg\r\n'
-               b'Content-Length: ' + str(len(frame_bytes)).encode() + b'\r\n\r\n'
-               + frame_bytes + b'\r\n')
-
-        time.sleep(0.033)  # ~30 FPS
 
 
 def run_inference_worker(image_path):
@@ -507,7 +532,10 @@ def run_inference_worker(image_path):
 
                     # YOLO bbox is in RGB space, need to scale to depth space
                     # Get actual RGB frame dimensions
-                    rgb_height, rgb_width = latest_frame.shape[:2] if latest_frame is not None else (480, 640)
+                    if latest_frame is not None and isinstance(latest_frame, np.ndarray) and latest_frame.size > 0:
+                        rgb_height, rgb_width = latest_frame.shape[:2]
+                    else:
+                        rgb_height, rgb_width = (480, 640)  # Fallback default
 
                     # Calculate scale factors based on actual image sizes
                     scale_x = depth_width / float(rgb_width)
@@ -667,6 +695,11 @@ def get_frame():
     if latest_frame is None:
         logger.warning("❌ /api/frame: latest_frame is None")
         return jsonify({"error": "No frame available"}), 400
+
+    # Validate frame is a proper numpy array
+    if not isinstance(latest_frame, np.ndarray) or latest_frame.size == 0:
+        logger.warning(f"❌ /api/frame: Invalid frame type or empty: {type(latest_frame)}")
+        return jsonify({"error": "Invalid frame data"}), 400
 
     try:
         # Make a copy so we don't modify the original
