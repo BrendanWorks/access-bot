@@ -28,8 +28,8 @@ from queue import Empty
 from flask import Flask, render_template, Response, jsonify, request, make_response
 from bot.inference_client import DroppedObjectClient
 from bot.depth_camera_orbbecsdk import DepthCamera, DepthFrame
-from bot.camera_process import rgb_camera_worker
 from bot.depth_process import depth_camera_worker
+from bot.motor_controller import MotorController, CommandStatus
 import subprocess
 from ultralytics import YOLO
 import numpy as np
@@ -67,11 +67,15 @@ latest_depth_frame = None
 latest_bbox = None  # Store bbox for drawing on frames
 bbox_lock = threading.Lock()
 
+# Depth frame endpoint metrics
+depth_endpoint_calls = 0
+depth_frames_received = 0
+depth_endpoint_lock = threading.Lock()
+
 # Multiprocessing queues for camera capture
 camera_rgb_queue = None
 depth_frame_queue = None
-rgb_process = None
-depth_process = None
+depth_process = None  # Single process that handles both depth and RGB
 
 inference_state = {
     "status": "idle",  # idle, classifying, planning, complete
@@ -91,6 +95,19 @@ inference_lock = threading.Lock()
 
 # Initialize inference client
 inference_client = DroppedObjectClient()
+
+# Initialize motor controller (connects to Arduino Mega via USB serial)
+motor_controller = None  # Will be initialized at startup if available
+
+def init_motor_controller():
+    """Initialize motor controller, log errors but continue if unavailable."""
+    global motor_controller
+    try:
+        motor_controller = MotorController(port="/dev/ttyACM0", baudrate=9600, timeout=5.0)
+        logger.info("✓ Motor controller initialized on /dev/ttyACM0")
+    except Exception as e:
+        logger.warning(f"⚠️  Motor controller not available: {e}")
+        motor_controller = None
 
 # Setup results directory for logging
 RESULTS_DIR = Path.home() / "porch-patrol" / "results"
@@ -156,7 +173,8 @@ def log_inference_result(filename, object_type, confidence, grasp_point, approac
 
 def poll_camera_queues():
     """Poll camera queues non-blocking to update latest frames."""
-    global latest_frame, latest_depth_frame
+    global latest_frame, latest_depth_frame, depth_frames_received
+    depth_polled = False
 
     # Poll RGB camera
     if camera_rgb_queue is not None:
@@ -173,8 +191,14 @@ def poll_camera_queues():
             depth_frame = depth_frame_queue.get_nowait()
             if depth_frame is not None:
                 latest_depth_frame = depth_frame
+                depth_polled = True
+                with depth_endpoint_lock:
+                    depth_frames_received += 1
+                logger.debug(f"📥 Received depth frame ID: {depth_frame.frame_id} from queue (total: {depth_frames_received})")
         except Empty:
             pass
+
+    return depth_polled
 
 
 def get_wifi_info():
@@ -223,12 +247,20 @@ def validate_cameras():
     """
     logger.info("🔍 Validating cameras...")
 
-    # Test RGB camera (via GStreamer pipeline simulation)
+    # Test RGB camera via OrbbecSDK wrapper (not OpenCV)
     rgb_ok = False
     try:
-        # We'll validate this when we spawn the process
-        logger.info("✓ RGB camera validation deferred to process startup")
-        rgb_ok = True
+        logger.info("Testing RGB camera via OrbbecSDK...")
+        test_cam = DepthCamera()
+        if test_cam._backend:
+            # Try to get an RGB frame
+            rgb_frame = test_cam.capture_rgb()
+            if rgb_frame is not None:
+                logger.info(f"✓ RGB camera available: {rgb_frame.rgb_image.shape}")
+                rgb_ok = True
+            else:
+                logger.warning("⚠️  RGB stream not responding yet")
+        test_cam.close()
     except Exception as e:
         logger.error(f"❌ RGB camera validation failed: {e}")
 
@@ -696,6 +728,219 @@ def get_state():
     })
 
 
+# ============================================================================
+# Motor Control Endpoints
+# ============================================================================
+
+@app.route('/api/motor/move_forward_slow', methods=['POST'])
+def motor_move_forward_slow():
+    """Move forward at slow speed."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.move_forward_slow()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Moving forward (slow)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/move_forward_normal', methods=['POST'])
+def motor_move_forward_normal():
+    """Move forward at normal speed."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.move_forward_normal()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Moving forward (normal)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/move_forward', methods=['POST'])
+def motor_move_forward():
+    """Move forward at normal speed (default)."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.move_forward()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Moving forward (normal)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/move_forward_fast', methods=['POST'])
+def motor_move_forward_fast():
+    """Move forward at fast speed."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.move_forward_fast()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Moving forward (fast)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/move_backward_slow', methods=['POST'])
+def motor_move_backward_slow():
+    """Move backward at slow speed."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.move_backward_slow()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Moving backward (slow)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/move_backward_normal', methods=['POST'])
+def motor_move_backward_normal():
+    """Move backward at normal speed."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.move_backward_normal()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Moving backward (normal)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/move_backward', methods=['POST'])
+def motor_move_backward():
+    """Move backward at normal speed (default)."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.move_backward()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Moving backward (normal)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/move_backward_fast', methods=['POST'])
+def motor_move_backward_fast():
+    """Move backward at fast speed."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.move_backward_fast()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Moving backward (fast)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/turn_left_slow', methods=['POST'])
+def motor_turn_left_slow():
+    """Turn left at slow speed."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.turn_left_slow()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Turning left (slow)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/turn_left_normal', methods=['POST'])
+def motor_turn_left_normal():
+    """Turn left at normal speed."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.turn_left_normal()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Turning left (normal)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/turn_left', methods=['POST'])
+def motor_turn_left():
+    """Turn left at normal speed (default)."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.turn_left()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Turning left (normal)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/turn_left_fast', methods=['POST'])
+def motor_turn_left_fast():
+    """Turn left at fast speed."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.turn_left_fast()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Turning left (fast)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/turn_right_slow', methods=['POST'])
+def motor_turn_right_slow():
+    """Turn right at slow speed."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.turn_right_slow()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Turning right (slow)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/turn_right_normal', methods=['POST'])
+def motor_turn_right_normal():
+    """Turn right at normal speed."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.turn_right_normal()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Turning right (normal)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/turn_right', methods=['POST'])
+def motor_turn_right():
+    """Turn right at normal speed (default)."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.turn_right()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "Turning right (normal)"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/motor/stop', methods=['POST'])
+def motor_stop():
+    """Stop all motors."""
+    if not motor_controller:
+        return jsonify({"error": "Motor controller not available"}), 503
+    result = motor_controller.stop()
+    return jsonify({
+        "status": result.status.value,
+        "message": result.message or "All motors stopped"
+    }), 200 if result.status == CommandStatus.OK else 500
+
+
+@app.route('/api/debug/depth')
+def debug_depth():
+    """Debug endpoint showing depth frame flow metrics"""
+    global latest_depth_frame, depth_endpoint_calls, depth_frames_received
+
+    with depth_endpoint_lock:
+        metrics = {
+            "endpoint_calls": depth_endpoint_calls,
+            "frames_received": depth_frames_received,
+            "has_latest_frame": latest_depth_frame is not None,
+            "latest_frame_id": latest_depth_frame.frame_id if latest_depth_frame else None,
+        }
+
+    logger.info(f"📊 Depth debug: {metrics}")
+    return jsonify(metrics)
+
+
 @app.route('/api/clear', methods=['POST'])
 def clear_inference():
     """Clear the inference state (reset to idle)."""
@@ -755,12 +1000,23 @@ def get_depth():
 @app.route('/api/depth/frame')
 def get_depth_frame():
     """Return depth map as a colorized JPEG image"""
-    global latest_depth_frame
+    global latest_depth_frame, depth_endpoint_calls, depth_frames_received
+
+    # Track endpoint calls
+    with depth_endpoint_lock:
+        depth_endpoint_calls += 1
+        calls = depth_endpoint_calls
 
     # Poll queues to ensure we have the latest frame
-    poll_camera_queues()
+    depth_polled = poll_camera_queues()
+
+    if depth_polled:
+        logger.info(f"🎬 /api/depth/frame call #{calls}: NEW frame polled (ID: {latest_depth_frame.frame_id})")
+    else:
+        logger.debug(f"📽️  /api/depth/frame call #{calls}: reusing frame ID {latest_depth_frame.frame_id if latest_depth_frame else 'None'} (received {depth_frames_received} total)")
 
     if latest_depth_frame is None:
+        logger.warning(f"⚠️  /api/depth/frame call #{calls}: No depth frame available! (Queue empty, 0 frames received total)")
         return jsonify({"error": "No depth frame available"}), 503
 
     try:
@@ -895,28 +1151,30 @@ def log_result():
 
 
 def cleanup_processes():
-    """Clean up camera processes on shutdown."""
-    global rgb_process, depth_process
+    """Clean up camera process and motor controller on shutdown."""
+    global depth_process, motor_controller
 
-    logger.info("🛑 Shutting down camera processes...")
+    # Stop motors and close serial connection
+    if motor_controller:
+        logger.info("🛑 Stopping motors...")
+        try:
+            motor_controller.stop()
+            motor_controller.close()
+            logger.info("✓ Motor controller closed")
+        except Exception as e:
+            logger.warning(f"⚠️  Error closing motor controller: {e}")
 
-    if rgb_process and rgb_process.is_alive():
-        logger.info("Stopping RGB camera process...")
-        rgb_process.terminate()
-        rgb_process.join(timeout=5)
-        if rgb_process.is_alive():
-            rgb_process.kill()
-            rgb_process.join()
+    logger.info("🛑 Shutting down camera process...")
 
     if depth_process and depth_process.is_alive():
-        logger.info("Stopping depth camera process...")
+        logger.info("Stopping depth/RGB camera process...")
         depth_process.terminate()
         depth_process.join(timeout=5)
         if depth_process.is_alive():
             depth_process.kill()
             depth_process.join()
 
-    logger.info("✓ Camera processes stopped")
+    logger.info("✓ Camera process stopped")
 
 
 if __name__ == '__main__':
@@ -926,6 +1184,18 @@ if __name__ == '__main__':
     logger.info("="*70)
     logger.info("AccessBot - Production Dual-Camera Capture")
     logger.info("="*70)
+
+    # Clean up any stale processes from previous runs
+    logger.info("🧹 Cleaning up stale processes...")
+    try:
+        import subprocess
+        subprocess.run(['pkill', '-f', 'depth_wrapper'], capture_output=True, timeout=2)
+        time.sleep(0.5)
+        subprocess.run(['pkill', '-f', 'bot.camera_process'], capture_output=True, timeout=2)
+        subprocess.run(['pkill', '-f', 'bot.depth_process'], capture_output=True, timeout=2)
+        logger.info("✓ Stale processes cleaned up")
+    except Exception as e:
+        logger.warning(f"⚠️  Cleanup warning: {e}")
 
     # Validate cameras before starting Flask
     rgb_ok, depth_ok = validate_cameras()
@@ -939,19 +1209,15 @@ if __name__ == '__main__':
     # Initialize YOLO for object detection
     init_yolo_model()
 
+    # Initialize motor controller (Arduino Mega serial connection)
+    init_motor_controller()
+
     # Create multiprocessing queues
     camera_rgb_queue = Queue(maxsize=2)  # Drop old RGB frames
     depth_frame_queue = Queue(maxsize=1)  # Drop old depth frames
 
-    logger.info("🎥 Starting RGB camera process...")
-    rgb_process = Process(target=rgb_camera_worker, args=(camera_rgb_queue,), daemon=True)
-    rgb_process.start()
-
-    # Give RGB process time to acquire camera device (avoid contention)
-    time.sleep(0.5)
-
-    logger.info("📡 Starting depth camera process...")
-    depth_process = Process(target=depth_camera_worker, args=(depth_frame_queue,), daemon=True)
+    logger.info("📡 Starting depth+RGB camera process (via OrbbecSDK wrapper)...")
+    depth_process = Process(target=depth_camera_worker, args=(depth_frame_queue, camera_rgb_queue), daemon=True)
     depth_process.start()
 
     # Register cleanup on exit
@@ -959,21 +1225,16 @@ if __name__ == '__main__':
     signal.signal(signal.SIGINT, lambda s, f: (cleanup_processes(), exit(0)))
     signal.signal(signal.SIGTERM, lambda s, f: (cleanup_processes(), exit(0)))
 
-    # Wait for processes to start and populate queues
-    logger.info("⏳ Waiting for camera processes to initialize...")
-    time.sleep(3)
-
-    if not rgb_process.is_alive():
-        logger.error("❌ RGB camera process failed to start")
-        cleanup_processes()
-        exit(1)
+    # Wait for process to start and populate queues
+    logger.info("⏳ Waiting for camera process to initialize...")
+    time.sleep(5)
 
     if not depth_process.is_alive():
-        logger.error("❌ Depth camera process failed to start")
+        logger.error("❌ Depth/RGB camera process failed to start")
         cleanup_processes()
         exit(1)
 
-    logger.info("✓ Both camera processes running")
+    logger.info("✓ Depth/RGB camera process running")
     logger.info("🚀 AccessBot UI running on http://0.0.0.0:5000")
     logger.info("="*70)
 

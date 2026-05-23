@@ -512,7 +512,7 @@ class MotorController:
     to the Mega. Mega executes motor control; this class provides the command API.
     """
 
-    def __init__(self, port: str = "/dev/ttyUSB0", baudrate: int = 9600, timeout: float = 5.0):
+    def __init__(self, port: str = "/dev/ttyACM0", baudrate: int = 9600, timeout: float = 5.0):
         """Initialize motor controller.
 
         Args:
@@ -593,21 +593,79 @@ class MotorController:
         except Exception as e:
             return CommandResult(CommandStatus.ERROR, f"Unexpected error: {e}")
 
+    # ========== FORWARD MOVEMENT (3 speed levels) ==========
+
+    def move_forward_slow(self) -> CommandResult:
+        """Move robot forward at slow speed."""
+        return self._send_command("move_forward_slow")
+
     def move_forward(self) -> CommandResult:
-        """Move robot forward."""
-        return self._send_command("move_forward")
+        """Move robot forward at normal speed."""
+        return self._send_command("move_forward_normal")
+
+    def move_forward_normal(self) -> CommandResult:
+        """Move robot forward at normal speed."""
+        return self._send_command("move_forward_normal")
+
+    def move_forward_fast(self) -> CommandResult:
+        """Move robot forward at fast speed."""
+        return self._send_command("move_forward_fast")
+
+    # ========== BACKWARD MOVEMENT (3 speed levels) ==========
+
+    def move_backward_slow(self) -> CommandResult:
+        """Move robot backward at slow speed."""
+        return self._send_command("move_backward_slow")
 
     def move_backward(self) -> CommandResult:
-        """Move robot backward."""
-        return self._send_command("move_backward")
+        """Move robot backward at normal speed."""
+        return self._send_command("move_backward_normal")
+
+    def move_backward_normal(self) -> CommandResult:
+        """Move robot backward at normal speed."""
+        return self._send_command("move_backward_normal")
+
+    def move_backward_fast(self) -> CommandResult:
+        """Move robot backward at fast speed."""
+        return self._send_command("move_backward_fast")
+
+    # ========== LEFT TURN (3 speed levels) ==========
+
+    def turn_left_slow(self) -> CommandResult:
+        """Rotate robot left at slow speed."""
+        return self._send_command("turn_left_slow")
 
     def turn_left(self) -> CommandResult:
-        """Rotate robot left."""
-        return self._send_command("turn_left")
+        """Rotate robot left at normal speed."""
+        return self._send_command("turn_left_normal")
+
+    def turn_left_normal(self) -> CommandResult:
+        """Rotate robot left at normal speed."""
+        return self._send_command("turn_left_normal")
+
+    def turn_left_fast(self) -> CommandResult:
+        """Rotate robot left at fast speed."""
+        return self._send_command("turn_left_fast")
+
+    # ========== RIGHT TURN (3 speed levels) ==========
+
+    def turn_right_slow(self) -> CommandResult:
+        """Rotate robot right at slow speed."""
+        return self._send_command("turn_right_slow")
 
     def turn_right(self) -> CommandResult:
-        """Rotate robot right."""
-        return self._send_command("turn_right")
+        """Rotate robot right at normal speed."""
+        return self._send_command("turn_right_normal")
+
+    def turn_right_normal(self) -> CommandResult:
+        """Rotate robot right at normal speed."""
+        return self._send_command("turn_right_normal")
+
+    def turn_right_fast(self) -> CommandResult:
+        """Rotate robot right at fast speed."""
+        return self._send_command("turn_right_fast")
+
+    # ========== STOP ==========
 
     def stop(self) -> CommandResult:
         """Stop all motors."""
