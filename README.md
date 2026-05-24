@@ -2,7 +2,7 @@
 
 # AccessBot
 
-Sub-$600 autonomous bot deploying AI2's MolmoAct2 / Molmo2-ER for context-aware porch theft detection.
+Sub-$600 autonomous bot deploying AI2's MolmoAct2 / Molmo2-ER to help people with disabilities.
 
 > **Goal:** A real-world embodied-reasoning deployment of MolmoAct2 on constrained hardware. The bot helps people pick things up off the floor.
 
