@@ -94,8 +94,8 @@ class RobotController:
 
     def __init__(
         self,
-        pan_pin: int = 17,
-        gripper_pin: int = 27,
+        pan_pin: int = 12,
+        gripper_pin: int = 13,
         left_front_pin: int = 17,
         left_rear_pin: int = 27,
         right_front_pin: int = 22,
