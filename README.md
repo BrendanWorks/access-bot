@@ -42,8 +42,6 @@ AprilTags (open-source barcode markers) handle localization instead of fancy com
 
 Everything here can be forked, modified, and deployed by someone without a hardware lab or venture funding.
 
-## For AI2 Reviewers
-
 This project demonstrates three things:
 
 1. **Production-grade model integration.** Molmo-7B and Molmo2-ER aren't just benchmarks. They're deployed on real hardware, solving a real problem, with measured latency and confidence scores. The inference pipeline is async, fault-tolerant, and fully instrumented.
@@ -52,7 +50,7 @@ This project demonstrates three things:
 
 3. **End-to-end systems thinking.** A working robot isn't just a great model. It's the model plus the camera integration plus motor control plus safety stops plus a UI that shows what's happening. This project shows all of that wired together, tested, and documented.
 
-The goal is to show that open-source AI models, deployed carefully on constrained hardware, can solve real human problems today. Not in a lab. Not in theory. In practice.
+The goal is to show that open-source AI models, deployed carefully on constrained hardware, can solve real human problems today. In the real world, in practice.
 
 ## The Technical Details
 
