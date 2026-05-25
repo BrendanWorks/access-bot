@@ -1,4 +1,4 @@
-# AccessBot
+# Real robots. Real problems. Real AI.
 
 A robot that picks things up off the floor for people with disabilities.
 
