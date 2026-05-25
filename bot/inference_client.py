@@ -220,6 +220,8 @@ class DroppedObjectClient:
 
         # Stage 1: Classify object (Molmo-7B-D primary, Claude fallback if enabled)
         object_type = None
+        molmo_surface = ""
+        molmo_obstacles = ""
         molmo_reasoning = None
         classification_error = None
         used_classifier = "molmo"  # Track which classifier was used
@@ -232,7 +234,7 @@ class DroppedObjectClient:
                         "MOLMO_CLASSIFIER_ENDPOINT not configured. "
                         "Set via environment variable or constructor."
                     )
-                object_type, molmo_reasoning = self._stage1_classify_molmo(image_b64)
+                object_type, molmo_surface, molmo_obstacles, molmo_reasoning = self._stage1_classify_molmo(image_b64)
             except Exception as e:
                 classification_error = e
                 if use_claude_fallback:
@@ -245,6 +247,8 @@ class DroppedObjectClient:
             try:
                 object_type = self._stage1_classify(image_b64)
                 molmo_reasoning = None
+                molmo_surface = ""
+                molmo_obstacles = ""
                 used_classifier = "claude"
                 print("[inference] Using Claude classifier (DEPRECATED fallback)")
             except Exception as e:
@@ -268,8 +272,8 @@ class DroppedObjectClient:
             object_type=grasp_result.get("object_type", object_type),
             confidence=grasp_result.get("confidence", 0.0),
             location=grasp_result.get("location", ""),
-            surface_type=grasp_result.get("surface_type", "unknown"),
-            obstacles=grasp_result.get("obstacles", ""),
+            surface_type=molmo_surface or grasp_result.get("surface_type", "unknown"),
+            obstacles=molmo_obstacles or grasp_result.get("obstacles", ""),
             grasp_point=grasp_result.get("grasp_point", ""),
             approach_angle=grasp_result.get("approach_angle", ""),
             reasoning=reasoning,
@@ -422,7 +426,7 @@ class DroppedObjectClient:
         except (IndexError, AttributeError) as e:
             raise RuntimeError(f"Unexpected response format from Claude: {e}")
 
-    def _stage1_classify_molmo(self, image_b64: str) -> tuple[str, str]:
+    def _stage1_classify_molmo(self, image_b64: str) -> tuple[str, str, str, str]:
         """Stage 1 (Alternative): Molmo-7B-D - Classify object with detailed reasoning.
 
         Uses async polling pattern: submit job, poll until complete.
@@ -432,7 +436,7 @@ class DroppedObjectClient:
             image_b64: Base64-encoded JPEG image
 
         Returns:
-            Tuple of (object_type, reasoning_text)
+            Tuple of (object_type, surface_type, obstacles, reasoning_text)
 
         Raises:
             RuntimeError: Modal endpoint error or polling timeout
@@ -454,16 +458,16 @@ class DroppedObjectClient:
                 )
 
             # Poll for completion
-            object_type, reasoning = self._poll_for_molmo_job(job_id)
-            return object_type, reasoning
+            object_type, surface_type, obstacles, reasoning = self._poll_for_molmo_job(job_id)
+            return object_type, surface_type, obstacles, reasoning
 
         except requests.RequestException as e:
             raise RuntimeError(f"Molmo submission failed: {e}")
         except ValueError as e:
             raise RuntimeError(f"Invalid response from Molmo endpoint: {e}")
 
-    def _parse_molmo_response(self, reasoning: str) -> str:
-        """Extract object type from Molmo-7B-D reasoning response.
+    def _parse_molmo_response(self, reasoning: str) -> tuple[str, str, str, str]:
+        """Extract object type, surface, obstacles, and full reasoning from Molmo-7B-D response.
 
         Response format: "(1) [object type]\n(2) [surface]\n(3) [obstacles]"
 
@@ -471,40 +475,60 @@ class DroppedObjectClient:
             reasoning: Full reasoning text from Molmo
 
         Returns:
-            Extracted object type, or "unknown" if parsing fails
+            Tuple of (object_type, surface_type, obstacles, reasoning)
+            Returns "unknown"/"" for missing fields
         """
         lines = reasoning.strip().split("\n")
 
-        # Look for line starting with "(1)" — this is the object type
+        object_type = "unknown"
+        surface_type = ""
+        obstacles = ""
+
+        # Parse numbered fields
         for line in lines:
-            if line.strip().startswith("(1)"):
-                # Extract text after "(1) "
-                obj = line.replace("(1)", "").strip()
-                # Clean up common trailing punctuation
+            line_stripped = line.strip()
+
+            # (1) Object type
+            if line_stripped.startswith("(1)"):
+                obj = line_stripped.replace("(1)", "").strip()
                 obj = obj.rstrip(".,;:!?'\"")
-                return obj if obj else "unknown"
+                if obj:
+                    object_type = obj
+
+            # (2) Surface
+            elif line_stripped.startswith("(2)"):
+                surf = line_stripped.replace("(2)", "").strip()
+                surf = surf.rstrip(".,;:!?'\"")
+                if surf:
+                    surface_type = surf
+
+            # (3) Obstacles
+            elif line_stripped.startswith("(3)"):
+                obs = line_stripped.replace("(3)", "").strip()
+                obs = obs.rstrip(".,;:!?'\"")
+                if obs:
+                    obstacles = obs
 
         # Fallback: if no (1) found, try to extract first meaningful word
-        # (this handles variations in response format)
-        if lines:
+        if object_type == "unknown" and lines:
             first_line = lines[0].strip()
-            # Remove numbering if present
             for prefix in ["(1)", "(1) ", "-", "• "]:
                 if first_line.startswith(prefix):
                     first_line = first_line[len(prefix):].strip()
-            return first_line.rstrip(".,;:!?'\"") if first_line else "unknown"
+            if first_line:
+                object_type = first_line.rstrip(".,;:!?'\"")
 
-        return "unknown"
+        return object_type, surface_type, obstacles, reasoning
 
-    def _poll_for_molmo_job(self, job_id: str) -> tuple[str, str]:
+    def _poll_for_molmo_job(self, job_id: str) -> tuple[str, str, str, str]:
         """Poll Molmo-7B-D job until completion.
 
         Args:
             job_id: Job ID from submission response
 
         Returns:
-            Tuple of (object_type, reasoning_text). Object type is extracted
-            from reasoning using _parse_molmo_response.
+            Tuple of (object_type, surface_type, obstacles, reasoning_text).
+            Parses all fields from reasoning using _parse_molmo_response.
 
         Raises:
             RuntimeError: Polling timeout, error status, or API failure
@@ -526,9 +550,9 @@ class DroppedObjectClient:
                 if status == "complete":
                     result = data.get("result", {})
                     reasoning = result.get("reasoning", "")
-                    # Parse object type from the reasoning text
-                    object_type = self._parse_molmo_response(reasoning)
-                    return object_type, reasoning
+                    # Parse all fields from the reasoning text
+                    object_type, surface_type, obstacles, full_reasoning = self._parse_molmo_response(reasoning)
+                    return object_type, surface_type, obstacles, reasoning
 
                 elif status == "error":
                     error = data.get("error", "Unknown error")
