@@ -17,7 +17,7 @@ I've built AI tools before. Transitboss monitors transit data. PointCheck audits
 
 This does.
 
-## How It Works <img width="95" height="92" alt="image" src="https://github.com/user-attachments/assets/fde3473a-acae-4615-adc8-3a40df547608" />
+## How It Works
 
 
 AccessBot runs three AI models in sequence.
@@ -58,7 +58,7 @@ The goal is to show that open-source AI models, deployed carefully on constraine
 
 ## The Technical Details
 
-### Architecture <img width="121" height="99" alt="image" src="https://github.com/user-attachments/assets/5132c43e-7573-470b-b4fe-eb561f307193" />
+### Architecture
 
 
 ```
