@@ -988,6 +988,7 @@
                 // After stopping recording
                 if (!isRecording) {
                     updateRetrieveButtonState();
+                }
             } catch (error) {
                 console.error('Record error:', error);
                 recordStatus.textContent = 'Error: ' + error.message;
