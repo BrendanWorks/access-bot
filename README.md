@@ -60,11 +60,7 @@ The goal is to show that open-source AI models, deployed carefully on constraine
 ## The Technical Details
 
 ### Architecture
-
-
-<img width="1408" height="768" alt="image" src="https://github.com/user-attachments/assets/e1475879-c2c3-4d4c-9aa4-b331c0faef0b" />
-
-
+<img width="1363" height="624" alt="image" src="https://github.com/user-attachments/assets/e952cfa2-83b7-418e-a620-d86405bdebd2" />
 ### Performance (Verified May 2026)
 
 - **Cold start:** 255 seconds (model load + first inference)
