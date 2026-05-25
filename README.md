@@ -1,5 +1,4 @@
-<img width="437" height="227" alt="image" src="https://github.com/user-attachments/assets/a0144c7a-bf79-4095-8ca3-a67784dd61af" />
-
+<img width="515" height="267" alt="image" src="https://github.com/user-attachments/assets/556e64b2-476d-4d53-a587-476686854513" />
 
 
 # Real robots. Real problems. Real AI.
