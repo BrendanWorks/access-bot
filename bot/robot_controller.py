@@ -318,6 +318,40 @@ class RobotController:
             message=drive_result.message if drive_result else "Robot stopped",
         )
 
+    def open_gripper(self) -> GraspCommand:
+        """Open gripper fully (no pan, no close).
+
+        Returns:
+            GraspCommand with success status
+        """
+        if self.emergency_stopped:
+            return GraspCommand(
+                success=False,
+                message="Emergency stop active",
+            )
+
+        if self._has_servo:
+            try:
+                self._servo.gripper_open()
+                if self.verbose:
+                    print("[robot] Gripper opened")
+                return GraspCommand(
+                    success=True,
+                    message="Gripper opened",
+                )
+            except Exception as e:
+                return GraspCommand(
+                    success=False,
+                    message=f"Servo error: {e}",
+                )
+        else:
+            if self.verbose:
+                print("[robot:mock] Gripper opened")
+            return GraspCommand(
+                success=True,
+                message="Gripper opened (mock mode)",
+            )
+
     def grasp(
         self,
         grasp_point: Optional[dict] = None,

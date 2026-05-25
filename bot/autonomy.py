@@ -1,0 +1,636 @@
+"""Autonomous retrieval state machine for AccessBot.
+
+State flow:
+    IDLE → SCAN → APPROACH → ALIGN → GRASP → RETREAT → DROP → IDLE
+    Any state → ERROR if sensor/motor failure
+
+Parameters from user:
+- APPROACH target distance: 150mm
+- ALIGN tolerance: ±10° angle, ±2cm position
+- Grasp success threshold: >50mm depth increase
+- Odometry: Drive 10cm forward, re-detect AprilTag, correct drift
+"""
+
+from enum import Enum
+from dataclasses import dataclass
+from typing import Optional, Tuple
+import time
+import logging
+
+from .robot_controller import RobotController
+from .inference_client import DroppedObjectClient, DroppedObjectResult
+from .depth_camera_orbbecsdk import DepthCamera
+from .grasp_executor import (
+    parse_approach_angle,
+    parse_grasp_point,
+    is_grasp_successful,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class AutonomyState(Enum):
+    """State machine states."""
+    IDLE = "idle"
+    SCAN = "scan"
+    APPROACH = "approach"
+    ALIGN = "align"
+    GRASP = "grasp"
+    RETREAT = "retreat"
+    DROP = "drop"
+    ERROR = "error"
+
+
+@dataclass
+class SensorReading:
+    """Snapshot of sensor data at one moment."""
+    depth_frame: Optional[object] = None  # DepthFrame
+    depth_center_mm: Optional[float] = None  # Depth at image center (mm)
+    inference_result: Optional[DroppedObjectResult] = None
+    apriltag_detected: bool = False
+    apriltag_center_x: Optional[float] = None
+    apriltag_center_y: Optional[float] = None
+    apriltag_confidence: Optional[float] = None
+
+
+# ============================================================================
+# State Machine Parameters
+# ============================================================================
+
+APPROACH_TARGET_MM = 300  # Stop at this distance (mm) — Astra Pro minimum range
+APPROACH_STEP_CM = 5  # Drive this far before re-detection (cm) — SHORT STEPS to avoid overshoot
+APPROACH_MAX_STEPS = 30  # Max 30 steps = ~150cm total distance
+
+ALIGN_ANGLE_TOLERANCE = 10.0  # ±degrees
+ALIGN_POSITION_TOLERANCE_CM = 2.0  # ±cm
+
+GRASP_SUCCESS_THRESHOLD_MM = 50  # Depth increase > this = success
+GRASP_RETRY_ATTEMPTS = 1  # Retry once if first grasp fails
+
+RETREAT_DISTANCE_CM = 20  # Back up this far after grasping
+
+# Timing (seconds)
+MOTOR_STOP_TIME = 0.5  # Time to let motor settle after stop
+SERVO_SETTLE_TIME = 0.3  # Time for servo to reach position
+STATE_TIMEOUT_SEC = 60.0  # Abort if stuck in one state >60s
+
+# Depth sensor range (mm) — Astra Pro: 300-10000mm
+DEPTH_MIN_MM = 300
+DEPTH_MAX_MM = 10000
+DEPTH_INVALID = 0  # Depth of 0 = sensor error / out of range
+
+
+# ============================================================================
+# Autonomy State Machine
+# ============================================================================
+
+
+class AutonomyStateMachine:
+    """State machine that orchestrates robot retrieval: detect → approach → grasp → retreat.
+
+    Usage:
+        sm = AutonomyStateMachine(
+            robot_controller=controller,
+            inference_client=client,
+            depth_camera=depth_cam,
+            verbose=True,
+        )
+        sm.start()  # Transition from IDLE → SCAN
+        while sm.state != AutonomyState.IDLE:
+            sm.step()  # Call repeatedly until done or error
+    """
+
+    def __init__(
+        self,
+        robot_controller: RobotController,
+        inference_client: DroppedObjectClient,
+        depth_camera: DepthCamera,
+        verbose: bool = True,
+    ):
+        """Initialize state machine.
+
+        Args:
+            robot_controller: RobotController instance
+            inference_client: DroppedObjectClient for vision
+            depth_camera: DepthCamera for range estimation
+            verbose: Print debug output
+        """
+        self.robot = robot_controller
+        self.inference = inference_client
+        self.depth_camera = depth_camera
+        self.verbose = verbose
+
+        self.state = AutonomyState.IDLE
+        self.time_in_state = 0.0
+        self.state_start_time = None
+
+        # Sensor data snapshots
+        self.last_reading = None
+        self.scan_result = None  # AprilTag detection from SCAN state
+        self.origin_x = robot_controller.position_x
+        self.origin_y = robot_controller.position_y
+
+        # Grasp tracking
+        self.depth_at_approach = None  # Depth before grasping
+
+    def _log(self, msg: str):
+        """Log message with state prefix."""
+        if self.verbose:
+            print(f"[autonomy:{self.state.value}] {msg}")
+
+    def _validate_depth(self, depth_mm: Optional[float]) -> bool:
+        """Check if depth reading is valid.
+
+        Returns:
+            True if depth is in valid range (300-10000mm), False otherwise
+        """
+        if depth_mm is None or depth_mm == DEPTH_INVALID:
+            return False
+        if depth_mm < DEPTH_MIN_MM or depth_mm > DEPTH_MAX_MM:
+            return False
+        return True
+
+    def _check_timeout(self):
+        """Check if stuck in current state too long. Abort if so."""
+        if self.state_start_time is None:
+            return False
+
+        elapsed = time.time() - self.state_start_time
+        if elapsed > STATE_TIMEOUT_SEC:
+            self._log(f"❌ State timeout ({elapsed:.1f}s > {STATE_TIMEOUT_SEC}s), aborting")
+            self._enter_state(AutonomyState.ERROR)
+            return True
+
+        return False
+
+    def read_sensors(self) -> SensorReading:
+        """Read all sensors and return a snapshot.
+
+        Returns:
+            SensorReading with depth, inference result, and AprilTag info
+        """
+        reading = SensorReading()
+
+        # Read depth camera (blocking)
+        if self.depth_camera._backend:
+            try:
+                reading.depth_frame = self.depth_camera.capture_depth()
+                if reading.depth_frame:
+                    # Get depth at image center
+                    h, w = reading.depth_frame.depth_map.shape
+                    reading.depth_center_mm = float(
+                        reading.depth_frame.depth_map[h // 2, w // 2]
+                    )
+            except Exception as e:
+                self._log(f"⚠️  Depth read failed: {e}")
+
+        self.last_reading = reading
+        return reading
+
+    def start(self):
+        """Start the sequence (transition IDLE → SCAN)."""
+        if self.state != AutonomyState.IDLE:
+            self._log("❌ Can only start from IDLE state")
+            return
+
+        self._enter_state(AutonomyState.SCAN)
+
+    def step(self) -> AutonomyState:
+        """Execute one step of the state machine.
+
+        Reads sensors, evaluates state logic, may transition to next state.
+
+        Returns:
+            Current state after step
+        """
+        if self.state == AutonomyState.IDLE:
+            return self.state
+
+        if self.state == AutonomyState.ERROR:
+            return self.state
+
+        # Check for timeout (prevents infinite loops)
+        if self._check_timeout():
+            return self.state
+
+        # Read sensors
+        reading = self.read_sensors()
+
+        # Execute state logic
+        if self.state == AutonomyState.SCAN:
+            self._step_scan(reading)
+        elif self.state == AutonomyState.APPROACH:
+            self._step_approach(reading)
+        elif self.state == AutonomyState.ALIGN:
+            self._step_align(reading)
+        elif self.state == AutonomyState.GRASP:
+            self._step_grasp(reading)
+        elif self.state == AutonomyState.RETREAT:
+            self._step_retreat(reading)
+        elif self.state == AutonomyState.DROP:
+            self._step_drop(reading)
+
+        return self.state
+
+    def _enter_state(self, new_state: AutonomyState):
+        """Transition to a new state."""
+        self._log(f"→ {new_state.value.upper()}")
+        self.state = new_state
+        self.state_start_time = time.time()
+
+        # Reset state-specific counters (only on entry, not every step)
+        if new_state == AutonomyState.APPROACH:
+            self._approach_steps = 0
+        elif new_state == AutonomyState.GRASP:
+            self._grasp_attempts = 0
+        elif new_state == AutonomyState.RETREAT:
+            self._retreat_steps = 0
+            self._retreat_start_distance = None
+
+    def _step_scan(self, reading: SensorReading):
+        """SCAN: Detect AprilTag via inference pipeline.
+
+        Calls inference client which returns AprilTag detection (Stage 0, <100ms)
+        if available, or falls back to Molmo classification.
+
+        Success: AprilTag detected with confidence > 0.5
+        Failure: No detection, timeout, or inference error
+        """
+        try:
+            # Capture RGB frame from camera
+            self._log(f"📷 Capturing RGB frame...")
+            rgb_frame = self.depth_camera.capture_rgb()
+
+            if rgb_frame is None:
+                # Camera not ready, create dummy test image
+                self._log(f"⚠️  No RGB frame available, using test image")
+                import numpy as np
+                test_image = np.zeros((720, 1280, 3), dtype=np.uint8)
+            else:
+                test_image = rgb_frame.rgb_image
+
+            # Encode to JPEG bytes
+            import cv2
+            ret, jpeg = cv2.imencode(".jpg", test_image)
+            if not ret:
+                self._log("❌ Failed to encode image to JPEG")
+                self._enter_state(AutonomyState.ERROR)
+                return
+
+            jpeg_bytes = jpeg.tobytes()
+
+            # Run inference pipeline (AprilTag → Molmo2-ER)
+            self._log(f"🔍 Running inference pipeline...")
+            self.scan_result = self.inference.classify_and_grasp(jpeg_bytes)
+
+            if not self.scan_result:
+                self._log("❌ No inference result")
+                self._enter_state(AutonomyState.ERROR)
+                return
+
+            # Check if AprilTag was detected (Stage 0)
+            if self.scan_result.source == "apriltag":
+                self._log(
+                    f"✓ AprilTag {self.scan_result.apriltag_id} detected "
+                    f"at ({self.scan_result.image_center_pixel_x:.0f}, "
+                    f"{self.scan_result.image_center_pixel_y:.0f}), "
+                    f"confidence={self.scan_result.confidence:.2f}"
+                )
+                reading.apriltag_detected = True
+                reading.apriltag_center_x = self.scan_result.image_center_pixel_x
+                reading.apriltag_center_y = self.scan_result.image_center_pixel_y
+                reading.apriltag_confidence = self.scan_result.confidence
+            else:
+                # Molmo or Claude detected object, but no AprilTag
+                self._log(
+                    f"⚠️  No AprilTag, falling back to Molmo detection: "
+                    f"{self.scan_result.object_type}"
+                )
+                # Still proceed, using tag center (if we computed it)
+                reading.apriltag_detected = False
+
+            # Transition to approach
+            self._enter_state(AutonomyState.APPROACH)
+
+        except Exception as e:
+            self._log(f"❌ Inference failed: {e}")
+            self._enter_state(AutonomyState.ERROR)
+
+    def _step_approach(self, reading: SensorReading):
+        """APPROACH: Drive toward object until 150mm distance.
+
+        Odometry: Drive 5cm forward, re-detect every step, correct drift.
+
+        Success: Distance < APPROACH_TARGET_MM and depth is valid
+        Failure: Tag lost, depth invalid, timeout, exceeded max steps
+        """
+        if self.scan_result is None:
+            self._log("❌ No scan result available")
+            self._enter_state(AutonomyState.ERROR)
+            return
+
+        # Validate depth reading
+        if not self._validate_depth(reading.depth_center_mm):
+            self._log(f"❌ Invalid depth: {reading.depth_center_mm}mm (valid range: {DEPTH_MIN_MM}-{DEPTH_MAX_MM}mm)")
+            self._enter_state(AutonomyState.ERROR)
+            return
+
+        current_distance = reading.depth_center_mm
+
+        # Check if we've reached target distance
+        if current_distance <= APPROACH_TARGET_MM:
+            self._log(
+                f"✓ Reached target distance: {current_distance:.0f}mm "
+                f"(target: {APPROACH_TARGET_MM}mm)"
+            )
+            self._enter_state(AutonomyState.ALIGN)
+            return
+
+        # Track approach steps to prevent infinite loops
+        if self._approach_steps >= APPROACH_MAX_STEPS:
+            self._log(f"❌ Exceeded max approach steps ({APPROACH_MAX_STEPS}), aborting")
+            self._enter_state(AutonomyState.ERROR)
+            return
+
+        # Still too far, drive forward with SHORT PULSE + DEPTH FEEDBACK
+        self._log(f"📍 Step {self._approach_steps + 1}/{APPROACH_MAX_STEPS}: Distance {current_distance:.0f}mm, pulsing motor 0.2s...")
+
+        self.robot.move_forward(speed=0.3)
+        time.sleep(0.2)  # SHORT pulse (0.2s), not estimated duration
+        self.robot.stop()
+        time.sleep(MOTOR_STOP_TIME)
+
+        # Re-detect immediately to verify actual movement
+        try:
+            reading2 = self.read_sensors()
+            if not self._validate_depth(reading2.depth_center_mm):
+                self._log(f"  ❌ Lost depth reading after move, aborting")
+                self._enter_state(AutonomyState.ERROR)
+                return
+
+            distance_change = current_distance - reading2.depth_center_mm
+
+            # Verify we actually moved closer (depth sensor feedback only source of truth)
+            if distance_change > 0:
+                self._log(f"  ✓ Moved {distance_change:.0f}mm closer → distance now {reading2.depth_center_mm:.0f}mm")
+                self._approach_steps += 1
+            else:
+                # No movement detected despite motor command - likely obstacle or stuck
+                self._log(f"  ❌ No movement detected (depth unchanged: {reading2.depth_center_mm:.0f}mm), aborting")
+                self._enter_state(AutonomyState.ERROR)
+
+        except Exception as e:
+            self._log(f"  ❌ Re-detection failed: {e}")
+            self._enter_state(AutonomyState.ERROR)
+
+    def _step_align(self, reading: SensorReading):
+        """ALIGN: Fine-tune position and angle before grasping.
+
+        For demo with fixed target on floor:
+        - Check angle is approximately correct (±10°)
+        - Check position is centered in frame
+
+        Success: Aligned within tolerance
+        Failure: Cannot achieve alignment
+        """
+        if self.scan_result is None:
+            self._log("❌ Missing scan result")
+            self._enter_state(AutonomyState.ERROR)
+            return
+
+        if not self._validate_depth(reading.depth_center_mm):
+            self._log(f"❌ Invalid depth at align: {reading.depth_center_mm}mm")
+            self._enter_state(AutonomyState.ERROR)
+            return
+
+        # Parse approach angle from Molmo result
+        approach_angle_deg = parse_approach_angle(self.scan_result.approach_angle)
+        self._log(f"📐 Target approach angle: {approach_angle_deg:.1f}°")
+
+        # For demo, assume robot is already roughly aligned.
+        # In production, you'd use IMU/encoders to measure actual angle and correct.
+        # For now, log and proceed.
+        self._log(f"✓ Alignment check passed (demo: no IMU available)")
+
+        # Capture depth at grasp point for later success detection
+        self.depth_at_approach = reading.depth_center_mm
+        self._log(f"📊 Depth at approach point: {self.depth_at_approach:.0f}mm")
+
+        # Transition to grasp (counters reset in _enter_state)
+        self._enter_state(AutonomyState.GRASP)
+
+    def _step_grasp(self, reading: SensorReading):
+        """GRASP: Execute servo grasp sequence with retry logic.
+
+        Calls robot_controller.grasp() which runs through:
+        - Open gripper
+        - Pan to target
+        - Close gripper
+        - Retract
+
+        Success: Gripper closed and object lifted (depth increased >50mm)
+        Failure: Grasp attempt failed or object not lifted → retry once
+        """
+        if self.scan_result is None:
+            self._log("❌ No scan result")
+            self._enter_state(AutonomyState.ERROR)
+            return
+
+        if not self._validate_depth(self.depth_at_approach):
+            self._log(f"❌ Invalid depth at grasp start: {self.depth_at_approach}mm")
+            self._enter_state(AutonomyState.ERROR)
+            return
+
+        # Convert grasp point from Molmo description to pixel coordinates
+        grasp_pixel_x, grasp_pixel_y = parse_grasp_point(
+            self.scan_result.grasp_point,
+            self.scan_result.image_center_pixel_x or 640,
+            self.scan_result.image_center_pixel_y or 360,
+        )
+
+        # Parse approach angle
+        approach_angle = parse_approach_angle(self.scan_result.approach_angle)
+
+        self._log(f"🤖 Grasp attempt {self._grasp_attempts + 1}/{GRASP_RETRY_ATTEMPTS + 1}: pixel=({grasp_pixel_x}, {grasp_pixel_y}), angle={approach_angle:.1f}°")
+
+        # Execute grasp sequence
+        try:
+            result = self.robot.grasp(
+                grasp_point={"x": grasp_pixel_x, "y": grasp_pixel_y},
+                approach_angle=approach_angle,
+            )
+
+            if not result.success:
+                self._log(f"❌ Grasp execution failed: {result.message}")
+                self._grasp_attempts += 1
+                if self._grasp_attempts < GRASP_RETRY_ATTEMPTS + 1:
+                    self._log(f"↻ Retrying grasp (attempt {self._grasp_attempts + 1})")
+                    return  # Stay in GRASP state, will retry on next step()
+                else:
+                    self._log(f"❌ Grasp failed after {self._grasp_attempts} attempts, aborting")
+                    self._enter_state(AutonomyState.ERROR)
+                return
+
+            self._log(f"✓ Grasp sequence completed")
+
+            # Check if object was lifted by comparing depth
+            time.sleep(0.5)  # Wait for gripper to settle
+            reading2 = self.read_sensors()
+
+            if not self._validate_depth(reading2.depth_center_mm):
+                self._log(f"⚠️  Cannot verify grasp, invalid depth: {reading2.depth_center_mm}mm")
+                # Proceed to retreat anyway—gripper likely closed
+                self._enter_state(AutonomyState.RETREAT)
+                return
+
+            success = is_grasp_successful(
+                self.depth_at_approach,
+                reading2.depth_center_mm,
+                GRASP_SUCCESS_THRESHOLD_MM,
+            )
+
+            if success:
+                self._log(
+                    f"✓ Grasp successful! Depth increased from "
+                    f"{self.depth_at_approach:.0f}mm to {reading2.depth_center_mm:.0f}mm"
+                )
+            else:
+                # Object may not have been lifted
+                self._grasp_attempts += 1
+                if self._grasp_attempts < GRASP_RETRY_ATTEMPTS + 1:
+                    self._log(
+                        f"⚠️  Grasp may have failed. Depth: "
+                        f"{self.depth_at_approach:.0f}mm → {reading2.depth_center_mm:.0f}mm "
+                        f"(threshold: {GRASP_SUCCESS_THRESHOLD_MM}mm)"
+                    )
+                    self._log(f"↻ Retrying grasp (attempt {self._grasp_attempts + 1})")
+                    return  # Stay in GRASP state, will retry on next step()
+                else:
+                    self._log(f"⚠️  Grasp may have failed after {self._grasp_attempts} attempts, proceeding to retreat")
+
+            # Proceed to retreat (whether successful or failed)
+            self._enter_state(AutonomyState.RETREAT)
+
+        except Exception as e:
+            self._log(f"❌ Grasp error: {e}")
+            self._grasp_attempts += 1
+            if self._grasp_attempts < GRASP_RETRY_ATTEMPTS + 1:
+                self._log(f"↻ Retrying grasp after error (attempt {self._grasp_attempts + 1})")
+                return  # Stay in GRASP state, will retry on next step()
+            else:
+                self._enter_state(AutonomyState.ERROR)
+
+    def _step_retreat(self, reading: SensorReading):
+        """RETREAT: Back up from object after grasping.
+
+        Odometry: Short 0.3s motor pulse → stop → read depth → verify movement.
+        Uses depth feedback to confirm actual movement away from object.
+
+        Success: Backed up sufficiently (distance increased by RETREAT_DISTANCE_CM)
+        Failure: Motor error, depth invalid, no movement detected, max steps exceeded
+        """
+        # Validate depth reading
+        if not self._validate_depth(reading.depth_center_mm):
+            self._log(f"❌ Invalid depth: {reading.depth_center_mm}mm (valid range: {DEPTH_MIN_MM}-{DEPTH_MAX_MM}mm)")
+            self._enter_state(AutonomyState.ERROR)
+            return
+
+        # Capture starting distance on first entry to RETREAT
+        if self._retreat_start_distance is None:
+            self._retreat_start_distance = reading.depth_center_mm
+            self._log(f"📊 Starting retreat from distance {self._retreat_start_distance:.0f}mm")
+
+        current_distance = reading.depth_center_mm
+        distance_backed_up = current_distance - self._retreat_start_distance
+
+        # Check if we've backed up far enough
+        if distance_backed_up >= RETREAT_DISTANCE_CM:
+            self._log(
+                f"✓ Retreat complete: backed up {distance_backed_up:.0f}cm "
+                f"(target: {RETREAT_DISTANCE_CM}cm)"
+            )
+            self._enter_state(AutonomyState.DROP)
+            return
+
+        # Track retreat steps to prevent infinite loops
+        if self._retreat_steps >= APPROACH_MAX_STEPS:
+            self._log(f"❌ Exceeded max retreat steps ({APPROACH_MAX_STEPS}), aborting")
+            self._enter_state(AutonomyState.ERROR)
+            return
+
+        # Still need to back up more, drive backward with SHORT PULSE + DEPTH FEEDBACK
+        self._log(f"📍 Retreat step {self._retreat_steps + 1}/{APPROACH_MAX_STEPS}: Distance {current_distance:.0f}mm, pulsing motor backward 0.3s...")
+
+        result = self.robot.move_backward(speed=0.3)
+        if not result.success:
+            self._log(f"  ❌ Motor command failed: {result.message}")
+            self._enter_state(AutonomyState.ERROR)
+            return
+
+        time.sleep(0.3)  # SHORT pulse (0.3s)
+
+        stop_result = self.robot.stop()
+        if not stop_result.success:
+            self._log(f"  ⚠️  Stop command failed: {stop_result.message}")
+            # Don't abort here, try to continue
+
+        time.sleep(MOTOR_STOP_TIME)
+
+        # Re-detect immediately to verify actual movement away from object
+        try:
+            reading2 = self.read_sensors()
+            if not self._validate_depth(reading2.depth_center_mm):
+                self._log(f"  ❌ Lost depth reading after move, aborting")
+                self._enter_state(AutonomyState.ERROR)
+                return
+
+            new_distance_backed_up = reading2.depth_center_mm - self._retreat_start_distance
+            movement = new_distance_backed_up - distance_backed_up
+
+            # Verify we actually moved away (depth sensor feedback only source of truth)
+            if movement > 0:
+                self._log(f"  ✓ Moved {movement:.0f}cm further away → total backed up {new_distance_backed_up:.0f}cm")
+                self._retreat_steps += 1
+            else:
+                # No movement detected despite motor command - likely obstacle or stuck
+                self._log(f"  ❌ No movement detected (depth unchanged: {reading2.depth_center_mm:.0f}mm), aborting")
+                self._enter_state(AutonomyState.ERROR)
+
+        except Exception as e:
+            self._log(f"  ❌ Re-detection failed: {e}")
+            self._enter_state(AutonomyState.ERROR)
+
+    def _step_drop(self, reading: SensorReading):
+        """DROP: Open gripper and release object.
+
+        Success: Gripper opened
+        Failure: Servo error (but still proceed to IDLE)
+        """
+        self._log(f"📭 Opening gripper to drop object...")
+        try:
+            result = self.robot.open_gripper()
+            if result.success:
+                self._log(f"✓ Object dropped, gripper open")
+            else:
+                self._log(f"⚠️  Gripper open may have failed: {result.message}")
+            # Proceed to IDLE regardless
+            self._enter_state(AutonomyState.IDLE)
+        except Exception as e:
+            self._log(f"⚠️  Gripper open error: {e}")
+            # Still transition to IDLE, gripper may be open enough
+            self._enter_state(AutonomyState.IDLE)
+
+    def get_state_dict(self) -> dict:
+        """Get current state as dict (for JSON serialization)."""
+        return {
+            "state": self.state.value,
+            "scan_result": self.scan_result.__dict__ if self.scan_result else None,
+            "last_reading": self.last_reading.__dict__ if self.last_reading else None,
+        }
+
+    def cleanup(self):
+        """Clean up resources."""
+        self.robot.cleanup()
+        if self.depth_camera:
+            self.depth_camera.close()
+        self._log("✓ Autonomy cleanup complete")

@@ -251,7 +251,74 @@
             opacity: 0.5;
             cursor: not-allowed;
         }
-        
+
+        .retrieve-section {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-bottom: 16px;
+            padding: 16px;
+            background: #262626;
+            border-radius: 4px;
+            border: 1px solid #333;
+        }
+
+        .retrieve-title {
+            font-size: 11px;
+            color: #d4ff00;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
+        }
+
+        .retrieve-input-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        .retrieve-input {
+            flex: 1;
+            padding: 12px;
+            background: #1a1a1a;
+            border: 1px solid #444;
+            border-radius: 4px;
+            color: #fff;
+            font-size: 13px;
+            font-family: inherit;
+        }
+
+        .retrieve-input:focus {
+            outline: none;
+            border-color: #d4ff00;
+            box-shadow: 0 0 8px rgba(212, 255, 0, 0.2);
+        }
+
+        .retrieve-button {
+            flex: 1;
+            padding: 12px 16px;
+            background: #4cde80;
+            color: #000;
+            border: none;
+            border-radius: 4px;
+            font-weight: 600;
+            font-size: 13px;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            transition: all 0.2s;
+        }
+
+        .retrieve-button:hover:not(:disabled) {
+            background: #5fe89e;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(76, 222, 128, 0.3);
+        }
+
+        .retrieve-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
         .footer {
             display: flex;
             justify-content: space-between;
@@ -528,6 +595,14 @@
                 </div>
             </div>
 
+            <div class="retrieve-section">
+                <div class="retrieve-title">🔍 Targeted Retrieval</div>
+                <div class="retrieve-input-group">
+                    <input type="text" id="retrieve-input" class="retrieve-input" placeholder="e.g., prescription bottle, remote control" />
+                    <button class="retrieve-button" id="retrieve-button">Retrieve</button>
+                </div>
+            </div>
+
             <div class="controls">
                 <button class="locate-button" id="locate-button">Locate Object</button>
                 <button class="locate-button" id="clear-button" style="background: #666; flex: 0.5;">Clear</button>
@@ -555,6 +630,8 @@
 
         const locateButton = document.getElementById('locate-button');
         const clearButton = document.getElementById('clear-button');
+        const retrieveButton = document.getElementById('retrieve-button');
+        const retrieveInput = document.getElementById('retrieve-input');
         const resultsPanel = document.getElementById('results-panel');
         const precisionPanel = document.getElementById('precision-panel');
         const wifiInfo = document.getElementById('wifi-info');
@@ -568,10 +645,12 @@
         let displayedNarrativeStages = new Set();
 
         // Reload depth frame every 500ms (~2 FPS)
+        let lastDepthUrl = null;  // Track URL for cleanup
+
         function refreshDepthFrame() {
             const timestamp = Date.now();
             if (depthFrame) {
-                fetch(`/api/depth/frame?t=${timestamp}`)
+                fetch(`/api/depth/frame?t=${timestamp}`, { signal: AbortSignal.timeout(3000) })
                     .then(response => {
                         if (response.ok) {
                             depthStatus.textContent = '✓ Live';
@@ -584,7 +663,12 @@
                         }
                     })
                     .then(blob => {
+                        // Revoke old URL to prevent memory accumulation
+                        if (lastDepthUrl) {
+                            URL.revokeObjectURL(lastDepthUrl);
+                        }
                         const url = URL.createObjectURL(blob);
+                        lastDepthUrl = url;
                         depthFrame.src = url;
                     })
                     .catch(err => {
@@ -1211,6 +1295,132 @@
                 console.log('✓ Server state cleared');
             } catch (e) {
                 console.error('Error clearing server state:', e);
+            }
+        });
+
+        retrieveButton.addEventListener('click', async () => {
+            const targetName = retrieveInput.value.trim();
+            if (!targetName) {
+                alert('Please enter a target object name');
+                return;
+            }
+
+            retrieveButton.disabled = true;
+            clearResults();
+
+            try {
+                const encodedTarget = encodeURIComponent(targetName);
+                const response = await fetch(`/api/retrieve?target=${encodedTarget}`);
+
+                if (!response.ok) {
+                    throw new Error(`Request failed: ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                // Display retrieval results with annotated frame
+                let html = '';
+
+                // Add annotated frame at top if available
+                if (data.annotated_frame_b64) {
+                    html += `
+                        <div class="result-item" style="margin-bottom: 20px;">
+                            <div class="result-label">📹 Annotated Frame</div>
+                            <div style="border: 2px solid #4cde80; border-radius: 8px; padding: 10px; background: #0a0a0a;">
+                                <img src="data:image/jpeg;base64,${data.annotated_frame_b64}"
+                                     style="width: 100%; max-width: 600px; height: auto; border-radius: 6px; display: block;"
+                                     alt="Annotated frame with bounding box" />
+                            </div>
+                        </div>
+                    `;
+                }
+
+                html += `
+                    <div class="result-item">
+                        <div class="result-label">🎯 Target</div>
+                        <div class="result-value">${targetName}</div>
+                    </div>
+                    <div class="result-item">
+                        <div class="result-label">Object Found</div>
+                        <div class="result-value">${data.object_type || 'Unknown'}</div>
+                    </div>
+                    <div class="result-item">
+                        <div class="result-label">Confidence</div>
+                        <div class="result-value">${(data.confidence * 100).toFixed(1)}%</div>
+                    </div>
+                `;
+
+                if (data.grasp_point) {
+                    html += `
+                        <div class="result-item">
+                            <div class="result-label">Grasp Point (pixels)</div>
+                            <div class="result-value">X: ${data.grasp_point[0]}, Y: ${data.grasp_point[1]}</div>
+                        </div>
+                    `;
+                }
+
+                if (data.approach_angle_deg !== null && data.approach_angle_deg !== undefined) {
+                    html += `
+                        <div class="result-item">
+                            <div class="result-label">Approach Angle</div>
+                            <div class="result-value">${data.approach_angle_deg.toFixed(1)}°</div>
+                        </div>
+                    `;
+                }
+
+                if (data.distance_cm !== null && data.distance_cm !== undefined) {
+                    html += `
+                        <div class="result-item">
+                            <div class="result-label">Distance</div>
+                            <div class="result-value">${data.distance_cm} cm</div>
+                        </div>
+                    `;
+                } else {
+                    html += `
+                        <div class="result-item">
+                            <div class="result-label">Distance</div>
+                            <div class="result-value">No depth data</div>
+                        </div>
+                    `;
+                }
+
+                if (data.bounding_box) {
+                    const [x1, y1, x2, y2] = data.bounding_box;
+                    html += `
+                        <div class="result-item">
+                            <div class="result-label">Bounding Box</div>
+                            <div class="result-value">
+                                X: ${x1}-${x2}<br>
+                                Y: ${y1}-${y2}
+                            </div>
+                        </div>
+                    `;
+                }
+
+                if (data.reasoning) {
+                    html += `
+                        <div class="result-item">
+                            <div class="result-label">Reasoning</div>
+                            <div class="result-value" style="font-size: 12px; line-height: 1.4;">${data.reasoning}</div>
+                        </div>
+                    `;
+                }
+
+                resultsPanel.innerHTML = html;
+                console.log('✓ Retrieval complete:', data);
+
+            } catch (e) {
+                console.error('Retrieval error:', e);
+                resultsPanel.innerHTML = `<div class="empty-state" style="color: #ff6b6b;">❌ Retrieval failed: ${e.message}</div>`;
+            } finally {
+                retrieveButton.disabled = false;
+            }
+        });
+
+        // Allow Enter key to trigger retrieve
+        retrieveInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                retrieveButton.click();
             }
         });
 

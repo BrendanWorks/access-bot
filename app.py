@@ -27,12 +27,19 @@ from multiprocessing import Queue, Process
 from queue import Empty
 from flask import Flask, render_template, Response, jsonify, request, make_response
 from bot.inference_client import DroppedObjectClient
-from bot.depth_camera_orbbecsdk import DepthCamera, DepthFrame
+from bot.depth_camera_orbbecsdk import DepthCamera, DepthFrame as DepthFrameOrbbec
 from bot.depth_process import depth_camera_worker
 from bot.motor_controller import MotorController, CommandStatus
 import subprocess
 from ultralytics import YOLO
 import numpy as np
+
+# Try to import concurrent_capture, fall back to multiprocessing if unavailable
+try:
+    from concurrent_capture import ConcurrentCapture
+    USE_CONCURRENT_CAPTURE = True
+except ImportError:
+    USE_CONCURRENT_CAPTURE = False
 
 # Configure logging
 logging.basicConfig(
@@ -72,10 +79,11 @@ depth_endpoint_calls = 0
 depth_frames_received = 0
 depth_endpoint_lock = threading.Lock()
 
-# Multiprocessing queues for camera capture
-camera_rgb_queue = None
-depth_frame_queue = None
-depth_process = None  # Single process that handles both depth and RGB
+# Camera capture (either concurrent_capture or multiprocessing)
+concurrent_capture = None  # ConcurrentCapture object if available
+camera_rgb_queue = None  # Multiprocessing queue fallback
+depth_frame_queue = None  # Multiprocessing queue fallback
+depth_process = None  # Single process that handles both depth and RGB (multiprocessing fallback)
 
 inference_state = {
     "status": "idle",  # idle, classifying, planning, complete
@@ -172,31 +180,49 @@ def log_inference_result(filename, object_type, confidence, grasp_point, approac
 
 
 def poll_camera_queues():
-    """Poll camera queues non-blocking to update latest frames."""
+    """Poll camera streams non-blocking to update latest frames."""
     global latest_frame, latest_depth_frame, depth_frames_received
     depth_polled = False
 
-    # Poll RGB camera
-    if camera_rgb_queue is not None:
+    # Use concurrent_capture if available, otherwise fall back to multiprocessing queues
+    if concurrent_capture is not None:
         try:
-            frame = camera_rgb_queue.get_nowait()
-            if frame is not None:
-                latest_frame = frame
-        except Empty:
-            pass
+            rgb_frame, depth_frame = concurrent_capture.get_frames()
 
-    # Poll depth camera
-    if depth_frame_queue is not None:
-        try:
-            depth_frame = depth_frame_queue.get_nowait()
+            if rgb_frame is not None:
+                latest_frame = rgb_frame
+
             if depth_frame is not None:
                 latest_depth_frame = depth_frame
                 depth_polled = True
                 with depth_endpoint_lock:
                     depth_frames_received += 1
-                logger.debug(f"📥 Received depth frame ID: {depth_frame.frame_id} from queue (total: {depth_frames_received})")
-        except Empty:
-            pass
+                logger.debug(f"📥 Received concurrent depth frame ID: {depth_frame.frame_id} (total: {depth_frames_received})")
+        except Exception as e:
+            logger.warning(f"⚠️  concurrent_capture error: {e}")
+    else:
+        # Fall back to multiprocessing queues
+        # Poll RGB camera
+        if camera_rgb_queue is not None:
+            try:
+                frame = camera_rgb_queue.get_nowait()
+                if frame is not None:
+                    latest_frame = frame
+            except Empty:
+                pass
+
+        # Poll depth camera
+        if depth_frame_queue is not None:
+            try:
+                depth_frame = depth_frame_queue.get_nowait()
+                if depth_frame is not None:
+                    latest_depth_frame = depth_frame
+                    depth_polled = True
+                    with depth_endpoint_lock:
+                        depth_frames_received += 1
+                    logger.debug(f"📥 Received depth frame ID: {depth_frame.frame_id} from queue (total: {depth_frames_received})")
+            except Empty:
+                pass
 
     return depth_polled
 
@@ -647,6 +673,72 @@ def run_inference_worker(image_path):
             inference_state["status"] = "error"
 
 
+_init_done = False
+
+def init_cameras_once():
+    global concurrent_capture, camera_rgb_queue, depth_frame_queue, depth_process, _init_done
+
+    if _init_done:
+        return
+
+    _init_done = True
+
+    # Clean up stale processes
+    try:
+        subprocess.run(['pkill', '-f', 'depth_wrapper'], capture_output=True, timeout=2)
+        subprocess.run(['pkill', '-f', 'bot.depth_process'], capture_output=True, timeout=2)
+        logger.info("✓ Stale processes cleaned up")
+    except Exception as e:
+        logger.warning(f"⚠️  Cleanup warning: {e}")
+
+    # Try to initialize concurrent_capture (new optimized path)
+    if USE_CONCURRENT_CAPTURE:
+        try:
+            concurrent_capture = ConcurrentCapture('./depth_wrapper')
+            logger.info("✓ Concurrent RGB+Depth capture initialized (optimized non-blocking mode)")
+        except Exception as e:
+            logger.error(f"❌ Concurrent capture failed: {e}, falling back to multiprocessing")
+            concurrent_capture = None
+
+    # Only validate cameras with old system if NOT using concurrent_capture
+    if concurrent_capture is None:
+        logger.info("📋 Validating cameras with multiprocessing system...")
+        rgb_ok, depth_ok = validate_cameras()
+
+        if not rgb_ok:
+            logger.warning("⚠️  RGB camera not available (continuing anyway for motor testing)")
+
+        logger.info(f"RGB camera: {'✓ Available' if rgb_ok else '⚠️  Unavailable (mock mode)'}")
+        logger.info(f"Depth camera: {'✓ Real' if depth_ok else '⚠️  Mock'}")
+    else:
+        # Concurrent capture is active - no need to validate with old system
+        logger.info("RGB camera: ⚠️  Unavailable (using concurrent_capture RGB)")
+        logger.info("Depth camera: ✓ Real (via concurrent_capture)")
+
+    # Initialize YOLO for object detection
+    init_yolo_model()
+
+    # Initialize motor controller (Arduino Mega serial connection)
+    init_motor_controller()
+
+    # If concurrent_capture failed, fall back to multiprocessing depth_process
+    if concurrent_capture is None:
+        logger.info("📋 Using multiprocessing fallback for camera capture")
+        # Create multiprocessing queues
+        camera_rgb_queue = Queue(maxsize=2)  # Drop old RGB frames
+        depth_frame_queue = Queue(maxsize=1)  # Drop old depth frames
+
+        # Start depth camera in multiprocessing (fixed frame reader timeout logic)
+        depth_process = Process(target=depth_camera_worker, args=(depth_frame_queue, camera_rgb_queue), daemon=True)
+        depth_process.start()
+        logger.info("✓ Depth camera multiprocessing started")
+
+
+@app.before_request
+def init_on_first_request():
+    init_cameras_once()
+
+
 @app.route('/')
 def index():
     # Add timestamp to force cache bust on every page load
@@ -747,6 +839,64 @@ def get_state():
         "inference": state,
         "wifi": wifi
     })
+
+
+@app.route('/api/capture', methods=['GET'])
+def api_capture():
+    """Return both RGB and depth frames as hex-encoded JSON."""
+    global latest_frame, latest_depth_frame
+
+    try:
+        # Poll to get latest frames
+        poll_camera_queues()
+
+        if latest_frame is None or latest_depth_frame is None:
+            return jsonify({'error': 'Capture failed - no frames available'}), 500
+
+        # Convert frames to hex strings
+        color_hex = latest_frame.tobytes().hex()
+        depth_hex = latest_depth_frame.depth_map.tobytes().hex() if hasattr(latest_depth_frame, 'depth_map') else latest_depth_frame.tobytes().hex()
+
+        return jsonify({
+            'color_frame': {
+                'data': color_hex,
+                'shape': list(latest_frame.shape),
+                'dtype': str(latest_frame.dtype)
+            },
+            'depth_frame': {
+                'data': depth_hex,
+                'shape': list(latest_depth_frame.depth_map.shape) if hasattr(latest_depth_frame, 'depth_map') else list(latest_depth_frame.shape),
+                'dtype': 'uint16'
+            },
+            'rgb_timestamp': time.time(),
+            'depth_timestamp': time.time()
+        })
+    except Exception as e:
+        logger.error(f"❌ /api/capture error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/debug/concurrent', methods=['GET'])
+def debug_concurrent():
+    """Return diagnostic state of concurrent capture system."""
+    global concurrent_capture
+
+    if concurrent_capture is None:
+        return jsonify({
+            'status': 'Not using concurrent capture',
+            'mode': 'multiprocessing fallback'
+        })
+
+    try:
+        diagnostics = concurrent_capture.get_diagnostics()
+        return jsonify({
+            'status': 'OK',
+            'mode': 'concurrent_capture',
+            'diagnostics': diagnostics
+        })
+    except Exception as e:
+        logger.error(f"❌ /api/debug/concurrent error: {e}")
+        return jsonify({'error': str(e)}), 500
 
 
 # ============================================================================
@@ -1018,56 +1168,196 @@ def get_depth_frame():
         return jsonify({"error": str(e)}), 500
 
 
-@app.route('/api/infer', methods=['POST'])
+@app.route('/api/infer', methods=['GET'])
 def infer():
-    """Capture current frame and run inference"""
-    global latest_frame, latest_depth_frame, inference_state
+    """Capture current frame from concurrent_capture and run inference synchronously"""
+    global concurrent_capture, inference_state
 
-    # Use RGB frame if available, otherwise use colorized depth
-    frame_to_infer = latest_frame
-    if frame_to_infer is None and latest_depth_frame is not None:
-        # Create colorized depth representation for inference
-        depth_map = latest_depth_frame.depth_map
-        # Normalize depth to 0-255 range
-        depth_min = depth_map.min()
-        depth_max = depth_map.max()
-        if depth_max > depth_min:
-            depth_normalized = ((depth_map - depth_min) * 255 / (depth_max - depth_min)).astype(np.uint8)
-        else:
-            depth_normalized = np.zeros_like(depth_map, dtype=np.uint8)
-        # Apply colormap: blue (close) to red (far)
-        frame_to_infer = cv2.applyColorMap(depth_normalized, cv2.COLORMAP_TURBO)
+    try:
+        # Get frames from concurrent_capture
+        if concurrent_capture is None:
+            return jsonify({"error": "Concurrent capture not available"}), 500
 
-    if frame_to_infer is None:
-        return jsonify({"error": "No frame available (need depth or RGB camera)"}), 400
-    
-    # Reset state
-    with inference_lock:
-        inference_state = {
-            "status": "idle",
-            "object_type": None,
-            "confidence": None,
-            "location": None,
-            "surface": None,
-            "obstacles": None,
-            "grasp_point": None,
-            "approach_angle": None,
-            "reasoning": None,
-            "bbox": None,
-            "distance_mm": None,
-            "object_3d": None,
+        rgb_frame, depth_frame = concurrent_capture.get_frames()
+
+        if rgb_frame is None:
+            return jsonify({"error": "No RGB frame available"}), 400
+
+        # Encode RGB frame as JPEG in memory
+        success, jpeg_bytes = cv2.imencode('.jpg', rgb_frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        if not success:
+            return jsonify({"error": "Failed to encode JPEG"}), 500
+
+        # Run inference synchronously
+        result = inference_client.classify_and_grasp(jpeg_bytes.tobytes())
+
+        if not result:
+            return jsonify({"error": "Inference failed"}), 500
+
+        # Encode RGB frame as hex for response
+        rgb_hex = rgb_frame.tobytes().hex()
+
+        # Extract depth distance if available
+        distance_cm = None
+        if depth_frame is not None:
+            try:
+                depth_map = depth_frame.depth_map
+                # Get median depth from center region
+                h, w = depth_map.shape
+                center_region = depth_map[h//4:3*h//4, w//4:3*w//4]
+                valid_depths = center_region[center_region > 0]
+                if len(valid_depths) > 0:
+                    distance_cm = int(np.median(valid_depths) / 10)  # Convert mm to cm
+            except Exception as e:
+                logger.warning(f"Failed to extract depth distance: {e}")
+
+        # Update inference state
+        with inference_lock:
+            inference_state["status"] = "complete"
+            inference_state["object_type"] = result.object_type
+            inference_state["confidence"] = result.confidence
+            inference_state["location"] = result.location
+            inference_state["surface"] = result.surface_type
+            inference_state["obstacles"] = result.obstacles
+            inference_state["grasp_point"] = result.grasp_point
+            inference_state["approach_angle"] = result.approach_angle
+            inference_state["reasoning"] = result.reasoning
+
+        # Return inference result with RGB frame
+        return jsonify({
+            "status": "success",
+            "object_type": result.object_type,
+            "confidence": result.confidence,
+            "location": result.location,
+            "surface_type": result.surface_type,
+            "obstacles": result.obstacles,
+            "grasp_point": result.grasp_point,
+            "approach_angle_deg": result.approach_angle,
+            "approach_distance_cm": distance_cm,
+            "reasoning": result.reasoning,
+            "rgb_frame": rgb_hex,
+            "rgb_frame_shape": list(rgb_frame.shape),
+            "rgb_frame_dtype": str(rgb_frame.dtype)
+        })
+
+    except Exception as e:
+        logger.error(f"❌ /api/infer error: {e}", exc_info=True)
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/retrieve', methods=['GET'])
+def retrieve():
+    """Retrieve a specific target object using visual + depth reasoning.
+
+    Query parameters:
+        target: Object name to find (e.g., "prescription bottle", "remote control")
+
+    Returns JSON with:
+        {
+            "object_type": "prescription_bottle",
+            "confidence": 0.85,
+            "distance_cm": 150,
+            "approach_angle_deg": 15.5,
+            "grasp_point": [320, 240],
+            "bounding_box": [280, 200, 360, 280],
+            "reasoning": "...",
+            "annotated_frame_b64": "base64_encoded_jpeg_with_overlay"
         }
-    
-    # Save frame temporarily
-    temp_path = "/tmp/inference_frame.jpg"
-    cv2.imwrite(temp_path, frame_to_infer)
+    """
+    global concurrent_capture
 
-    # Run inference in background
-    thread = threading.Thread(target=run_inference_worker, args=(temp_path,))
-    thread.daemon = True
-    thread.start()
+    try:
+        # Get target object name from query parameter
+        target_name = request.args.get('target', '').strip()
+        if not target_name:
+            return jsonify({"error": "Missing 'target' query parameter"}), 400
 
-    return jsonify({"status": "started", "source": "RGB" if latest_frame is not None else "Depth (colorized)"})
+        # Check concurrent_capture is available
+        if concurrent_capture is None:
+            return jsonify({"error": "Camera not available"}), 500
+
+        # Get current frames
+        rgb_frame, depth_frame = concurrent_capture.get_frames()
+        if rgb_frame is None:
+            return jsonify({"error": "No RGB frame available"}), 400
+
+        # Import retrieval pipeline
+        from bot.retrieval import retrieve_object
+        import base64
+        import cv2
+
+        # Run targeted retrieval
+        result = retrieve_object(target_name, rgb_frame, depth_frame)
+
+        if result is None:
+            return jsonify({"error": "Object not found or inference failed"}), 404
+
+        # Create annotated frame with bounding box overlay
+        annotated_frame = rgb_frame.copy()
+
+        # If bounding box is full-frame, estimate from grasp point instead
+        bbox_to_draw = result.bounding_box
+        if result.bounding_box and result.bounding_box == (0, 0, 639, 479):
+            # Full-frame bbox is unreliable, use grasp point instead
+            if result.grasp_point:
+                gx, gy = result.grasp_point
+                # Draw 80x80 box around grasp point
+                box_size = 40
+                x1 = max(0, gx - box_size)
+                y1 = max(0, gy - box_size)
+                x2 = min(639, gx + box_size)
+                y2 = min(479, gy + box_size)
+                bbox_to_draw = (x1, y1, x2, y2)
+
+        if bbox_to_draw:
+            x1, y1, x2, y2 = bbox_to_draw
+            # Draw bounding box rectangle in bright yellow
+            cv2.rectangle(annotated_frame, (x1, y1), (x2, y2), (0, 255, 255), 3)
+
+            # Draw label with object type and confidence
+            label = f"{result.object_type.title()} ({result.confidence:.0%})"
+            font = cv2.FONT_HERSHEY_SIMPLEX
+            font_scale = 0.7
+            font_thickness = 2
+            label_size = cv2.getTextSize(label, font, font_scale, font_thickness)[0]
+
+            # Draw label background
+            label_x, label_y = x1, max(y1 - 10, label_size[1] + 5)
+            cv2.rectangle(annotated_frame,
+                        (label_x, label_y - label_size[1] - 5),
+                        (label_x + label_size[0] + 5, label_y + 5),
+                        (0, 255, 255), -1)
+
+            # Draw label text
+            cv2.putText(annotated_frame, label, (label_x + 3, label_y - 3),
+                       font, font_scale, (0, 0, 0), font_thickness)
+
+            # Draw grasp point as a circle
+            if result.grasp_point:
+                gx, gy = result.grasp_point
+                cv2.circle(annotated_frame, (gx, gy), 5, (0, 255, 0), -1)
+                cv2.circle(annotated_frame, (gx, gy), 10, (0, 255, 0), 2)
+
+        # Encode annotated frame as base64 JPEG
+        success, jpeg_bytes = cv2.imencode('.jpg', annotated_frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        annotated_b64 = base64.b64encode(jpeg_bytes).decode('utf-8') if success else None
+
+        # Return structured result with annotated frame
+        return jsonify({
+            "status": "success",
+            "object_type": result.object_type,
+            "confidence": float(result.confidence),
+            "distance_cm": result.distance_cm,
+            "approach_angle_deg": float(result.approach_angle_deg) if result.approach_angle_deg else None,
+            "grasp_point": list(result.grasp_point) if result.grasp_point else None,
+            "bounding_box": list(result.bounding_box) if result.bounding_box else None,
+            "reasoning": result.reasoning,
+            "annotated_frame_b64": annotated_b64,
+        })
+
+    except Exception as e:
+        logger.error(f"❌ /api/retrieve error: {e}", exc_info=True)
+        return jsonify({"error": str(e)}), 500
 
 
 @app.route('/api/log-result', methods=['POST'])
@@ -1129,7 +1419,7 @@ def log_result():
 
 def cleanup_processes():
     """Clean up camera process and motor controller on shutdown."""
-    global depth_process, motor_controller
+    global concurrent_capture, depth_process, motor_controller
 
     # Stop motors and close serial connection
     if motor_controller:
@@ -1143,6 +1433,15 @@ def cleanup_processes():
 
     logger.info("🛑 Shutting down camera process...")
 
+    # Clean up concurrent_capture if active
+    if concurrent_capture is not None:
+        try:
+            concurrent_capture.cleanup()
+            logger.info("✓ Concurrent capture cleaned up")
+        except Exception as e:
+            logger.warning(f"⚠️  concurrent_capture cleanup warning: {e}")
+
+    # Clean up multiprocessing depth_process fallback
     if depth_process and depth_process.is_alive():
         logger.info("Stopping depth/RGB camera process...")
         depth_process.terminate()
@@ -1174,29 +1473,7 @@ if __name__ == '__main__':
     except Exception as e:
         logger.warning(f"⚠️  Cleanup warning: {e}")
 
-    # Validate cameras before starting Flask
-    rgb_ok, depth_ok = validate_cameras()
-
-    if not rgb_ok:
-        logger.warning("⚠️  RGB camera not available (continuing anyway for motor testing)")
-
-    logger.info(f"RGB camera: {'✓ Available' if rgb_ok else '⚠️  Unavailable (mock mode)'}")
-    logger.info(f"Depth camera: {'✓ Real' if depth_ok else '⚠️  Mock'}")
-
-    # Initialize YOLO for object detection
-    init_yolo_model()
-
-    # Initialize motor controller (Arduino Mega serial connection)
-    init_motor_controller()
-
-    # Create multiprocessing queues
-    camera_rgb_queue = Queue(maxsize=2)  # Drop old RGB frames
-    depth_frame_queue = Queue(maxsize=1)  # Drop old depth frames
-
-    # Start depth camera in multiprocessing (fixed frame reader timeout logic)
-    depth_process = Process(target=depth_camera_worker, args=(depth_frame_queue, camera_rgb_queue), daemon=True)
-    depth_process.start()
-    logger.info("✓ Depth camera multiprocessing started")
+    # Camera initialization is now done on first Flask request via init_cameras_once()
 
     # Register cleanup on exit
     atexit.register(cleanup_processes)

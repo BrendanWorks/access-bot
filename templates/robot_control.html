@@ -313,6 +313,147 @@
             transform: scale(0.98);
         }
 
+        /* Record & Retrieve Container */
+        .record-retrieve-row {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+        }
+
+        .record-retrieve-col {
+            flex: 1;
+        }
+
+        /* Record Button */
+        .record-btn {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid rgba(255, 100, 100, 0.4);
+            background: rgba(255, 100, 100, 0.1);
+            border-radius: 8px;
+            color: #ff6464;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .record-btn:hover {
+            background: rgba(255, 100, 100, 0.25);
+            border-color: rgba(255, 100, 100, 0.8);
+            box-shadow: 0 0 12px rgba(255, 100, 100, 0.3);
+        }
+
+        .record-btn:active {
+            transform: scale(0.98);
+        }
+
+        .record-btn.recording {
+            background: rgba(255, 100, 100, 0.35);
+            border-color: rgba(255, 100, 100, 1);
+            box-shadow: 0 0 20px rgba(255, 100, 100, 0.5);
+        }
+
+        /* Retrieve Button */
+        .retrieve-btn {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid rgba(0, 255, 136, 0.4);
+            background: rgba(0, 255, 136, 0.1);
+            border-radius: 8px;
+            color: #00ff88;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .retrieve-btn:hover:not(:disabled) {
+            background: rgba(0, 255, 136, 0.25);
+            border-color: rgba(0, 255, 136, 0.8);
+            box-shadow: 0 0 12px rgba(0, 255, 136, 0.3);
+        }
+
+        .retrieve-btn:active:not(:disabled) {
+            transform: scale(0.98);
+        }
+
+        .retrieve-btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .retrieve-btn.retrieving {
+            background: rgba(0, 255, 136, 0.35);
+            border-color: rgba(0, 255, 136, 1);
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.5);
+        }
+
+        .retrieve-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: rgba(0, 255, 136, 0.5);
+        }
+
+        .retrieve-btn.retrieving .retrieve-indicator {
+            background: #00ff88;
+            animation: retrieve-pulse 1s infinite;
+        }
+
+        @keyframes retrieve-pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        .record-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: rgba(255, 100, 100, 0.5);
+        }
+
+        .record-btn.recording .record-indicator {
+            background: #ff4444;
+            animation: record-pulse 1s infinite;
+        }
+
+        @keyframes record-pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        .record-status {
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.7);
+            margin-top: 8px;
+            text-align: center;
+            min-height: 16px;
+        }
+
+        .record-link {
+            color: #00d4ff;
+            text-decoration: none;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .record-link:hover {
+            text-decoration: underline;
+        }
+
         /* Reset Button */
         .reset-btn {
             width: 100%;
@@ -536,6 +677,25 @@
             </div>
 
             <div class="control-section">
+                <div class="record-retrieve-row">
+                    <div class="record-retrieve-col">
+                        <button class="record-btn" id="recordBtn">
+                            <span class="record-indicator"></span>
+                            Record
+                        </button>
+                    </div>
+                    <div class="record-retrieve-col">
+                        <button class="retrieve-btn" id="retrieveBtn" disabled>
+                            <span class="retrieve-indicator"></span>
+                            Retrieve
+                        </button>
+                    </div>
+                </div>
+                <div class="record-status" id="recordStatus"></div>
+                <div class="record-status" id="retrieveStatus"></div>
+            </div>
+
+            <div class="control-section">
                 <button class="reset-btn" id="resetBtn">Reset</button>
             </div>
         </div>
@@ -564,6 +724,10 @@
         const statusIndicator = document.querySelector('.status-indicator');
         const emergencyStopBtn = document.getElementById('emergencyStop');
         const detectBtn = document.getElementById('detectBtn');
+        const recordBtn = document.getElementById('recordBtn');
+        const recordStatus = document.getElementById('recordStatus');
+        const retrieveBtn = document.getElementById('retrieveBtn');
+        const retrieveStatus = document.getElementById('retrieveStatus');
         const resetBtn = document.getElementById('resetBtn');
         const movementBtns = document.querySelectorAll('.movement-btn');
         const wifiStrengthEl = document.getElementById('wifiStrength');
@@ -578,6 +742,8 @@
         };
 
         let isEmergencyStopped = false;
+        let isRecording = false;
+        let lastRecordedFile = null;
 
         // ===== CAMERA FEED SETUP =====
         const cameraFeed = document.getElementById('cameraFeed');
@@ -786,6 +952,132 @@
                 console.error('Detect error:', error);
             }
         });
+
+        // ===== RECORD BUTTON =====
+        recordBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+
+            try {
+                if (isRecording) {
+                    // Stop recording
+                    const response = await fetch('/api/record/stop', { method: 'POST' });
+                    const data = await response.json();
+
+                    isRecording = false;
+                    lastRecordedFile = data.file;
+                    updateRecordButton();
+
+                    // Log to console that recording stopped
+                    console.log(`🎥 Recording stopped: ${data.file}`);
+                    console.log(`📹 Frames: ${data.frames} @ 30 FPS = ${(data.frames / 30).toFixed(1)}s`);
+
+                } else {
+                    // Start recording
+                    const response = await fetch('/api/record/start', { method: 'POST' });
+                    const data = await response.json();
+
+                    isRecording = true;
+                    lastRecordedFile = data.file;
+                    updateRecordButton();
+                    updateRetrieveButtonState();
+
+                    // Log to console that recording started
+                    console.log(`🎥 Recording started: ${data.file}`);
+                }
+
+                // After stopping recording
+                if (!isRecording) {
+                    updateRetrieveButtonState();
+            } catch (error) {
+                console.error('Record error:', error);
+                recordStatus.textContent = 'Error: ' + error.message;
+            }
+        });
+
+        function updateRecordButton() {
+            if (isRecording) {
+                recordBtn.classList.add('recording');
+                recordBtn.innerHTML = '<span class="record-indicator"></span>STOP REC';
+                recordStatus.innerHTML = '🔴 Recording...';
+            } else {
+                recordBtn.classList.remove('recording');
+                recordBtn.innerHTML = '<span class="record-indicator"></span>Record';
+
+                if (lastRecordedFile) {
+                    recordStatus.innerHTML = `
+                        ✓ Saved: <a class="record-link" href="/api/record/download/${lastRecordedFile}" target="_blank">${lastRecordedFile}</a>
+                    `;
+                } else {
+                    recordStatus.innerHTML = '';
+                }
+            }
+        }
+
+        // Initial record button state
+        updateRecordButton();
+
+        // ===== RETRIEVE BUTTON =====
+        let isRetrieving = false;
+
+        retrieveBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+
+            if (isRetrieving || !isRecording) {
+                return;
+            }
+
+            try {
+                isRetrieving = true;
+                retrieveBtn.disabled = true;
+                retrieveBtn.classList.add('retrieving');
+                retrieveBtn.innerHTML = '<span class="retrieve-indicator"></span>RETRIEVING...';
+                retrieveStatus.innerHTML = '⏳ Running autonomy sequence...';
+
+                // Log to console
+                console.log('🤖 Autonomy sequence started');
+
+                // POST to autonomy endpoint
+                const response = await fetch('/api/autonomy/start', { method: 'POST' });
+                const data = await response.json();
+
+                // Log final result
+                console.log(`🤖 Autonomy sequence completed: ${data.status}`);
+                console.log(`📊 Final state: ${data.final_state}`);
+
+                // Show result
+                if (data.status === 'success') {
+                    retrieveStatus.innerHTML = '✓ Retrieved successfully';
+                    console.log(`✓ Retrieved: Final state = ${data.final_state}`);
+                } else {
+                    retrieveStatus.innerHTML = `❌ Failed: ${data.message}`;
+                    console.log(`❌ Failed: ${data.message}`);
+                }
+
+            } catch (error) {
+                console.error('Autonomy error:', error);
+                retrieveStatus.innerHTML = 'Error: ' + error.message;
+                console.log(`❌ Autonomy error: ${error.message}`);
+
+            } finally {
+                isRetrieving = false;
+                retrieveBtn.classList.remove('retrieving');
+                retrieveBtn.innerHTML = '<span class="retrieve-indicator"></span>Retrieve';
+
+                // Only enable button if still recording
+                if (isRecording) {
+                    retrieveBtn.disabled = false;
+                }
+            }
+        });
+
+        // Update retrieve button state when recording changes
+        function updateRetrieveButtonState() {
+            if (isRecording && !isRetrieving) {
+                retrieveBtn.disabled = false;
+            } else {
+                retrieveBtn.disabled = true;
+            }
+        }
 
         // ===== RESET BUTTON =====
         resetBtn.addEventListener('click', async (e) => {

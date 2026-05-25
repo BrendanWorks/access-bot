@@ -71,7 +71,7 @@ def parse_dropped_object_response(response: str) -> DroppedObjectDetection:
 
 
 APP_NAME = "porch-patrol-inference"
-MODEL_NAME = "allenai/Molmo2-ER-4B"
+MODEL_NAME = "allenai/MolmoPoint-8B"  # Switched to MolmoPoint for direct pixel coordinate extraction
 GPU_TYPE = "A100-40GB"
 KEEP_WARM = 0  # set to 1 during active testing; 0 saves cost
 
@@ -102,64 +102,7 @@ Respond in JSON:
 }
 """
 
-DROPPED_OBJECT_PROMPT = """You are analyzing a floor/surface image to help a mobile robot retrieve a dropped object.
-
-The object type has already been identified as: [OBJECT_TYPE]
-
-Your job is to determine the optimal grasp strategy for this specific object.
-
-STEP 1 - LOCATE THE OBJECT:
-- Where is it on the floor/surface? (center, edge, corner, under furniture?)
-- What surface type? (tile, carpet, hardwood, concrete?)
-- Estimated distance from camera?
-- Any obstacles blocking access?
-
-STEP 2 - ANALYZE THE OBJECT FOR GRASPING:
-Look at the [OBJECT_TYPE] in this image and determine:
-- What material is it? (ceramic, plastic, metal, glass, fabric, rubber?)
-- What's the most stable grip point?
-- Are there any fragile areas to avoid?
-- What approach angle works best?
-
-STEP 3 - GRASP STRATEGY (object-specific):
-Based on the [OBJECT_TYPE], recommend the grasp approach:
-
-- **banana**: Approach the stem end, pinch grip
-- **keys**: Grab the keyring loop or largest key
-- **phone**: Side grip, avoid screen
-- **pen**: Barrel pinch grip, avoid the tip
-- **glasses**: Pinch from the bridge or temple
-- **wallet**: Flat grip from the edge, avoid opening
-- **remote_control**: Side grip, avoid buttons
-- **flashlight**: Barrel grip below the lens
-- **game_controller**: Two-hand grip on sides or handles
-- **bottle**: Top of cap or neck
-- **salt_shaker**: Top of the cap/shaker head
-- **scissors**: Handle grip (avoid blades)
-- **spoon**: Handle grip at the end
-- **tape**: Edge grip to unroll or grab the spool
-- **tomato**: Gentle pinch to avoid bruising
-- **mug**: Handle grip or rim pinch
-- **[OBJECT_TYPE]**: [Use visual analysis to infer safe grasp point]
-
-STEP 4 - CONFIDENCE:
-How confident are you in this grasp strategy? (0.0-1.0)
-- High (0.8+): Clear approach, no obstacles, stable grip point visible
-- Medium (0.5-0.8): Workable but some uncertainty due to angle/clutter
-- Low (<0.5): Difficult to grasp or significant obstacles
-
-Respond in JSON only:
-{
-  "object_type": "[OBJECT_TYPE]",
-  "location": "[position and distance]",
-  "surface_type": "tile|carpet|hardwood|concrete|other",
-  "obstacles": "none or description",
-  "grasp_point": "[specific grasp strategy]",
-  "approach_angle": "[direction to approach from]",
-  "confidence": 0.0-1.0,
-  "reasoning": "[why this grasp strategy and confidence level]"
-}
-"""
+DROPPED_OBJECT_PROMPT = """Point to the [OBJECT_TYPE]."""
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
@@ -214,17 +157,20 @@ class PorchVision:
             low_cpu_mem_usage=True,
         )
         self.model.eval()
+        print(f"✓ Loaded {MODEL_NAME}")
+        print(f"Model type: {type(self.model).__name__}")
         print(f"Model dtype: {next(self.model.parameters()).dtype}")
+        print(f"Has extract_image_points: {hasattr(self.model, 'extract_image_points')}")
         if torch.cuda.is_available():
             print(f"GPU memory after load: {torch.cuda.memory_allocated() / 1e9:.2f} GB")
         print(f"Model loaded in {time.time() - t0:.1f}s")
 
     @modal.method()
     def reason(self, image_b64: str, prompt: Optional[str] = None, object_type: Optional[str] = None) -> dict:
-        """Run reasoning on a base64-encoded JPEG.
+        """Run reasoning on a base64-encoded JPEG with MolmoPoint for direct point extraction.
 
         If object_type is provided, it will be injected into the prompt as [OBJECT_TYPE].
-        Returns dict with raw response + timing. Parsing is done by the caller.
+        Returns dict with extracted points + raw response + timing.
         """
         from PIL import Image
         import torch
@@ -247,31 +193,83 @@ class PorchVision:
         ]
 
         t0 = time.time()
-        inputs = self.processor.apply_chat_template(
-            messages,
-            tokenize=True,
-            add_generation_prompt=True,
-            return_tensors="pt",
-            return_dict=True,
-            padding=True,
-        )
-        inputs = {k: v.to(self.model.device) for k, v in inputs.items()}
-
-        with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
-            output = self.model.generate(
-                **inputs,
-                max_new_tokens=300,
-                do_sample=False,
+        # MolmoPoint: request pointing metadata for coordinate extraction
+        try:
+            inputs = self.processor.apply_chat_template(
+                messages,
+                tokenize=True,
+                add_generation_prompt=True,
+                return_tensors="pt",
+                return_dict=True,
+                padding=True,
+                return_pointing_metadata=True,
             )
+            metadata = inputs.pop("metadata")
+            inputs = {k: v.to(self.model.device) for k, v in inputs.items()}
+            print(f"[MolmoPoint] Input IDs shape: {inputs['input_ids'].shape}")
 
-        prompt_len = inputs["input_ids"].size(1)
-        generated_tokens = output[0, prompt_len:]
-        text = self.processor.decode(generated_tokens, skip_special_tokens=True).strip()
+            with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+                output = self.model.generate(
+                    **inputs,
+                    logits_processor=self.model.build_logit_processor_from_inputs(inputs),
+                    max_new_tokens=300,
+                )
+
+            print(f"[MolmoPoint] Output shape: {output.shape}")
+            input_token_count = inputs["input_ids"].size(1)
+            output_token_count = output.shape[1]
+            print(f"[MolmoPoint] Input tokens: {input_token_count}, Output tokens: {output_token_count}")
+
+            if output_token_count <= input_token_count:
+                print(f"[MolmoPoint] WARNING: Model generated {output_token_count - input_token_count} new tokens (or negative!)")
+
+            generated_tokens = output[:, input_token_count:]
+            print(f"[MolmoPoint] Generated tokens shape: {generated_tokens.shape}")
+            print(f"[MolmoPoint] Raw token IDs (first 50): {generated_tokens[0, :min(50, generated_tokens.shape[1])].tolist()}")
+
+            # Decode to see actual tokens
+            try:
+                sample_text = processor.decode(generated_tokens[0])
+                print(f"[MolmoPoint] Decoded sample (first 100 chars): {sample_text[:100]}")
+            except Exception as e:
+                print(f"[MolmoPoint] Decode failed: {e}")
+
+            # MolmoPoint: extract points from special tokens (keep special tokens for point decoding)
+            generated_text = self.processor.post_process_image_text_to_text(
+                generated_tokens,
+                skip_special_tokens=False,
+                clean_up_tokenization_spaces=False
+            )[0]
+            print(f"[MolmoPoint] Generated text length: {len(generated_text)}, content: '{generated_text[:300]}'")
+
+            # Extract pixel coordinates from generated tokens
+            if len(generated_text) > 0:
+                print(f"[MolmoPoint] Metadata keys: {list(metadata.keys())}")
+                points = self.model.extract_image_points(
+                    generated_text,
+                    metadata["token_pooling"],
+                    metadata["subpatch_mapping"],
+                    metadata["image_sizes"]
+                )
+                print(f"[MolmoPoint] Extracted {len(points)} points: {points}")
+            else:
+                print(f"[MolmoPoint] WARNING: Generated text is empty, skipping point extraction")
+                points = []
+        except Exception as e:
+            print(f"[MolmoPoint] ERROR during inference: {e}")
+            import traceback
+            traceback.print_exc()
+            points = []
+            generated_text = ""
+
         latency_ms = (time.time() - t0) * 1000
 
         return {
-            "raw_response": text,
+            "points": points,  # List of [object_id, image_num, x, y]
+            "raw_response": generated_text,
             "latency_ms": round(latency_ms, 1),
+            "image_width": img.width,
+            "image_height": img.height,
         }
 
 
@@ -292,11 +290,11 @@ def porch_endpoint(payload: dict) -> dict:
 @app.function(image=image)
 @modal.fastapi_endpoint(method="POST")
 def dropped_object_endpoint(payload: dict) -> dict:
-    """HTTPS endpoint for dropped object grasp planning.
+    """HTTPS endpoint for dropped object grasp planning with MolmoPoint.
     POST {"image_b64": "<base64 jpeg>", "object_type": "<object name>", "prompt": "<optional custom prompt>"}
 
     object_type: Required. The object to grasp (banana, phone, mug, etc.)
-    Returns location, surface, obstacles, grasp point, approach angle, and confidence.
+    Returns pixel coordinates for grasp point, bounding box, and reasoning.
     """
     image_b64 = payload.get("image_b64")
     object_type = payload.get("object_type")
@@ -311,16 +309,42 @@ def dropped_object_endpoint(payload: dict) -> dict:
     vision = PorchVision()
     result = vision.reason.remote(image_b64, prompt, object_type)
 
-    # Parse the dropped object specific JSON response
-    detection = parse_dropped_object_response(result["raw_response"])
+    # MolmoPoint returns direct pixel coordinates as list of [object_id, image_num, x, y]
+    points = result.get("points", [])
+    raw_response = result.get("raw_response", "")
+    img_width = result.get("image_width", 640)
+    img_height = result.get("image_height", 480)
+
+    # Also try to parse reasoning from raw response for backward compatibility
+    detection = parse_dropped_object_response(raw_response)
+
+    # Extract grasp point: use first point if available, otherwise default to center
+    grasp_point = None
+    if points and len(points) > 0:
+        # points format: [[object_id, image_num, x, y], ...]
+        # Use the first point as grasp location
+        grasp_point = [int(points[0][2]), int(points[0][3])]
+
+    # Estimate bounding box from points if multiple points available
+    bbox = None
+    if points and len(points) >= 2:
+        # If we have 2+ points, treat as opposite corners of bounding box
+        x_coords = [p[2] for p in points[:2]]
+        y_coords = [p[3] for p in points[:2]]
+        bbox = [min(x_coords), min(y_coords), max(x_coords), max(y_coords)]
+    elif grasp_point:
+        # Fallback: estimate 80x80 box around grasp point
+        gx, gy = grasp_point
+        bbox = [max(0, gx - 40), max(0, gy - 40), min(img_width - 1, gx + 40), min(img_height - 1, gy + 40)]
 
     return {
-        "object_type": detection.object_type,
+        "object_type": object_type,
+        "grasp_point": grasp_point,
+        "bounding_box": bbox,
+        "points": points,  # Raw point data from MolmoPoint
         "location": detection.location,
         "surface_type": detection.surface_type,
         "obstacles": detection.obstacles,
-        "grasp_point": detection.grasp_point,
-        "approach_angle": getattr(detection, "approach_angle", ""),
         "confidence": detection.confidence,
         "reasoning": detection.reasoning,
         "latency_ms": result["latency_ms"],

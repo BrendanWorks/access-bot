@@ -1,0 +1,170 @@
+================================================================================
+  APRILTAG QUICK ASSEMBLY GUIDE - Porch Patrol Robot
+================================================================================
+
+Location: data/apriltags/
+Date: May 24, 2026
+
+================================================================================
+  STEP 1: PRINT (5 min)
+================================================================================
+
+1. Open: apriltags.pdf
+2. Print settings:
+   ✓ Scale: 100% (Actual Size) ← CRITICAL
+   ✓ Paper: White, 8.5" x 11"
+   ✓ Quality: Normal or Best
+   ✓ Color: B&W or Color (both work)
+3. Result: 6 pages, one tag per page
+4. Check: Tags should be exactly 5cm × 5cm (measure with ruler)
+
+================================================================================
+  STEP 2: CUT & PREPARE (10 min)
+================================================================================
+
+For each of 6 tags:
+1. Cut along white border edges (keep border intact)
+2. Result: 5cm × 5cm square with black tag + white border
+3. (OPTIONAL) Laminate using self-adhesive sheets:
+   - Protects from damage
+   - Improves flatness for detection
+   - Recommended if you have laminating sheets
+
+================================================================================
+  STEP 3: ASSIGN TAGS TO OBJECTS
+================================================================================
+
+Tag 0 → Prescription Bottle A     (PRIMARY DEMO TARGET)
+Tag 1 → Prescription Bottle B
+Tag 2 → Keys
+Tag 3 → Remote Control
+Tag 4 → Coffee Mug
+Tag 5 → Package/Delivery Box
+
+================================================================================
+  STEP 4: ATTACH TO OBJECTS (20 min)
+================================================================================
+
+For each object:
+
+1. CLEAN the surface:
+   - Remove dust, oil, fingerprints
+   - Use dry cloth
+
+2. POSITION the tag:
+   - Attach flat to object surface
+   - Must be perpendicular to robot camera
+   - 90° flat, not bent or creased
+
+3. SECURE the tag:
+   - Use strong tape (Scotch, Gorilla tape, packing tape)
+   - Or use contact cement / spray adhesive
+   - Ensure all corners stay flat (no curling)
+
+IMPORTANT:
+- Avoid reflective or glossy surfaces (use matte areas if possible)
+- Keep tag centered on object
+- Don't fold or crease the tag
+
+================================================================================
+  STEP 5: TEST DETECTION (5 min)
+================================================================================
+
+1. Place tagged object in front of Orbbec depth camera
+   (Orbbec must be connected to Jetson)
+
+2. Run test script:
+   python3 test_apriltag_detection.py --camera
+
+3. Expected output:
+   🎯 AprilTag Detected:
+     Tag ID:            0
+     Confidence:        0.92 (0.0-1.0)
+     Pixel position:    (640, 360)
+
+4. Success criteria:
+   ✓ Tag detected (any ID)
+   ✓ Confidence > 0.8
+   ✓ Pixel position is center (~640, 360)
+
+5. If test fails:
+   - Check tag is flat and perpendicular
+   - Verify printed at 100% scale (5cm × 5cm)
+   - Improve lighting (tags need good visibility)
+   - Clean camera lens
+
+================================================================================
+  SPEED BENEFIT
+================================================================================
+
+With AprilTag:    <100ms  (detection only)
+Without AprilTag: ~13.5s  (full Molmo pipeline)
+Speedup:          218×    FASTER!
+
+================================================================================
+  TROUBLESHOOTING
+================================================================================
+
+Problem: "No tags detected"
+→ Measure tag size (should be exactly 5cm × 5cm)
+→ Check lighting (bright, not backlit)
+→ Verify tag is flat and facing camera
+→ Try closer to camera (within 1 meter)
+
+Problem: "Tag detected but position is wrong"
+→ Camera calibration may be off (estimate ~500px focal length)
+→ Verify image resolution is 1280×720
+→ Ensure tag is perfectly flat
+
+Problem: "Detection works but then stops"
+→ Clean camera lens (dust reduces range)
+→ Improve lighting
+→ Check object angle (keep perpendicular)
+
+================================================================================
+  MATERIALS CHECKLIST
+================================================================================
+
+Required:
+  ✓ apriltags.pdf (print)
+  ✓ Scissors
+  ✓ Strong tape (Scotch, Gorilla, packing tape)
+  ✓ Objects to tag (bottles, keys, remote, mug, box)
+
+Optional but recommended:
+  ✓ Laminating sheets (self-adhesive)
+  ✓ Ruler (to verify 5cm size)
+  ✓ Contact cement or spray adhesive (for better hold)
+
+================================================================================
+  TIME ESTIMATE
+================================================================================
+
+Print:        5 minutes
+Cut:          10 minutes
+Assign tags:  (included in setup)
+Attach:       20 minutes (4-5 min per object)
+Test:         5 minutes
+────────────────────────
+TOTAL:        ~40 minutes
+
+================================================================================
+  HELPFUL LINKS (in repo)
+================================================================================
+
+Full guide:     data/apriltags/PRINTING_GUIDE.md
+Test script:    test_apriltag_detection.py
+Technical ref:  APRILTAG_INTEGRATION.md
+
+================================================================================
+  DONE! ✅
+================================================================================
+
+Once all 6 tags are attached and tested, robot is ready for:
+- Autonomous object retrieval
+- Grasp planning
+- Speed testing (218× faster with tags vs without)
+
+Questions? See PRINTING_GUIDE.md for troubleshooting.
+
+Generated: May 24, 2026
