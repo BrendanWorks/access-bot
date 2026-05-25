@@ -1,14 +1,19 @@
-"""Modal app: Molmo2-ER-4B inference endpoint for porch security reasoning.
+"""Modal inference endpoints: Porch security reasoning + dropped object grasp planning.
+
+Models:
+- MolmoPoint-8B: Outputs pixel coordinates [x, y] for precise grasp point localization
+- Used for dropped object retrieval: "Point to the [OBJECT_TYPE]" → [x, y]
 
 Deploy:
     modal deploy modal_app/inference.py
 
 Quick test (uses Modal's local entrypoint):
-    modal run modal_app/inference.py::main --image-path data/test_images/example.jpg
+    modal run modal_app/inference.py::main --image-path data/test_images/example.jpg --mode dropped-object --object-type mug
 
 Test the deployed HTTP endpoint:
-    export PORCH_ENDPOINT_URL=https://...modal.run
-    python scripts/test_inference.py data/test_images/example.jpg
+    curl -X POST https://...modal.run/dropped_object \\
+      -H "Content-Type: application/json" \\
+      -d '{"image_b64": "...", "object_type": "mug"}'
 """
 
 import base64

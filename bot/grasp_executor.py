@@ -1,6 +1,9 @@
-"""Grasp execution logic: Convert Molmo2-ER outputs to servo commands.
+"""Grasp execution logic: Convert MolmoPoint outputs to servo commands.
 
-Bridges semantic grasp descriptions (from Molmo2-ER) to concrete servo angles.
+MolmoPoint outputs special tokens that decode to pixel coordinates [x, y],
+eliminating unreliable text parsing and bounding box defaults.
+
+For details, see AUTONOMY_README.md § MolmoPoint Integration.
 """
 
 from typing import Tuple
@@ -57,25 +60,22 @@ def parse_grasp_point(
     apriltag_center_pixel_x: float,
     apriltag_center_pixel_y: float,
 ) -> Tuple[int, int]:
-    """Convert Molmo2-ER grasp description to pixel coordinates.
+    """LEGACY: Convert semantic description to pixel coordinates.
 
-    For a demo with an AprilTag on the target object:
-    The grasp target is always near the tag center. Molmo describes
-    semantic location ("handle", "body", "side"), but for the demo,
-    we use the tag center as the grasp point.
+    MolmoPoint now outputs direct pixel coordinates [x, y] from the inference
+    endpoint, eliminating the need for text parsing. This function is retained
+    for compatibility but is no longer the primary grasp point source.
+
+    See modal_app/inference.py::dropped_object_endpoint() for current flow.
 
     Args:
-        molmo_grasp_description: String like "handle grip", "body center", etc.
+        molmo_grasp_description: (ignored) Previously used for text parsing
         apriltag_center_pixel_x: Tag center X in image coordinates
         apriltag_center_pixel_y: Tag center Y in image coordinates
 
     Returns:
         (pixel_x, pixel_y) tuple for servo pan/tilt control
-
-    For the demo, this just returns the tag center. In production,
-    you'd parse the Molmo description and offset from tag center.
     """
-    # For demo: trust the tag. Tag is on the bottle, grasp point is tag center.
     return (int(apriltag_center_pixel_x), int(apriltag_center_pixel_y))
 
 
