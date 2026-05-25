@@ -1,3 +1,6 @@
+<img width="608" height="253" alt="image" src="https://github.com/user-attachments/assets/67ca918a-dd7c-4ebd-973c-e17e8c95078e" />
+
+
 # Real robots. Real problems. Real AI.
 
 A robot that picks things up off the floor for people with disabilities.
