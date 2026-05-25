@@ -353,6 +353,44 @@ def simulate_grasp():
         "message": result.message
     })
 
+@app.route("/api/servo/open", methods=["POST"])
+def servo_open():
+    """Open gripper (claw to 180°)"""
+    log_event("INPUT", "User pressed: OPEN GRIPPER")
+
+    result = robot.open_gripper()
+
+    log_event("OUTPUT", f"Gripper: {result.message}")
+
+    return jsonify({
+        "status": "ok" if result.success else "error",
+        "message": result.message
+    })
+
+@app.route("/api/servo/close", methods=["POST"])
+def servo_close():
+    """Close gripper (claw to 0°)"""
+    log_event("INPUT", "User pressed: CLOSE GRIPPER")
+
+    if robot._has_arduino:
+        try:
+            success = robot._arduino.close_claw()
+            message = "Gripper closed" if success else "Failed to close gripper"
+        except Exception as e:
+            success = False
+            message = f"Error: {e}"
+    else:
+        log_event("MOCK", "Gripper closed (mock mode)")
+        success = True
+        message = "Gripper closed (mock mode)"
+
+    log_event("OUTPUT", message)
+
+    return jsonify({
+        "status": "ok" if success else "error",
+        "message": message
+    })
+
 @app.route("/api/simulate/reset", methods=["POST"])
 def simulate_reset():
     """Reset simulation"""

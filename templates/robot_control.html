@@ -287,6 +287,39 @@
             box-shadow: 0 0 12px rgba(255, 100, 100, 0.3);
         }
 
+        /* Claw Control Grid */
+        .claw-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 6px;
+        }
+
+        .claw-btn {
+            padding: 8px;
+            border: 2px solid rgba(200, 100, 255, 0.4);
+            background: rgba(200, 100, 255, 0.1);
+            border-radius: 6px;
+            color: #d77eff;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .claw-btn:hover {
+            background: rgba(200, 100, 255, 0.25);
+            border-color: rgba(200, 100, 255, 0.8);
+            transform: translateY(-2px);
+            box-shadow: 0 0 12px rgba(200, 100, 255, 0.3);
+        }
+
+        .claw-btn:active {
+            transform: translateY(0);
+            background: rgba(200, 100, 255, 0.4);
+        }
+
         /* Detect Button */
         .detect-btn {
             width: 100%;
@@ -673,6 +706,15 @@
             </div>
 
             <div class="control-section">
+                <div class="control-label">Gripper</div>
+                <div class="claw-grid">
+                    <button class="claw-btn" id="clawOpenBtn" title="Open claw">Open</button>
+                    <button class="claw-btn" id="clawNeutralBtn" title="Neutral position">Neutral</button>
+                    <button class="claw-btn" id="clawCloseBtn" title="Close claw">Close</button>
+                </div>
+            </div>
+
+            <div class="control-section">
                 <button class="detect-btn" id="detectBtn">🔍 Detect</button>
             </div>
 
@@ -938,6 +980,56 @@
                     console.error('Move error:', error);
                 }
             });
+        });
+
+        // ===== CLAW CONTROLS =====
+        const clawOpenBtn = document.getElementById('clawOpenBtn');
+        const clawCloseBtn = document.getElementById('clawCloseBtn');
+        const clawNeutralBtn = document.getElementById('clawNeutralBtn');
+
+        clawOpenBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            try {
+                await fetch('/api/command/claw', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'open' })
+                });
+                clawOpenBtn.style.transform = 'scale(0.95)';
+                setTimeout(() => { clawOpenBtn.style.transform = 'scale(1)'; }, 100);
+            } catch (error) {
+                console.error('Claw open error:', error);
+            }
+        });
+
+        clawCloseBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            try {
+                await fetch('/api/command/claw', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'close' })
+                });
+                clawCloseBtn.style.transform = 'scale(0.95)';
+                setTimeout(() => { clawCloseBtn.style.transform = 'scale(1)'; }, 100);
+            } catch (error) {
+                console.error('Claw close error:', error);
+            }
+        });
+
+        clawNeutralBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            try {
+                await fetch('/api/command/claw', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'neutral' })
+                });
+                clawNeutralBtn.style.transform = 'scale(0.95)';
+                setTimeout(() => { clawNeutralBtn.style.transform = 'scale(1)'; }, 100);
+            } catch (error) {
+                console.error('Claw neutral error:', error);
+            }
         });
 
         // ===== DETECT BUTTON =====

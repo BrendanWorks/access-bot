@@ -21,8 +21,7 @@ from enum import Enum
 import time
 from typing import Optional, Tuple
 
-from .servo_controller import ServoController
-from .motor_controller import DriveTrain
+from .arduino_unified import ArduinoUnified
 from .config import CONFIG
 
 
@@ -121,50 +120,22 @@ class RobotController:
         self.position_x = 0.5
         self.position_y = 0.8
 
-        # Hardware availability
-        self._has_gpio = HAS_GPIO
-        self._has_servo = False
-        self._has_motors = False
+        # Hardware availability (unified: Arduino handles both motors and servo)
+        self._has_arduino = False
 
-        # Hardware objects
-        self._servo = None
-        self._drivetrain = None
+        # Hardware object (single connection for motors + servo)
+        self._arduino = None
 
-        # Initialize servo controller
-        if self._has_gpio:
-            try:
-                self._servo = ServoController(
-                    pan_pin=pan_pin,
-                    gripper_pin=gripper_pin,
-                    verbose=verbose,
-                )
-                self._has_servo = True
-                if self.verbose:
-                    print("[robot] Servo controller initialized (real GPIO)")
-            except Exception as e:
-                if self.verbose:
-                    print(f"[robot] Servo init failed, using mock: {e}")
-                self._has_servo = False
-        else:
-            if self.verbose:
-                print("[robot] No Jetson.GPIO available, servo in mock mode")
-
-        # Initialize drive train (4-motor controller)
+        # Initialize unified Arduino controller (motors + servo on same /dev/ttyACM0)
         try:
-            self._drivetrain = DriveTrain(
-                left_front_pin=left_front_pin,
-                left_rear_pin=left_rear_pin,
-                right_front_pin=right_front_pin,
-                right_rear_pin=right_rear_pin,
-                verbose=verbose,
-            )
-            self._has_motors = True
+            self._arduino = ArduinoUnified()
+            self._has_arduino = True
             if self.verbose:
-                print("[robot] Drive train initialized (4-motor controller)")
+                print("[robot] Unified Arduino controller initialized (motors + servo)")
         except Exception as e:
             if self.verbose:
-                print(f"[robot] Drive train init failed, using mock: {e}")
-            self._has_motors = False
+                print(f"[robot] Arduino init failed, using mock: {e}")
+            self._has_arduino = False
 
     def move_forward(self, speed: float = 0.5) -> MovementCommand:
         """Move robot forward."""
@@ -179,13 +150,15 @@ class RobotController:
 
         self.mode = RobotMode.MOVING
 
-        # Call drive train (real GPIO on Jetson, mock on laptop)
-        if self._drivetrain:
-            drive_result = self._drivetrain.move_forward(speed=speed)
+        # Send motor command via Arduino
+        message = ""
+        if self._has_arduino:
+            success = self._arduino.move_forward()
+            message = "Moving forward" if success else "Forward command failed"
         else:
             if self.verbose:
                 print(f"[robot:mock] forward speed={speed:.1%}")
-            drive_result = None
+            message = f"Moving forward at {speed:.1%} speed (mock)"
 
         # Update position estimate (0-1 normalized canvas)
         move_distance = 0.05 * speed
@@ -196,7 +169,7 @@ class RobotController:
             direction="forward",
             estimated_x=self.position_x,
             estimated_y=self.position_y,
-            message=drive_result.message if drive_result else f"Moving forward at {speed:.1%} speed",
+            message=message,
         )
 
     def move_backward(self, speed: float = 0.5) -> MovementCommand:
@@ -212,13 +185,15 @@ class RobotController:
 
         self.mode = RobotMode.MOVING
 
-        # Call drive train (real GPIO on Jetson, mock on laptop)
-        if self._drivetrain:
-            drive_result = self._drivetrain.move_backward(speed=speed)
+        # Send motor command via Arduino
+        message = ""
+        if self._has_arduino:
+            success = self._arduino.move_backward()
+            message = "Moving backward" if success else "Backward command failed"
         else:
             if self.verbose:
                 print(f"[robot:mock] backward speed={speed:.1%}")
-            drive_result = None
+            message = f"Moving backward at {speed:.1%} speed (mock)"
 
         # Update position estimate (0-1 normalized canvas)
         move_distance = 0.05 * speed
@@ -229,7 +204,7 @@ class RobotController:
             direction="back",
             estimated_x=self.position_x,
             estimated_y=self.position_y,
-            message=drive_result.message if drive_result else f"Moving backward at {speed:.1%} speed",
+            message=message,
         )
 
     def move_left(self, speed: float = 0.5) -> MovementCommand:
@@ -245,13 +220,15 @@ class RobotController:
 
         self.mode = RobotMode.MOVING
 
-        # Call drive train (real GPIO on Jetson, mock on laptop)
-        if self._drivetrain:
-            drive_result = self._drivetrain.turn_left(speed=speed)
+        # Send motor command via Arduino
+        message = ""
+        if self._has_arduino:
+            success = self._arduino.turn_left()
+            message = "Turning left" if success else "Left turn command failed"
         else:
             if self.verbose:
                 print(f"[robot:mock] left speed={speed:.1%}")
-            drive_result = None
+            message = f"Moving left at {speed:.1%} speed (mock)"
 
         # Update position estimate (0-1 normalized canvas)
         move_distance = 0.05 * speed
@@ -262,7 +239,7 @@ class RobotController:
             direction="left",
             estimated_x=self.position_x,
             estimated_y=self.position_y,
-            message=drive_result.message if drive_result else f"Moving left at {speed:.1%} speed",
+            message=message,
         )
 
     def move_right(self, speed: float = 0.5) -> MovementCommand:
@@ -278,13 +255,15 @@ class RobotController:
 
         self.mode = RobotMode.MOVING
 
-        # Call drive train (real GPIO on Jetson, mock on laptop)
-        if self._drivetrain:
-            drive_result = self._drivetrain.turn_right(speed=speed)
+        # Send motor command via Arduino
+        message = ""
+        if self._has_arduino:
+            success = self._arduino.turn_right()
+            message = "Turning right" if success else "Right turn command failed"
         else:
             if self.verbose:
                 print(f"[robot:mock] right speed={speed:.1%}")
-            drive_result = None
+            message = f"Moving right at {speed:.1%} speed (mock)"
 
         # Update position estimate (0-1 normalized canvas)
         move_distance = 0.05 * speed
@@ -295,31 +274,33 @@ class RobotController:
             direction="right",
             estimated_x=self.position_x,
             estimated_y=self.position_y,
-            message=drive_result.message if drive_result else f"Moving right at {speed:.1%} speed",
+            message=message,
         )
 
     def stop(self) -> MovementCommand:
         """Stop all movement."""
         self.mode = RobotMode.IDLE
 
-        # Call drive train (real GPIO on Jetson, mock on laptop)
-        if self._drivetrain:
-            drive_result = self._drivetrain.stop()
+        # Send stop command via Arduino
+        message = ""
+        if self._has_arduino:
+            success = self._arduino.stop()
+            message = "Robot stopped" if success else "Stop command failed"
         else:
             if self.verbose:
                 print(f"[robot:mock] stop → position=({self.position_x:.2f}, {self.position_y:.2f})")
-            drive_result = None
+            message = "Robot stopped (mock)"
 
         return MovementCommand(
             success=True,
             direction="stop",
             estimated_x=self.position_x,
             estimated_y=self.position_y,
-            message=drive_result.message if drive_result else "Robot stopped",
+            message=message,
         )
 
     def open_gripper(self) -> GraspCommand:
-        """Open gripper fully (no pan, no close).
+        """Open gripper fully (claw to 180°).
 
         Returns:
             GraspCommand with success status
@@ -330,16 +311,18 @@ class RobotController:
                 message="Emergency stop active",
             )
 
-        if self._has_servo:
+        if self._has_arduino:
             try:
-                self._servo.gripper_open()
+                success = self._arduino.open_claw()
                 if self.verbose:
                     print("[robot] Gripper opened")
                 return GraspCommand(
-                    success=True,
-                    message="Gripper opened",
+                    success=success,
+                    message="Gripper opened" if success else "Failed to open gripper",
                 )
             except Exception as e:
+                if self.verbose:
+                    print(f"[robot] Servo error: {e}")
                 return GraspCommand(
                     success=False,
                     message=f"Servo error: {e}",
@@ -357,14 +340,14 @@ class RobotController:
         grasp_point: Optional[dict] = None,
         approach_angle: Optional[float] = None,
     ) -> GraspCommand:
-        """Execute grasp sequence using servo controller.
+        """Execute grasp sequence using Arduino servo controller.
 
         Args:
-            grasp_point: Dict with 'x', 'y' pixel coordinates
-            approach_angle: Approach angle in degrees (optional)
+            grasp_point: Dict with 'x', 'y' pixel coordinates (optional, for logging)
+            approach_angle: Approach angle in degrees (optional, for logging)
 
         Returns:
-            GraspCommand with success status and servo result
+            GraspCommand with success status
         """
         if self.emergency_stopped:
             return GraspCommand(
@@ -377,23 +360,37 @@ class RobotController:
 
         self.mode = RobotMode.GRASPING
 
-        if self._has_servo:
+        if self._has_arduino:
             try:
-                # Real servo control
-                servo_result = self._servo.execute_grasp_sequence(
-                    grasp_point=grasp_point,
-                    approach_angle=approach_angle,
-                )
+                if self.verbose:
+                    print(f"[robot] Starting grasp sequence")
+                    print(f"  grasp_point: x={grasp_point.get('x', 640)}, y={grasp_point.get('y', 360)}")
+                    if approach_angle:
+                        print(f"  approach_angle: {approach_angle:.1f}°")
+
+                # Execute grasp: approach → close → retract → open
+                self._arduino.move_servo(90)  # Approach position
+                time.sleep(0.3)
+
+                self._arduino.close_claw()  # Close
+                time.sleep(0.5)
+
+                self._arduino.open_claw()  # Retract/open
+                time.sleep(0.3)
 
                 self.mode = RobotMode.IDLE
 
+                if self.verbose:
+                    print(f"  [robot] Grasp sequence complete\n")
+
                 return GraspCommand(
-                    success=servo_result.success,
-                    servo_result=servo_result,
-                    message=servo_result.message,
+                    success=True,
+                    message="Grasp sequence completed",
                 )
             except Exception as e:
                 self.mode = RobotMode.IDLE
+                if self.verbose:
+                    print(f"[robot] Servo error: {e}")
                 return GraspCommand(
                     success=False,
                     message=f"Servo error: {e}",
@@ -423,9 +420,14 @@ class RobotController:
         self.mode = RobotMode.EMERGENCY_STOPPED
 
         # Stop motors
-        if self._has_motors:
-            if self.verbose:
-                print("[robot:pwm] EMERGENCY STOP - all motors disabled")
+        if self._has_arduino:
+            try:
+                self._arduino.stop()
+                if self.verbose:
+                    print("[robot] EMERGENCY STOP - all motors disabled")
+            except Exception as e:
+                if self.verbose:
+                    print(f"[robot] Emergency stop error: {e}")
         else:
             if self.verbose:
                 print("[robot:mock] EMERGENCY STOP - all motors disabled")
@@ -462,16 +464,17 @@ class RobotController:
             "emergency_stopped": self.emergency_stopped,
             "position_x": self.position_x,
             "position_y": self.position_y,
-            "has_servo": self._has_servo,
-            "has_motors": self._has_motors,
+            "has_arduino": self._has_arduino,
         }
 
     def cleanup(self):
         """Clean up hardware resources."""
-        if self._servo:
-            self._servo.cleanup()
-        if self._drivetrain:
-            self._drivetrain.cleanup()
+        if self._arduino:
+            try:
+                self._arduino.close()
+            except Exception as e:
+                if self.verbose:
+                    print(f"[robot] Error closing Arduino: {e}")
         if self.verbose:
             print("[robot] Cleanup complete")
 

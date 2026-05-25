@@ -1,0 +1,369 @@
+/*
+ * AccessBot Motor + Servo Controller - Arduino Mega2560
+ *
+ * COMBINED firmware for controlling BOTH:
+ * - Four drive motors (front-left, front-right, rear-left, rear-right)
+ * - Gripper servo (Swaytail claw)
+ *
+ * All commands on single serial connection (9600 baud):
+ *
+ * MOTOR COMMANDS (3 speed levels each):
+ *   move_forward_slow/normal/fast
+ *   move_backward_slow/normal/fast
+ *   turn_left_slow/normal/fast
+ *   turn_right_slow/normal/fast
+ *   stop
+ *
+ * SERVO COMMANDS:
+ *   S0:XXX    - Move servo to angle XXX (0-180)
+ *   PING      - Test connection
+ *
+ * RESPONSES:
+ *   OK        - Motor command executed
+ *   OK:S0:XXX - Servo moved to angle
+ *   ERROR:... - Command failed
+ *   PONG      - Connection test response
+ *   READY     - Startup complete
+ */
+
+#include <Servo.h>
+
+// ============================================================================
+// MOTOR PINS (Mecanum robot with 4 motors)
+// ============================================================================
+
+#define speedPinR 9    // Front Right PWM
+#define RightMotorDirPin1  22   // Front Right dir pin 1
+#define RightMotorDirPin2  24   // Front Right dir pin 2
+#define LeftMotorDirPin1  26    // Front Left dir pin 1
+#define LeftMotorDirPin2  28    // Front Left dir pin 2
+#define speedPinL 10   // Front Left PWM
+
+#define speedPinRB 11   // Rear Right PWM
+#define RightMotorDirPin1B  5    // Rear Right dir pin 1
+#define RightMotorDirPin2B 6     // Rear Right dir pin 2
+#define LeftMotorDirPin1B 7      // Rear Left dir pin 1
+#define LeftMotorDirPin2B 8      // Rear Left dir pin 2
+#define speedPinLB 12   // Rear Left PWM
+
+// ============================================================================
+// SERVO PINS (Gripper)
+// ============================================================================
+
+#define PAN_PIN 2       // Gripper servo on pin 2 (PWM)
+#define SERVO_MIN_ANGLE 0
+#define SERVO_MAX_ANGLE 180
+#define SERVO_NEUTRAL 90
+
+// ============================================================================
+// MOTOR SPEED LEVELS
+// ============================================================================
+
+#define SPEED_SLOW 60
+#define SPEED_NORMAL 130
+#define SPEED_FAST 220
+
+#define TURN_SPEED_SLOW 50
+#define TURN_SPEED_NORMAL 100
+#define TURN_SPEED_FAST 180
+
+// ============================================================================
+// SERVO OBJECT
+// ============================================================================
+
+Servo gripperServo;
+int gripperAngle = SERVO_NEUTRAL;
+
+// ============================================================================
+// SERIAL COMMAND BUFFER
+// ============================================================================
+
+#define BUFFER_SIZE 32
+char commandBuffer[BUFFER_SIZE];
+int bufferIndex = 0;
+
+// ============================================================================
+// MOTOR CONTROL FUNCTIONS (from m2_motor_controller.ino)
+// ============================================================================
+
+void go_advance(int speed) {
+  RL_fwd(speed);
+  RR_fwd(speed);
+  FR_fwd(speed);
+  FL_fwd(speed);
+}
+
+void go_back(int speed) {
+  RL_bck(speed);
+  RR_bck(speed);
+  FR_bck(speed);
+  FL_bck(speed);
+}
+
+void left_turn(int speed) {
+  RL_bck(0);
+  RR_fwd(speed);
+  FR_fwd(speed);
+  FL_bck(0);
+}
+
+void right_turn(int speed) {
+  RL_fwd(speed);
+  RR_bck(0);
+  FR_bck(0);
+  FL_fwd(speed);
+}
+
+void FR_fwd(int speed) {
+  digitalWrite(RightMotorDirPin1, LOW);
+  digitalWrite(RightMotorDirPin2, HIGH);
+  analogWrite(speedPinR, speed);
+}
+
+void FR_bck(int speed) {
+  digitalWrite(RightMotorDirPin1, HIGH);
+  digitalWrite(RightMotorDirPin2, LOW);
+  analogWrite(speedPinR, speed);
+}
+
+void FL_fwd(int speed) {
+  digitalWrite(LeftMotorDirPin1, LOW);
+  digitalWrite(LeftMotorDirPin2, HIGH);
+  analogWrite(speedPinL, speed);
+}
+
+void FL_bck(int speed) {
+  digitalWrite(LeftMotorDirPin1, HIGH);
+  digitalWrite(LeftMotorDirPin2, LOW);
+  analogWrite(speedPinL, speed);
+}
+
+void RR_fwd(int speed) {
+  digitalWrite(RightMotorDirPin1B, LOW);
+  digitalWrite(RightMotorDirPin2B, HIGH);
+  analogWrite(speedPinRB, speed);
+}
+
+void RR_bck(int speed) {
+  digitalWrite(RightMotorDirPin1B, HIGH);
+  digitalWrite(RightMotorDirPin2B, LOW);
+  analogWrite(speedPinRB, speed);
+}
+
+void RL_fwd(int speed) {
+  digitalWrite(LeftMotorDirPin1B, LOW);
+  digitalWrite(LeftMotorDirPin2B, HIGH);
+  analogWrite(speedPinLB, speed);
+}
+
+void RL_bck(int speed) {
+  digitalWrite(LeftMotorDirPin1B, HIGH);
+  digitalWrite(LeftMotorDirPin2B, LOW);
+  analogWrite(speedPinLB, speed);
+}
+
+void stop_Stop() {
+  analogWrite(speedPinLB, 0);
+  analogWrite(speedPinRB, 0);
+  analogWrite(speedPinL, 0);
+  analogWrite(speedPinR, 0);
+}
+
+void init_GPIO() {
+  pinMode(RightMotorDirPin1, OUTPUT);
+  pinMode(RightMotorDirPin2, OUTPUT);
+  pinMode(speedPinL, OUTPUT);
+  pinMode(LeftMotorDirPin1, OUTPUT);
+  pinMode(LeftMotorDirPin2, OUTPUT);
+  pinMode(speedPinR, OUTPUT);
+  pinMode(RightMotorDirPin1B, OUTPUT);
+  pinMode(RightMotorDirPin2B, OUTPUT);
+  pinMode(speedPinLB, OUTPUT);
+  pinMode(LeftMotorDirPin1B, OUTPUT);
+  pinMode(LeftMotorDirPin2B, OUTPUT);
+  pinMode(speedPinRB, OUTPUT);
+  stop_Stop();
+}
+
+// ============================================================================
+// COMMAND PROCESSING
+// ============================================================================
+
+void processCommand(char* cmd) {
+  // Trim whitespace
+  int len = strlen(cmd);
+  while (len > 0 && (cmd[len-1] == '\n' || cmd[len-1] == '\r' || cmd[len-1] == ' ')) {
+    cmd[--len] = '\0';
+  }
+
+  // ========== MOTOR COMMANDS ==========
+  if (strcmp(cmd, "move_forward_slow") == 0) {
+    go_advance(SPEED_SLOW);
+    Serial.println("OK");
+    return;
+  }
+  else if (strcmp(cmd, "move_forward_normal") == 0 || strcmp(cmd, "move_forward") == 0) {
+    go_advance(SPEED_NORMAL);
+    Serial.println("OK");
+    return;
+  }
+  else if (strcmp(cmd, "move_forward_fast") == 0) {
+    go_advance(SPEED_FAST);
+    Serial.println("OK");
+    return;
+  }
+  else if (strcmp(cmd, "move_backward_slow") == 0) {
+    go_back(SPEED_SLOW);
+    Serial.println("OK");
+    return;
+  }
+  else if (strcmp(cmd, "move_backward_normal") == 0 || strcmp(cmd, "move_backward") == 0) {
+    go_back(SPEED_NORMAL);
+    Serial.println("OK");
+    return;
+  }
+  else if (strcmp(cmd, "move_backward_fast") == 0) {
+    go_back(SPEED_FAST);
+    Serial.println("OK");
+    return;
+  }
+  else if (strcmp(cmd, "turn_left_slow") == 0) {
+    left_turn(TURN_SPEED_SLOW);
+    Serial.println("OK");
+    return;
+  }
+  else if (strcmp(cmd, "turn_left_normal") == 0 || strcmp(cmd, "turn_left") == 0) {
+    left_turn(TURN_SPEED_NORMAL);
+    Serial.println("OK");
+    return;
+  }
+  else if (strcmp(cmd, "turn_left_fast") == 0) {
+    left_turn(TURN_SPEED_FAST);
+    Serial.println("OK");
+    return;
+  }
+  else if (strcmp(cmd, "turn_right_slow") == 0) {
+    right_turn(TURN_SPEED_SLOW);
+    Serial.println("OK");
+    return;
+  }
+  else if (strcmp(cmd, "turn_right_normal") == 0 || strcmp(cmd, "turn_right") == 0) {
+    right_turn(TURN_SPEED_NORMAL);
+    Serial.println("OK");
+    return;
+  }
+  else if (strcmp(cmd, "turn_right_fast") == 0) {
+    right_turn(TURN_SPEED_FAST);
+    Serial.println("OK");
+    return;
+  }
+  else if (strcmp(cmd, "stop") == 0) {
+    stop_Stop();
+    Serial.println("OK");
+    return;
+  }
+
+  // ========== SERVO COMMANDS ==========
+  else if (strcmp(cmd, "PING") == 0) {
+    Serial.println("PONG");
+    return;
+  }
+  // Simple servo aliases for testing
+  else if (strcmp(cmd, "OPEN") == 0) {
+    gripperAngle = 0;
+    gripperServo.write(0);
+    Serial.println("OK:OPEN");
+    return;
+  }
+  else if (strcmp(cmd, "CLOSE") == 0) {
+    gripperAngle = 180;
+    gripperServo.write(180);
+    Serial.println("OK:CLOSE");
+    return;
+  }
+  else if (strcmp(cmd, "NEUTRAL") == 0) {
+    gripperAngle = 90;
+    gripperServo.write(90);
+    Serial.println("OK:NEUTRAL");
+    return;
+  }
+  else if (strcmp(cmd, "STOP") == 0 || strcmp(cmd, "SERVO_STOP") == 0) {
+    // Stop servo by holding current position (no-op, servo maintains angle)
+    Serial.println("OK:STOP");
+    return;
+  }
+
+  // Handle servo commands: S0:XXX (angle control)
+  else if (cmd[0] == 'S' && cmd[1] == '0' && cmd[2] == ':') {
+    int angle = -1;
+    int parseResult = sscanf(&cmd[3], "%d", &angle);
+
+    if (parseResult != 1) {
+      Serial.print("ERROR:BadFormat:");
+      Serial.println(cmd);
+      return;
+    }
+
+    if (angle < SERVO_MIN_ANGLE || angle > SERVO_MAX_ANGLE) {
+      Serial.print("ERROR:InvalidAngle:");
+      Serial.println(angle);
+      return;
+    }
+
+    // Move servo
+    gripperAngle = angle;
+    gripperServo.write(angle);
+    Serial.print("OK:S0:");
+    Serial.println(angle);
+    return;
+  }
+
+  // Unknown command
+  Serial.print("ERROR:unknown_command:");
+  Serial.println(cmd);
+}
+
+// ============================================================================
+// SETUP
+// ============================================================================
+
+void setup() {
+  // Initialize motors
+  init_GPIO();
+
+  // Initialize servo
+  gripperServo.attach(PAN_PIN);
+  gripperServo.write(SERVO_NEUTRAL);
+  delay(500);
+
+  // Initialize serial
+  Serial.begin(9600);
+  Serial.println("READY");
+}
+
+// ============================================================================
+// MAIN LOOP
+// ============================================================================
+
+void loop() {
+  if (Serial.available() > 0) {
+    char inChar = Serial.read();
+
+    // Newline signals end of command
+    if (inChar == '\n' || inChar == '\r') {
+      if (bufferIndex > 0) {
+        commandBuffer[bufferIndex] = '\0';
+        processCommand(commandBuffer);
+        bufferIndex = 0;
+      }
+    }
+    // Add character to buffer
+    else if (bufferIndex < BUFFER_SIZE - 1) {
+      commandBuffer[bufferIndex++] = inChar;
+    }
+    else {
+      Serial.println("ERROR:buffer_overflow");
+      bufferIndex = 0;
+    }
+  }
+}

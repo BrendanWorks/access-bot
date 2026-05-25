@@ -226,6 +226,55 @@ def move_command():
         "motor_status": motor_status
     })
 
+@app.route("/api/command/claw", methods=["POST"])
+def claw_command():
+    """Handle claw/gripper commands: open, close, neutral"""
+    global motor_controller, motor_controller_available
+
+    data = request.get_json()
+    action = data.get("action")  # open, close, neutral
+
+    if action not in ["open", "close", "neutral"]:
+        return jsonify({"error": f"Unknown claw action: {action}"}), 400
+
+    # Map action to Arduino command
+    arduino_command_map = {
+        "open": "OPEN",      # 0° - closes the gripper (paradoxical but correct per hardware)
+        "close": "CLOSE",    # 180° - opens the gripper physically
+        "neutral": "NEUTRAL" # 90° - neutral position
+    }
+
+    arduino_cmd = arduino_command_map[action]
+
+    if motor_controller_available:
+        try:
+            # Send servo command directly via serial
+            motor_controller.serial.write((arduino_cmd + "\r\n").encode())
+            response = motor_controller.serial.readline().decode().strip()
+
+            print(f"✓ Claw {action}: {response}")
+
+            return jsonify({
+                "status": "ok",
+                "action": action,
+                "message": f"Claw {action}",
+                "response": response
+            })
+        except Exception as e:
+            print(f"⚠ Claw error for {action}: {e}")
+            return jsonify({
+                "status": "error",
+                "action": action,
+                "error": f"Claw controller error: {e}"
+            }), 500
+    else:
+        print(f"[SIM] Claw {action}")
+        return jsonify({
+            "status": "ok",
+            "action": action,
+            "message": f"Claw {action} (simulated)"
+        })
+
 @app.route("/api/command/emergency-stop", methods=["POST"])
 def emergency_stop():
     """Emergency stop - cuts all power to motors"""

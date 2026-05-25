@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Swaytail Grip Servo Control</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 500px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .control-section {
+            margin-bottom: 30px;
+        }
+
+        .section-title {
+            color: #555;
+            font-weight: 600;
+            margin-bottom: 15px;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .button-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .button-group.full {
+            grid-template-columns: 1fr;
+        }
+
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-open {
+            background: #4CAF50;
+            color: white;
+        }
+
+        .btn-open:hover {
+            background: #45a049;
+        }
+
+        .btn-close {
+            background: #f44336;
+            color: white;
+        }
+
+        .btn-close:hover {
+            background: #da190b;
+        }
+
+        .btn-neutral {
+            background: #2196F3;
+            color: white;
+        }
+
+        .btn-neutral:hover {
+            background: #0b7dda;
+        }
+
+        .btn-stop {
+            background: #ff9800;
+            color: white;
+        }
+
+        .btn-stop:hover {
+            background: #e68900;
+        }
+
+        .status-box {
+            background: #f5f5f5;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 20px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            color: #333;
+            min-height: 60px;
+        }
+
+        .status-label {
+            color: #666;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .status-text {
+            color: #333;
+            word-break: break-all;
+        }
+
+        .status-success {
+            color: #4CAF50;
+            font-weight: 600;
+        }
+
+        .status-error {
+            color: #f44336;
+            font-weight: 600;
+        }
+
+        .angle-display {
+            background: white;
+            border: 2px solid #667eea;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            margin: 15px 0;
+        }
+
+        .angle-value {
+            font-size: 36px;
+            color: #667eea;
+            font-weight: bold;
+        }
+
+        .angle-label {
+            color: #666;
+            font-size: 12px;
+            margin-top: 5px;
+        }
+
+        .custom-angle {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        input[type="range"] {
+            flex: 1;
+            height: 6px;
+            border-radius: 3px;
+            background: linear-gradient(to right, #f44336, #ff9800, #4CAF50);
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+
+        .angle-input {
+            width: 70px;
+            padding: 8px;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            text-align: center;
+        }
+
+        .btn-move {
+            flex: 0;
+            padding: 8px 16px;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            background: #667eea;
+            animation: pulse 1.5s infinite;
+            margin-left: 5px;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 Swaytail Claw</h1>
+        <p class="subtitle">Grip Servo Control Panel</p>
+
+        <!-- Quick Controls -->
+        <div class="control-section">
+            <div class="section-title">Quick Controls</div>
+            <div class="button-group">
+                <button class="btn-close" onclick="moveServo(0)">Close (0°)</button>
+                <button class="btn-neutral" onclick="moveServo(90)">Neutral (90°)</button>
+            </div>
+            <div class="button-group">
+                <button class="btn-open" onclick="moveServo(180)">Open (180°)</button>
+                <button class="btn-stop" onclick="stopServo()">STOP</button>
+            </div>
+        </div>
+
+        <!-- Current Angle Display -->
+        <div class="angle-display">
+            <div class="angle-value" id="currentAngle">--</div>
+            <div class="angle-label">Current Position</div>
+        </div>
+
+        <!-- Custom Angle Control -->
+        <div class="control-section">
+            <div class="section-title">Custom Angle</div>
+            <div class="custom-angle">
+                <input type="range" id="angleSlider" min="0" max="180" value="90" oninput="updateAngleDisplay()">
+                <input type="number" id="angleInput" min="0" max="180" value="90" class="angle-input">
+                <button class="btn-neutral btn-move" onclick="moveToCustomAngle()">Move</button>
+            </div>
+        </div>
+
+        <!-- Status -->
+        <div class="status-box">
+            <div class="status-label">Status</div>
+            <div class="status-text" id="status">Ready</div>
+        </div>
+    </div>
+
+    <script>
+        const angleSlider = document.getElementById('angleSlider');
+        const angleInput = document.getElementById('angleInput');
+        const statusDiv = document.getElementById('status');
+        const currentAngleDiv = document.getElementById('currentAngle');
+
+        // Sync slider and input
+        angleSlider.addEventListener('input', () => {
+            angleInput.value = angleSlider.value;
+            updateAngleDisplay();
+        });
+
+        angleInput.addEventListener('change', () => {
+            if (angleInput.value < 0) angleInput.value = 0;
+            if (angleInput.value > 180) angleInput.value = 180;
+            angleSlider.value = angleInput.value;
+            updateAngleDisplay();
+        });
+
+        function updateAngleDisplay() {
+            currentAngleDiv.textContent = angleSlider.value + '°';
+        }
+
+        function setStatus(message, isError = false) {
+            statusDiv.innerHTML = message;
+            if (isError) {
+                statusDiv.className = 'status-text status-error';
+            } else {
+                statusDiv.className = 'status-text status-success';
+            }
+        }
+
+        async function moveServo(angle) {
+            setStatus(`Moving to ${angle}°<span class="loading"></span>`);
+
+            try {
+                const response = await fetch(`/api/servo/move/${angle}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    currentAngleDiv.textContent = angle + '°';
+                    angleSlider.value = angle;
+                    angleInput.value = angle;
+                    setStatus(`✓ ${data.message}`);
+                } else {
+                    setStatus(`✗ Error: ${data.error}`, true);
+                }
+            } catch (error) {
+                setStatus(`✗ Connection error: ${error.message}`, true);
+            }
+        }
+
+        function moveToCustomAngle() {
+            const angle = parseInt(angleInput.value);
+            if (isNaN(angle) || angle < 0 || angle > 180) {
+                setStatus('✗ Invalid angle (0-180)', true);
+                return;
+            }
+            moveServo(angle);
+        }
+
+        async function stopServo() {
+            setStatus('Halting servo<span class="loading"></span>');
+
+            try {
+                const response = await fetch('/api/servo/stop', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    setStatus('✓ Servo halted');
+                } else {
+                    setStatus(`✗ Error: ${data.error}`, true);
+                }
+            } catch (error) {
+                setStatus(`✗ Connection error: ${error.message}`, true);
+            }
+        }
+
+        // Initialize
+        updateAngleDisplay();
+        setStatus('Ready');
+    </script>
+</body>
+</html>
