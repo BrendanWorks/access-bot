@@ -57,12 +57,12 @@ def log_event(level: str, message: str):
 # Automatically detects real hardware (Jetson) or mock mode (laptop)
 robot = RobotController(verbose=True)
 
-# Initialize camera (falls back to mock mode on laptop)
+# Initialize camera (falls back to mock mode on laptop or if hardware unavailable)
 try:
     camera = Camera()
 except Exception as e:
-    print(f"[app] Camera init failed: {e}, using mock")
-    camera = Camera()  # Uses mock mode automatically
+    print(f"[app] Camera init failed: {e}, using mock mode")
+    camera = Camera(force_mock=True)  # Force mock mode since hardware unavailable
 
 # =============================================================================
 # Simulation State

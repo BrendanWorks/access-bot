@@ -29,8 +29,8 @@ def _gst_pipeline() -> str:
 
 
 class Camera:
-    def __init__(self, use_csi: bool = True, device_index: int = 0):
-        self._mock = CONFIG.mock_hardware or not HAS_CV2
+    def __init__(self, use_csi: bool = True, device_index: int = 0, force_mock: bool = False):
+        self._mock = CONFIG.mock_hardware or not HAS_CV2 or force_mock
         self._cap: Optional["cv2.VideoCapture"] = None
         if not self._mock:
             if use_csi:
