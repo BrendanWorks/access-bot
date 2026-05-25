@@ -62,25 +62,8 @@ The goal is to show that open-source AI models, deployed carefully on constraine
 ### Architecture
 
 
-```
-┌──────────────────────┐    Image (base64)    ┌────────────────────────┐
-│  Bot                 │  ────────────────►   │  Modal (A100-40GB)     │
-│  Jetson Orin Nano 8G │                      │                        │
-│  • RGB camera (CSI)  │  Stage 0: AprilTag   │  Stage 1: Molmo-7B-D   │
-│  • Depth camera      │  detection (<100ms)  │  (60-270s first run,    │
-│    (Orbec Astra Pro) │  ↓ if no tags        │   60-62s warm)         │
-│  • motors (4x TT)    │                      │  ↓                      │
-│  • pan-tilt servos   │                      │  Stage 2: Molmo2-ER    │
-│  • gripper (2x servo)│                      │  (10-11s, grasp plan)  │
-│  • audio + LEDs      │                      │  ↓                      │
-│  • safety interlock  │                      │  Stage 3: MolmoPoint   │
-│                      │  ◄────────────────   │  (1.7-2.0s, grasp [x,y])│
-│                      │    Result JSON       │                        │
-│                      │    + [x, y] coords   │  Fallback: Claude Opus │
-└──────────────────────┘    HTTPS/REST        │  (deprecated)          │
-    ⚡ Depth sampling      Servo pan/tilt     └────────────────────────┘
-    at grasp point       command sent
-```
+<img width="1408" height="768" alt="image" src="https://github.com/user-attachments/assets/e1475879-c2c3-4d4c-9aa4-b331c0faef0b" />
+
 
 ### Performance (Verified May 2026)
 
