@@ -248,17 +248,16 @@ def claw_command():
 
     if motor_controller_available:
         try:
-            # Send servo command directly via serial
-            motor_controller.serial.write((arduino_cmd + "\r\n").encode())
-            response = motor_controller.serial.readline().decode().strip()
+            # Send servo command using the motor controller's _send_command method
+            result = motor_controller._send_command(arduino_cmd)
 
-            print(f"✓ Claw {action}: {response}")
+            print(f"✓ Claw {action}: {result.status.value} - {result.message}")
 
             return jsonify({
                 "status": "ok",
                 "action": action,
                 "message": f"Claw {action}",
-                "response": response
+                "motor_status": result.status.value
             })
         except Exception as e:
             print(f"⚠ Claw error for {action}: {e}")
