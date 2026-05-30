@@ -39,6 +39,15 @@ try:
     motor_controller = MotorController(port="/dev/ttyACM0", timeout=5.0)
     motor_controller_available = True
     print("✓ Motor controller connected on /dev/ttyACM0")
+
+    # Safety startup: clear any stuck state
+    try:
+        motor_controller.stop()
+        motor_controller._send_command("NEUTRAL")
+        print("✓ Safety startup: motors stopped, claw neutralized")
+    except Exception as e:
+        print(f"⚠ Safety startup issue: {e}")
+
 except Exception as e:
     print(f"⚠ Motor controller unavailable: {e}")
     print("  Web UI will still work, but movement commands will log only (no motor execution)")
@@ -230,6 +239,10 @@ def move_command():
 def claw_command():
     """Handle claw/gripper commands: open, close, neutral"""
     global motor_controller, motor_controller_available
+
+    # Check emergency stop status
+    if control_state.emergency_stopped:
+        return jsonify({"error": "Emergency stop active"}), 423
 
     data = request.get_json()
     action = data.get("action")  # open, close, neutral
