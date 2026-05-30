@@ -184,7 +184,16 @@
             overflow: hidden;
         }
 
-        /* Canvas Area */
+        /* Video Feeds Container */
+        .video-feeds-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 2fr 1fr;
+            gap: 12px;
+            height: 100%;
+        }
+
+        /* Canvas Area (Color Camera - Top, Full Width) */
         .canvas-container {
             position: relative;
             background: #0f1425;
@@ -192,6 +201,8 @@
             border-radius: 12px;
             overflow: hidden;
             box-shadow: 0 0 40px rgba(0, 212, 255, 0.1), inset 0 0 40px rgba(0, 212, 255, 0.05);
+            grid-column: 1 / -1;
+            grid-row: 1;
         }
 
         canvas {
@@ -199,6 +210,76 @@
             width: 100%;
             height: 100%;
             cursor: crosshair;
+        }
+
+        /* Depth Data Feed (Bottom Left) */
+        .depth-data-panel {
+            position: relative;
+            background: #0f1425;
+            border: 2px solid rgba(100, 100, 255, 0.3);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 0 40px rgba(100, 100, 255, 0.1), inset 0 0 40px rgba(100, 100, 255, 0.05);
+            grid-column: 1;
+            grid-row: 2;
+        }
+
+        #depthFeed {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #0f1425;
+        }
+
+        .depth-data-label {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #6464ff;
+            font-weight: 600;
+            background: rgba(100, 100, 255, 0.2);
+            padding: 4px 8px;
+            border-radius: 4px;
+            pointer-events: none;
+        }
+
+        /* Depth Visualization (Bottom Right) */
+        .depth-viz-panel {
+            position: relative;
+            background: #0f1425;
+            border: 2px solid rgba(100, 255, 100, 0.3);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 0 40px rgba(100, 255, 100, 0.1), inset 0 0 40px rgba(100, 255, 100, 0.05);
+            grid-column: 2;
+            grid-row: 2;
+        }
+
+        #depthVisualization {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #0f1425;
+        }
+
+        .depth-viz-label {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #64ff64;
+            font-weight: 600;
+            background: rgba(100, 255, 100, 0.2);
+            padding: 4px 8px;
+            border-radius: 4px;
+            pointer-events: none;
         }
 
         /* Controls Panel */
@@ -686,10 +767,25 @@
 
     <!-- MAIN CONTENT -->
     <div class="container">
-        <!-- CAMERA FEED + CANVAS OVERLAY -->
-        <div class="canvas-container">
-            <img id="cameraFeed" src="" alt="Camera feed" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #0f1425;">
-            <canvas id="canvas" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></canvas>
+        <!-- VIDEO FEEDS CONTAINER (3-PANEL LAYOUT) -->
+        <div class="video-feeds-container">
+            <!-- COLOR CAMERA (Top Panel) -->
+            <div class="canvas-container">
+                <img id="cameraFeed" src="" alt="Camera feed" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #0f1425;">
+                <canvas id="canvas" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></canvas>
+            </div>
+
+            <!-- DEPTH DATA (Bottom Left Panel) -->
+            <div class="depth-data-panel">
+                <div class="depth-data-label">Depth Data</div>
+                <img id="depthFeed" src="" alt="Depth feed">
+            </div>
+
+            <!-- DEPTH VISUALIZATION (Bottom Right Panel) -->
+            <div class="depth-viz-panel">
+                <div class="depth-viz-label">Depth Viz</div>
+                <img id="depthVisualization" src="" alt="Depth visualization">
+            </div>
         </div>
 
         <!-- CONTROLS PANEL -->
