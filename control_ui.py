@@ -495,7 +495,9 @@ def inference_search():
     global motor_controller, motor_controller_available
 
     try:
-        print("\n[INFERENCE] Starting SCAN-only search...")
+        import sys
+        print("\n[INFERENCE] Starting SCAN-only search...", flush=True)
+        sys.stderr.flush()
 
         # Check what classifiers are available
         molmo_endpoint = os.environ.get("MOLMO_CLASSIFIER_ENDPOINT", "")
@@ -503,9 +505,9 @@ def inference_search():
         use_molmo = bool(molmo_endpoint)
         use_claude = bool(anthropic_key)
 
-        print(f"[INFERENCE] Available classifiers:")
-        print(f"  Molmo-7B-D: {'✓' if use_molmo else '✗'} ({molmo_endpoint or 'not configured'})")
-        print(f"  Claude (fallback): {'✓' if use_claude else '✗'}")
+        print(f"[INFERENCE] Available classifiers:", flush=True)
+        print(f"  Molmo-7B-D: {'✓' if use_molmo else '✗'} ({molmo_endpoint or 'not configured'})", flush=True)
+        print(f"  Claude (fallback): {'✓' if use_claude else '✗'}", flush=True)
 
         if not use_molmo and not use_claude:
             raise RuntimeError(
