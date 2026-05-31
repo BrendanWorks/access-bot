@@ -18,6 +18,7 @@ import time
 import threading
 from dataclasses import dataclass
 from typing import Optional
+import cv2
 
 from bot.motor_controller import MotorController, CommandStatus
 from bot.video_recorder import VideoRecorder
@@ -51,6 +52,37 @@ try:
 except Exception as e:
     print(f"⚠ Motor controller unavailable: {e}")
     print("  Web UI will still work, but movement commands will log only (no motor execution)")
+
+# =============================================================================
+# Camera Capture (ConcurrentCapture for Astra Pro RGB+Depth)
+# =============================================================================
+
+concurrent_capture = None
+latest_frame = None
+latest_depth_frame = None
+
+try:
+    from concurrent_capture import ConcurrentCapture
+    concurrent_capture = ConcurrentCapture('./depth_wrapper')
+    print("✓ ConcurrentCapture RGB+Depth initialized")
+except Exception as e:
+    print(f"⚠ ConcurrentCapture unavailable: {e}")
+
+def poll_camera_frames():
+    """Non-blocking poll of RGB and depth frames from ConcurrentCapture."""
+    global concurrent_capture, latest_frame, latest_depth_frame
+
+    if concurrent_capture is None:
+        return
+
+    try:
+        rgb_frame, depth_frame = concurrent_capture.get_frames()
+        if rgb_frame is not None:
+            latest_frame = rgb_frame
+        if depth_frame is not None:
+            latest_depth_frame = depth_frame
+    except Exception as e:
+        print(f"⚠ Frame poll error: {e}")
 
 # =============================================================================
 # Video Recorder Initialization
@@ -453,19 +485,62 @@ def get_state():
         "camera_available": control_state.camera_available
     })
 
+def camera_feed_generator():
+    """Generate MJPEG frames from ConcurrentCapture."""
+    import cv2
+
+    while True:
+        try:
+            poll_camera_frames()
+
+            if latest_frame is None:
+                time.sleep(0.033)
+                continue
+
+            # Encode to JPEG
+            ret, buffer = cv2.imencode('.jpg', latest_frame)
+            if not ret:
+                time.sleep(0.033)
+                continue
+
+            frame_bytes = buffer.tobytes()
+            yield (b'--frame\r\n'
+                   b'Content-Type: image/jpeg\r\n'
+                   b'Content-Length: ' + str(len(frame_bytes)).encode() + b'\r\n\r\n'
+                   + frame_bytes + b'\r\n')
+
+            time.sleep(0.033)  # ~30 FPS
+        except Exception as e:
+            print(f"⚠ Frame generator error: {e}")
+            time.sleep(0.033)
+
+
+@app.route("/video_feed", methods=["GET"])
+def video_feed():
+    """Stream live RGB video from Astra Pro via ConcurrentCapture."""
+    return Response(camera_feed_generator(),
+                    mimetype='multipart/x-mixed-replace; boundary=frame')
+
+
 @app.route("/api/camera/frame", methods=["GET"])
 def get_camera_frame():
-    """Return a single frame from camera"""
+    """Return a single JPEG frame (non-blocking snapshot)."""
+    global latest_frame
+
+    poll_camera_frames()
+
+    if latest_frame is None:
+        return jsonify({"error": "Camera not available"}), 503
+
     try:
         import cv2
-        import numpy as np
-        frame = np.zeros((120, 160, 3), dtype=np.uint8)
-        _, jpeg = cv2.imencode('.jpg', frame)
-        return Response(jpeg.tobytes(), content_type='image/jpeg')
-    except:
-        # Return a minimal valid JPEG (1x1 gray pixel) if cv2 not available
-        jpeg_data = b'\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xdb\x00C\x00\x08\x06\x06\x07\x06\x05\x08\x07\x07\x07\t\t\x08\n\x0c\x14\r\x0c\x0b\x0b\x0c\x19\x12\x13\x0f\x14\x1d\x1a\x1f\x1e\x1d\x1a\x1c\x1c $.\' ",#\x1c\x1c(7),01444\x1f\'9=82<.342\xff\xc0\x00\x0b\x08\x00\x01\x00\x01\x01\x11\x00\xff\xc4\x00\x1f\x00\x00\x01\x05\x01\x01\x01\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\xff\xc4\x00\xb5\x10\x00\x02\x01\x03\x03\x02\x04\x03\x05\x05\x04\x04\x00\x00\x01}\x01\x02\x03\x00\x04\x11\x05\x12!1A\x06\x13Qa\x07"q\x142\x81\x91\xa1\x08#B\xb1\xc1\x15R\xd1\xf0$3br\x82\t\n\x16\x17\x18\x19\x1a%&\'()*456789:CDEFGHIJSTUVWXYZcdefghijstuvwxyz\x83\x84\x85\x86\x87\x88\x89\x8a\x92\x93\x94\x95\x96\x97\x98\x99\x9a\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xff\xda\x00\x08\x01\x01\x00\x00?\x00\xfb\xd6\xff\xd9'
-        return Response(jpeg_data, content_type='image/jpeg')
+        ret, buffer = cv2.imencode('.jpg', latest_frame)
+        if not ret:
+            return jsonify({"error": "Encode failed"}), 500
+        return Response(buffer.tobytes(), mimetype="image/jpeg")
+    except Exception as e:
+        print(f"⚠ Frame capture error: {e}")
+        return jsonify({"error": f"Frame capture failed: {e}"}), 500
 
 @app.route("/api/simulate/detect", methods=["POST"])
 def simulate_detect():
