@@ -886,6 +886,8 @@
 
         // ===== CAMERA FEED SETUP =====
         const cameraFeed = document.getElementById('cameraFeed');
+        const depthVisualization = document.getElementById('depthVisualization');
+        const depthFeed = document.getElementById('depthFeed');
 
         function updateCameraFrame() {
             // Add timestamp to bust cache and get fresh frame
@@ -893,9 +895,20 @@
             cameraFeed.src = `/api/camera/frame?t=${timestamp}`;
         }
 
+        function updateDepthFrame() {
+            // Add timestamp to bust cache and get fresh depth frame
+            const timestamp = Date.now();
+            depthVisualization.src = `/api/depth/frame?t=${timestamp}`;
+            depthFeed.src = `/api/depth/frame?t=${timestamp}`;
+        }
+
         // Update camera frame every 100ms (~10 FPS)
         setInterval(updateCameraFrame, 100);
         updateCameraFrame(); // Initial frame
+
+        // Update depth frames every 100ms (~10 FPS)
+        setInterval(updateDepthFrame, 100);
+        updateDepthFrame(); // Initial frame
 
         // ===== CANVAS SETUP =====
         function resizeCanvas() {
