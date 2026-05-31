@@ -284,7 +284,22 @@ class AutonomyStateMachine:
             self.scan_result = self.inference.classify_and_grasp(jpeg_bytes)
 
             if not self.scan_result:
-                self._log("❌ No inference result")
+                self._log("❌ No inference result (classify_and_grasp returned None)")
+                self._enter_state(AutonomyState.ERROR)
+                return
+
+            # Log full inference result for debugging
+            self._log(f"📊 Inference result received:")
+            self._log(f"   success: {self.scan_result.success}")
+            self._log(f"   object_type: {self.scan_result.object_type}")
+            self._log(f"   confidence: {self.scan_result.confidence}")
+            self._log(f"   source: {self.scan_result.source}")
+            self._log(f"   grasp_pixel_x: {self.scan_result.grasp_pixel_x}")
+            self._log(f"   grasp_pixel_y: {self.scan_result.grasp_pixel_y}")
+            self._log(f"   approach_angle_degrees: {self.scan_result.approach_angle_degrees}")
+
+            if not self.scan_result.success:
+                self._log(f"❌ Inference failed: {self.scan_result.message}")
                 self._enter_state(AutonomyState.ERROR)
                 return
 

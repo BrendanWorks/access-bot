@@ -530,9 +530,13 @@ def inference_search():
                 control_state.status_message = "Scanning for objects..."
             else:
                 # SCAN complete, stop stepping
+                print(f"[INFERENCE] SCAN state exited: {sm.state.value}")
                 break
 
             time.sleep(0.05)
+
+        print(f"[INFERENCE] Completed {step} steps, final state: {sm.state.value}")
+        print(f"[INFERENCE] Scan result: {sm.scan_result}")
 
         # Cleanup
         sm.cleanup()
