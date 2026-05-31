@@ -71,23 +71,24 @@ class DroppedObjectResult:
     grasp_point: str
     """Recommended gripper approach (e.g., 'handle grip')."""
 
-    grasp_pixel_x: Optional[float] = None
-    """Grasp point X coordinate in pixels (0-1280, from MolmoPoint)."""
-
-    grasp_pixel_y: Optional[float] = None
-    """Grasp point Y coordinate in pixels (0-720, from MolmoPoint)."""
-
     approach_angle: str
     """Direction to approach from (e.g., 'front-on, slightly angled')."""
-
-    approach_angle_degrees: Optional[float] = None
-    """Approach angle in degrees (from Molmo2-ER)."""
 
     reasoning: str
     """Why this grasp strategy was chosen."""
 
     latency_ms: float
     """Total round-trip time in milliseconds."""
+
+    # Optional fields (must come after required fields)
+    grasp_pixel_x: Optional[float] = None
+    """Grasp point X coordinate in pixels (0-1280, from MolmoPoint)."""
+
+    grasp_pixel_y: Optional[float] = None
+    """Grasp point Y coordinate in pixels (0-720, from MolmoPoint)."""
+
+    approach_angle_degrees: Optional[float] = None
+    """Approach angle in degrees (from Molmo2-ER)."""
 
     source: str = "molmo"
     """Pipeline source: 'apriltag' (Stage 0, <100ms), 'molmo' (Molmo-7B-D primary, ~70-280s), or 'claude' (deprecated fallback, ~13-15s)."""
