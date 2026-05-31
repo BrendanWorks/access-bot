@@ -589,6 +589,69 @@ def get_depth_frame():
         traceback.print_exc()
         return jsonify({"error": f"Depth capture failed: {e}"}), 500
 
+@app.route("/api/depth/data", methods=["GET"])
+def get_depth_data():
+    """Return raw depth data as JSON with statistics and grid."""
+    import numpy as np
+    global latest_depth_frame
+
+    poll_camera_frames()
+
+    if latest_depth_frame is None:
+        return jsonify({"error": "Depth not available"}), 503
+
+    try:
+        depth_map = latest_depth_frame.depth_map  # uint16, mm
+
+        # Get valid depth values (non-zero)
+        valid_depths = depth_map[depth_map > 0]
+
+        if len(valid_depths) == 0:
+            return jsonify({
+                "frame_id": latest_depth_frame.frame_id,
+                "timestamp_ms": latest_depth_frame.timestamp_ms,
+                "shape": depth_map.shape,
+                "valid_pixels": 0,
+                "statistics": None,
+                "grid": None,
+                "center_depth_mm": None
+            })
+
+        # Statistics
+        stats = {
+            "min_mm": int(np.min(valid_depths)),
+            "max_mm": int(np.max(valid_depths)),
+            "mean_mm": float(np.mean(valid_depths)),
+            "median_mm": float(np.median(valid_depths)),
+            "std_mm": float(np.std(valid_depths))
+        }
+
+        # Center depth
+        h, w = depth_map.shape
+        center_y, center_x = h // 2, w // 2
+        center_depth = int(depth_map[center_y, center_x])
+
+        # Subsample depth grid (every 16 pixels) for readability
+        grid = depth_map[::16, ::16].astype(int).tolist()
+
+        return jsonify({
+            "frame_id": latest_depth_frame.frame_id,
+            "timestamp_ms": latest_depth_frame.timestamp_ms,
+            "shape": [h, w],
+            "valid_pixels": int(len(valid_depths)),
+            "statistics": stats,
+            "center_depth_mm": center_depth,
+            "grid_subsampled": {
+                "spacing_pixels": 16,
+                "values": grid
+            }
+        })
+    except Exception as e:
+        print(f"⚠ Depth data error: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": f"Depth data failed: {e}"}), 500
+
 @app.route("/api/simulate/detect", methods=["POST"])
 def simulate_detect():
     """Simulate object detection (for demo)"""
