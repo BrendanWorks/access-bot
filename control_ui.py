@@ -542,6 +542,53 @@ def get_camera_frame():
         print(f"⚠ Frame capture error: {e}")
         return jsonify({"error": f"Frame capture failed: {e}"}), 500
 
+
+@app.route("/api/depth/frame", methods=["GET"])
+def get_depth_frame():
+    """Return colorized depth map as JPEG (blue=close, red=far)."""
+    import numpy as np
+    global latest_depth_frame
+
+    poll_camera_frames()
+
+    if latest_depth_frame is None:
+        return jsonify({"error": "Depth not available"}), 503
+
+    try:
+        depth_map = latest_depth_frame.depth_map
+
+        # Find valid depth values (non-zero)
+        valid_depths = depth_map[depth_map > 0]
+
+        if len(valid_depths) == 0:
+            # No valid depth data, return black frame
+            black_frame = np.zeros((depth_map.shape[0], depth_map.shape[1], 3), dtype=np.uint8)
+            ret, buffer = cv2.imencode('.jpg', black_frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            return Response(buffer.tobytes(), mimetype='image/jpeg')
+
+        # Normalize using 2nd-98th percentile for better contrast
+        p2 = np.percentile(valid_depths, 2)
+        p98 = np.percentile(valid_depths, 98)
+
+        # Clamp and scale to 0-255
+        depth_normalized = np.clip(depth_map, p2, p98)
+        depth_normalized = ((depth_normalized - p2) / (p98 - p2) * 255).astype(np.uint8)
+
+        # Apply TURBO colormap (blue=close, red=far)
+        depth_colored = cv2.applyColorMap(depth_normalized, cv2.COLORMAP_TURBO)
+
+        # Encode as JPEG
+        ret, buffer = cv2.imencode('.jpg', depth_colored, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if not ret:
+            return jsonify({"error": "Encode failed"}), 500
+
+        return Response(buffer.tobytes(), mimetype='image/jpeg')
+    except Exception as e:
+        print(f"⚠ Depth frame error: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": f"Depth capture failed: {e}"}), 500
+
 @app.route("/api/simulate/detect", methods=["POST"])
 def simulate_detect():
     """Simulate object detection (for demo)"""
