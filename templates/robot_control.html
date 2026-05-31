@@ -226,11 +226,43 @@
         }
 
         #depthFeed {
-            display: block;
+            display: none;
+        }
+
+        #depthDataDisplay {
             width: 100%;
             height: 100%;
-            object-fit: contain;
-            background: #0f1425;
+            overflow-y: auto;
+            padding: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 10px;
+            color: #6496ff;
+            line-height: 1.4;
+        }
+
+        .depth-stat-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 4px 0;
+            border-bottom: 1px solid rgba(100, 150, 255, 0.1);
+        }
+
+        .depth-stat-label {
+            font-weight: 600;
+            color: #64c8ff;
+        }
+
+        .depth-stat-value {
+            color: #a8d4ff;
+            font-weight: 500;
+        }
+
+        .depth-grid-section {
+            margin-top: 12px;
+            border-top: 1px solid rgba(100, 150, 255, 0.2);
+            padding-top: 8px;
+            font-size: 8px;
+            line-height: 1.2;
         }
 
         .depth-data-label {
@@ -246,6 +278,7 @@
             padding: 4px 8px;
             border-radius: 4px;
             pointer-events: none;
+            z-index: 10;
         }
 
         /* Depth Visualization (Bottom Right) */
@@ -810,6 +843,7 @@
             <div class="depth-data-panel">
                 <div class="depth-data-label">Depth Data</div>
                 <img id="depthFeed" src="" alt="Depth feed">
+                <div id="depthDataDisplay"></div>
             </div>
 
             <!-- DEPTH VISUALIZATION (Bottom Right) -->
@@ -929,6 +963,7 @@
         const cameraFeed = document.getElementById('cameraFeed');
         const depthVisualization = document.getElementById('depthVisualization');
         const depthFeed = document.getElementById('depthFeed');
+        const depthDataDisplay = document.getElementById('depthDataDisplay');
 
         function updateCameraFrame() {
             // Add timestamp to bust cache and get fresh frame
@@ -940,7 +975,71 @@
             // Add timestamp to bust cache and get fresh depth frame
             const timestamp = Date.now();
             depthVisualization.src = `/api/depth/frame?t=${timestamp}`;
-            // depthFeed left empty for now - reserved for raw depth data display
+        }
+
+        function updateDepthData() {
+            // Fetch and display raw depth statistics and grid
+            fetch('/api/depth/data')
+                .then(r => r.json())
+                .then(data => {
+                    if (data.error) {
+                        depthDataDisplay.innerHTML = '<div style="padding: 12px; color: #ff6464;">Error: ' + data.error + '</div>';
+                        return;
+                    }
+
+                    const stats = data.statistics || {};
+                    const grid = data.grid_subsampled?.values || [];
+
+                    let html = `
+                        <div class="depth-stat-row">
+                            <span class="depth-stat-label">Frame:</span>
+                            <span class="depth-stat-value">${data.frame_id}</span>
+                        </div>
+                        <div class="depth-stat-row">
+                            <span class="depth-stat-label">Valid:</span>
+                            <span class="depth-stat-value">${data.valid_pixels}/${data.shape[0] * data.shape[1]}</span>
+                        </div>
+                        <div class="depth-stat-row">
+                            <span class="depth-stat-label">Min:</span>
+                            <span class="depth-stat-value">${stats.min_mm || '—'}mm</span>
+                        </div>
+                        <div class="depth-stat-row">
+                            <span class="depth-stat-label">Max:</span>
+                            <span class="depth-stat-value">${stats.max_mm || '—'}mm</span>
+                        </div>
+                        <div class="depth-stat-row">
+                            <span class="depth-stat-label">Mean:</span>
+                            <span class="depth-stat-value">${stats.mean_mm ? stats.mean_mm.toFixed(1) : '—'}mm</span>
+                        </div>
+                        <div class="depth-stat-row">
+                            <span class="depth-stat-label">Median:</span>
+                            <span class="depth-stat-value">${stats.median_mm ? stats.median_mm.toFixed(1) : '—'}mm</span>
+                        </div>
+                        <div class="depth-stat-row">
+                            <span class="depth-stat-label">StdDev:</span>
+                            <span class="depth-stat-value">${stats.std_mm ? stats.std_mm.toFixed(1) : '—'}mm</span>
+                        </div>
+                        <div class="depth-stat-row">
+                            <span class="depth-stat-label">Center:</span>
+                            <span class="depth-stat-value">${data.center_depth_mm}mm</span>
+                        </div>
+                    `;
+
+                    if (grid.length > 0) {
+                        html += '<div class="depth-grid-section"><strong>Grid:</strong><br/>';
+                        grid.forEach((row, i) => {
+                            const rowStr = row.map(v => v === 0 ? '·' : v).join(' ');
+                            html += rowStr + '<br/>';
+                        });
+                        html += '</div>';
+                    }
+
+                    depthDataDisplay.innerHTML = html;
+                })
+                .catch(err => {
+                    depthDataDisplay.innerHTML = '<div style="padding: 12px; color: #ff6464;">Error loading depth data</div>';
+                    console.error('Depth data error:', err);
+                });
         }
 
         // Update camera frame every 100ms (~10 FPS)
@@ -950,6 +1049,10 @@
         // Update depth frames every 100ms (~10 FPS)
         setInterval(updateDepthFrame, 100);
         updateDepthFrame(); // Initial frame
+
+        // Update depth data every 200ms (slower than images)
+        setInterval(updateDepthData, 200);
+        updateDepthData(); // Initial fetch
 
         // ===== CANVAS SETUP =====
         function resizeCanvas() {
