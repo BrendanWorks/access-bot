@@ -568,7 +568,11 @@ def inference_search():
                 "state": sm.state.value,
                 "object_type": sm.scan_result.object_type,
                 "confidence": sm.scan_result.confidence,
+                "source": sm.scan_result.source,
                 "apriltag_detected": sm.scan_result.source == "apriltag",
+                "grasp_pixel_x": sm.scan_result.grasp_pixel_x,
+                "grasp_pixel_y": sm.scan_result.grasp_pixel_y,
+                "approach_angle_degrees": sm.scan_result.approach_angle_degrees,
                 "message": f"Detected {sm.scan_result.object_type}"
             })
         else:

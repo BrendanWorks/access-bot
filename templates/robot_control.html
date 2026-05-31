@@ -1471,7 +1471,8 @@
                             resultsPanel.style.display = 'block';
                             document.getElementById('resultsObjectType').innerHTML = `<strong>Object:</strong> ${data.object_type || 'Unknown'}`;
                             document.getElementById('resultsConfidence').innerHTML = `<strong>Confidence:</strong> ${(data.confidence * 100).toFixed(1)}%`;
-                            document.getElementById('resultsSource').innerHTML = `<strong>Source:</strong> ${data.apriltag_detected ? 'AprilTag' : 'Vision'}`;
+                            const sourceLabel = {apriltag: 'AprilTag', molmo: 'Molmo-7B-D', claude: 'Claude'}[data.source] || data.source;
+                            document.getElementById('resultsSource').innerHTML = `<strong>Source:</strong> ${sourceLabel}`;
 
                             // Additional details with pixel coordinates and approach angle
                             let details = '';
