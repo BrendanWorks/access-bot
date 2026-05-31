@@ -2,6 +2,8 @@
 
 ## Status
 ✅ **Live on Jetson** — ConcurrentCapture streaming Astra Pro RGB + depth via Flask.
+✅ **Web UI integrated** — RGB feed, colorized depth, and raw depth data (numbers) live-updating in browser.
+✅ **Depth data API** — `/api/depth/data` returns real-time statistics and spatial grid (19,200 pixels available).
 
 ## Architecture
 
@@ -15,10 +17,14 @@
 Flask (control_ui.py)
   ├─ ConcurrentCapture (concurrent_capture module)
   │   ├─ RGB reader: /dev/video0 (1280×720)
-  │   └─ Depth reader: subprocess PID
-  ├─ /video_feed → camera_feed_generator() → MJPEG stream (30 FPS)
-  ├─ /api/camera/frame → single JPEG snapshot (non-blocking)
-  └─ Motor commands (unaffected by frame polling)
+  │   └─ Depth reader: subprocess PID (160×120, uint16 mm)
+  ├─ RGB Endpoints:
+  │   ├─ /video_feed → MJPEG stream (30 FPS)
+  │   └─ /api/camera/frame → JPEG snapshot
+  ├─ Depth Endpoints:
+  │   ├─ /api/depth/frame → colorized JPEG (TURBO, 160×120)
+  │   └─ /api/depth/data → JSON with stats + spatial grid
+  └─ Motor commands (unaffected by polling, no blocking)
 ```
 
 ## Endpoints
@@ -50,6 +56,64 @@ Flask (control_ui.py)
 fetch('/api/camera/frame')
   .then(r => r.blob())
   .then(blob => /* display */)
+```
+
+### `/api/depth/frame` (Colorized Depth Visualization)
+**Purpose:** Depth map as colorized JPEG (TURBO colormap: blue=close, red=far)
+
+**Response:**
+- MIME type: `image/jpeg`
+- Resolution: 160×120 pixels
+- Size: ~4KB per frame
+- Colormap: Blue (close) → Cyan → Green → Yellow → Red (far)
+- Normalization: 2nd-98th percentile for contrast
+
+**Usage (HTML):**
+```html
+<img src="/api/depth/frame" />
+```
+
+### `/api/depth/data` (Raw Depth Statistics & Grid)
+**Purpose:** Numerical depth data with statistics and spatial grid (JSON)
+
+**Response:**
+```json
+{
+  "frame_id": 4938,
+  "timestamp_ms": 1114879,
+  "shape": [120, 160],
+  "valid_pixels": 8322,
+  "statistics": {
+    "min_mm": 317,
+    "max_mm": 732,
+    "mean_mm": 473.5,
+    "median_mm": 470.0,
+    "std_mm": 91.7
+  },
+  "center_depth_mm": 0,
+  "grid_subsampled": {
+    "spacing_pixels": 16,
+    "values": [[...], [...], ...]
+  }
+}
+```
+
+**Data Format:**
+- All depths in millimeters (uint16)
+- Valid range: ~300–700mm typical
+- 0 = invalid/no-signal pixel
+- Full grid: 160×120 (19,200 pixels)
+- Subsampled grid: 10×8 (every 16 pixels for readability)
+
+**Usage (JavaScript):**
+```javascript
+fetch('/api/depth/data')
+  .then(r => r.json())
+  .then(data => {
+    console.log(`Valid: ${data.valid_pixels} pixels`);
+    console.log(`Range: ${data.statistics.min_mm}–${data.statistics.max_mm}mm`);
+    console.log(`Mean: ${data.statistics.mean_mm.toFixed(1)}mm`);
+  })
 ```
 
 ## Design Decisions

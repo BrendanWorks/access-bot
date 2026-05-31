@@ -1,4 +1,29 @@
-# Action Checklist: Deploy Depth-Only Fix
+# Action Checklist & Status Log
+
+## Recent Completions (May 31, 2026)
+
+### ✅ Web UI Depth Data Integration - COMPLETE
+- **Date:** May 31, 2026
+- **Status:** Live on Jetson (10.0.0.193:5002)
+- **What was done:**
+  - RGB camera feed: Live JPEG polling (100ms) - 640×480
+  - Colorized depth visualization: TURBO colormap (100ms) - 160×120
+  - Raw depth data display: Live statistics + spatial grid (200ms)
+    - Min/max/mean/median/stddev in millimeters
+    - Valid pixel count and frame tracking
+    - Subsampled 10×8 grid for spatial depth distribution
+  - Inference controls: Search, Retrieve, Reset buttons (placeholders)
+  - Motor control: Fully responsive during streaming (no interference verified)
+- **Endpoints:**
+  - `/api/camera/frame` → RGB JPEG
+  - `/api/depth/frame` → Colorized depth JPEG
+  - `/api/depth/data` → JSON with statistics and grid
+- **Testing:** All endpoints tested and verified working
+- **Documentation:** Updated CAMERA_INTEGRATION.md and DEPLOYMENT_READY.md
+
+---
+
+## Archive: Deploy Depth-Only Fix
 
 ## What Was Wrong
 - ❌ Wrapper tried to capture RGB+Depth, but RGB failed silently
