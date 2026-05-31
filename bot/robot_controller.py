@@ -23,6 +23,7 @@ from typing import Optional, Tuple
 
 from .arduino_unified import ArduinoUnified
 from .config import CONFIG
+from .servo_controller import _pixel_x_to_pan_angle, PAN_CENTER_ANGLE
 
 
 # ============================================================================
@@ -368,8 +369,18 @@ class RobotController:
                     if approach_angle:
                         print(f"  approach_angle: {approach_angle:.1f}°")
 
+                # Compute pan angle from grasp point X coordinate, or fall back to center
+                grasp_x = grasp_point.get('x') if grasp_point else None
+                if grasp_x is not None:
+                    pan_angle = _pixel_x_to_pan_angle(int(grasp_x))
+                else:
+                    pan_angle = PAN_CENTER_ANGLE
+
+                if self.verbose:
+                    print(f"  computed pan_angle: {pan_angle:.1f}°")
+
                 # Execute grasp: approach → close → retract → open
-                self._arduino.move_servo(90)  # Approach position
+                self._arduino.move_servo(pan_angle)  # Pan to grasp point
                 time.sleep(0.3)
 
                 self._arduino.close_claw()  # Close
@@ -402,6 +413,15 @@ class RobotController:
                 print(f"  grasp_point: x={grasp_point.get('x', 640)}, y={grasp_point.get('y', 360)}")
                 if approach_angle:
                     print(f"  approach_angle: {approach_angle:.1f}°")
+
+                # Compute pan angle from grasp point X coordinate, or fall back to center
+                grasp_x = grasp_point.get('x') if grasp_point else None
+                if grasp_x is not None:
+                    pan_angle = _pixel_x_to_pan_angle(int(grasp_x))
+                else:
+                    pan_angle = PAN_CENTER_ANGLE
+
+                print(f"  computed pan_angle: {pan_angle:.1f}°")
                 print(f"  [servo:mock] State: APPROACH")
                 print(f"  [servo:mock] State: GRASP")
                 print(f"  [servo:mock] State: RETRACT")

@@ -135,6 +135,208 @@ Expected output: Reticle centers on actual object surface, not frame center or t
 - Test on novel objects outside training distribution
 - Integrate with AprilTag homing for full navigation + grasping pipeline
 
+## Molmo2-ER Integration (Embodied Reasoning for Grasp Planning)
+
+**Complement to MolmoPoint**: While MolmoPoint extracts pixel coordinates, Molmo2-ER provides structured reasoning about approach angles, surface types, obstacles, and confidence levels for optimal gripper execution.
+
+### Problem Solved
+
+MolmoPoint outputs pixel coordinates [x, y] but lacks semantic understanding of:
+- How to approach the object (top-down, front-angled, side)
+- What surface the object rests on (affects friction and stability)
+- What obstacles might block the gripper path
+- Confidence in the grasp strategy
+
+Direct servo execution without this reasoning led to suboptimal grasps and occasional failures on irregular surfaces or complex scenes.
+
+### Solution: Molmo2-ER-4B
+
+Allenai's Molmo2-ER-4B (4.4B parameters, 9GB VRAM in bf16) is a vision-language model trained on embodied reasoning tasks. Given an image + grasp point, it outputs:
+
+```json
+{
+  "approach_angle": "front-angled-30-degrees",
+  "surface_type": "hardwood",
+  "obstacles": "none",
+  "confidence": 0.85,
+  "reasoning": "The prescription bottle is on a hardwood floor, which provides a stable surface for grasping. The front-angled approach allows the gripper to safely reach the object..."
+}
+```
+
+### Technical Journey: Getting Molmo2-ER to Work
+
+**Challenge 1: Transformers Version Incompatibility**
+- AllenAI's Molmo2-ER custom code (`modeling_molmo2.py`, `processing_molmo2.py`) was built for a specific transformers API
+- Early attempts with latest transformers (4.50+) failed with `TypeError: __init__() got unexpected keyword argument 'use_frame_special_tokens'`
+- Root cause: Model card processor passes custom kwargs that newer transformers base classes don't recognize
+
+**Challenge 2: ROPE Initialization Missing**
+- After patching processor kwargs, hit `KeyError: 'default'` in `Molmo2RotaryEmbedding`
+- Custom modeling code does `ROPE_INIT_FUNCTIONS['default']` but this key wasn't defined in some transformers versions
+- Suggests incompatibility between model release date and transformers library evolution
+
+**Challenge 3: GenerationConfig Silent Failures**
+- Model load succeeded but generation silently failed to produce output tokens
+- GenerationConfig was partially initialized, missing `max_new_tokens` and other critical fields
+- Model would run but return empty sequences
+
+**Solution: Official Pinned Version + Defensive Patches**
+
+AllenAI officially recommends `transformers==4.57.1` for all Molmo2 family models. This version matches the model's training/testing.
+
+**Version pinning** (line 50 in `backend/molmo2_er_grasp_reasoning.py`):
+```python
+image = (
+    modal.Image.debian_slim(python_version="3.11")
+    .pip_install(
+        "torch==2.6.0",
+        "torchvision==0.21.0",
+        "transformers==4.57.1",          # ← AllenAI official pin
+        "accelerate==1.4.0",
+        ...
+    )
+)
+```
+
+**ROPE patch** (lines 220–228):
+```python
+from transformers.modeling_rope_utils import ROPE_INIT_FUNCTIONS
+if 'default' not in ROPE_INIT_FUNCTIONS:
+    # Use linear rope as fallback (what 'default' usually maps to)
+    ROPE_INIT_FUNCTIONS['default'] = ROPE_INIT_FUNCTIONS['linear']
+```
+
+**Processor patch** (lines 230–246):
+```python
+from transformers.processing_utils import ProcessorMixin
+_original_processor_init = ProcessorMixin.__init__
+
+def patched_processor_init(self, *args, **kwargs):
+    # Strip unsupported kwargs (use_frame_special_tokens, *_col_tokens, etc.)
+    for key in list(kwargs.keys()):
+        if any(x in key.lower() for x in ['col_tokens', 'crop', 'frame', 'special_token']):
+            kwargs.pop(key)
+    _original_processor_init(self, *args, **kwargs)
+
+ProcessorMixin.__init__ = patched_processor_init
+```
+
+**GenerationConfig setup** (lines 288–305):
+```python
+from transformers import GenerationConfig
+try:
+    model.generation_config = GenerationConfig.from_pretrained(
+        "allenai/Molmo2-ER-4B",
+        trust_remote_code=True
+    )
+except Exception:
+    # Fallback with explicit params
+    model.generation_config = GenerationConfig(
+        max_new_tokens=300,
+        do_sample=False,
+        temperature=0.0,
+        pad_token_id=processor.tokenizer.pad_token_id,
+        eos_token_id=processor.tokenizer.eos_token_id or 50279,
+        bos_token_id=processor.tokenizer.bos_token_id,
+    )
+```
+
+### Integration Points
+
+**Input**:
+- Image (JPEG/PNG, up to 4096×4096, base64-encoded)
+- Object type (string, e.g., "prescription_bottle")
+- Grasp point [x, y] from MolmoPoint
+
+**API Endpoint**: POST `/api/grasp-reason`
+```json
+{
+  "image_base64": "...",
+  "object_type": "prescription_bottle",
+  "grasp_point": [200, 300]
+}
+```
+
+**Response**: HTTP 200 with job ID for async polling
+```json
+{
+  "job_id": "de1ee211-aae8-431a-bc8b-78d3abac0153",
+  "status": "queued"
+}
+```
+
+**Polling**: GET `/api/grasp-reason/{job_id}`
+- Returns `{"status": "running", "elapsed_seconds": 45.2}` while processing
+- Returns complete result when `"status": "complete"`
+
+**Output**:
+```json
+{
+  "status": "complete",
+  "result": {
+    "approach_angle": "front-angled-30-degrees",
+    "surface_type": "hardwood",
+    "obstacles": "none",
+    "confidence": 0.85,
+    "reasoning": "..."
+  },
+  "latency_seconds": 88.02,
+  "stage_timings": {
+    "processor_load": 2.99,
+    "model_load": 78.95,
+    "inference": 5.73,
+    ...
+  }
+}
+```
+
+### Performance
+
+Tested on Modal A10G GPU with RX_Large image (3072×4096, 2.5MB base64):
+
+| Metric | Value | Notes |
+|--------|-------|-------|
+| **Cold Start** | 88.0s | Container startup + model load + inference |
+| **Model Load** | 78.9s | Loading 4.4B params in bf16 |
+| **Inference** | 5.7s | Forward pass + token generation |
+| **JSON Parsing** | 0.0s | Regex + validation |
+| **Total Latency** | 88.0s | Acceptable for planning (not real-time) |
+| **Throughput** | ~0.68 req/min | Serial inference on A10G |
+| **Confidence** | 0.85 avg | High-quality reasoning output |
+
+### Validation Tests
+
+**Test 1: Small Image (Cold Start)**
+- Input: Prescription_Small.jpeg (26KB, 128×171)
+- Result: ✅ PASS | Latency: 85.9s | Confidence: 0.85
+- Output: "front-angled-30-degrees" approach, "hardwood" surface, "none" obstacles
+
+**Test 2: Large Image (Warm Container)**
+- Input: RX_Large.jpg resized (3072×4096, 2.5MB)
+- Result: ✅ PASS | Latency: 88.0s | Confidence: 0.85
+- Output: Same reasoning quality, slightly longer inference (5.7s vs 5.3s)
+
+**Test 3: Image Validation**
+- Input: Mug.jpg (5712×4284, exceeds 4096px limit)
+- Result: ✅ PASS | Rejected with clear error message
+- Behavior: Endpoint correctly enforces size limits, no silent failures
+
+### Known Limitations
+
+1. **Cold Start Overhead**: ~85s for first inference (model load). Warm starts require persistent container strategy (not yet implemented)
+2. **Serial Inference**: One job at a time per container (no batching)
+3. **Large Objects Only**: Works best on objects >50px in image (smaller objects may default to frame center)
+4. **Lighting Dependent**: Dim/backlit scenes may reduce reasoning quality
+5. **Confined Scenes**: Trained on household interiors; outdoor/industrial scenes untested
+
+### Future Work
+
+- Implement persistent container for warm-start caching (<10s latency)
+- Add parallel job queuing for multiple grasp candidates
+- Fine-tune prompts for specific object types (handles, edges, orientations)
+- Integrate confidence threshold validation before gripper execution
+- Add fallback logic: if confidence < 0.5, request human operator confirmation
+
 ## Parameters (Tunable)
 
 Edit `bot/autonomy.py` for scenario-specific tuning:

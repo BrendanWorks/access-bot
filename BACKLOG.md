@@ -25,10 +25,132 @@
 
 ## Inference & Deployment
 
+### Hardware Calibration & Integration (IMMEDIATE — May 30, 2026)
+**Critical path items before hardware test. Pinhole camera model + pixel coordinate fixes just deployed.**
+
+#### 1. Verify Astra Pro RGB horizontal FOV (HIGHEST PRIORITY)
+- **Task**: Measure actual horizontal FOV of RGB camera
+- **Method**: Point camera at known-width object at known distance (e.g., 1m away, measure object angle span)
+- **Acceptance**: FOV_HORIZONTAL_DEG in `bot/servo_controller.py` line 68 is verified or updated
+- **Risk**: If FOV is wrong, pinhole model will mis-pan by 5-15° per pixel, causing grasps to miss
+- **Status**: Pending physical measurement
+- **Owner**: Jetson operator
+
+#### 2. Verify pixel coordinate space alignment (CRITICAL)
+- **Task**: Confirm grasp_point['x'] from MolmoPoint is in CAMERA_WIDTH=1280 pixel space
+- **Check**: If images are resized before sending to Modal, pixel coordinates must be scaled back to 1280-wide
+- **Location**: Review `modal_app/inference.py::dropped_object_endpoint()` and MolmoPoint output
+- **Acceptance**: grasp_point['x'] values are directly usable in `_pixel_x_to_pan_angle(1280 space)`
+- **Risk**: If pixels are from resized images (e.g., 640-wide), all pan angles will be 2x off
+- **Status**: Pending code review
+- **Owner**: Code review (highest-risk item)
+
+#### 3. Verify pan servo 90° is mechanically straight ahead
+- **Task**: Command move_servo(90) and visually confirm servo is pointing forward
+- **Acceptance**: Servo visually points straight ahead
+- **Fix if needed**: Add PAN_ZERO_OFFSET constant in `servo_controller.py` if offset exists
+- **Status**: Pending hardware test
+- **Owner**: Jetson operator
+
+#### 4. Verify depth registration (OrbbecSDK wrapper)
+- **Task**: Confirm depth at RGB pixel [x, y] returns depth at correct physical point (not baseline-offset)
+- **Check**: `bot/depth_camera_orbbecsdk.py` has depth registration enabled
+- **Acceptance**: Depth sampling matches optical axis (no lateral offset)
+- **Status**: Pending verification
+- **Owner**: Jetson operator
+
+#### 5. Verify camera mount does not self-occlude gripper
+- **Task**: As robot approaches within 300mm, verify gripper does not block camera view of AprilTag
+- **Test**: Approach object, observe camera feed and AprilTag detection
+- **Acceptance**: AprilTag visible and detectable throughout approach
+- **Status**: Pending hardware test
+- **Owner**: Jetson operator
+
+#### 6. Measure camera-to-robot physical offset
+- **Task**: Measure X (forward), Y (lateral), Z (height) in mm from camera optical center to robot base center
+- **Acceptance**: Values recorded in `bot/constants.py` as CAMERA_TO_ROBOT_OFFSET_MM
+- **Use**: For future AprilTag-based odometry and gripper positioning
+- **Status**: Pending measurement
+- **Owner**: Jetson operator
+
+---
+
 ### Stage 2 Grasp Planning Timeout Resolution
 - **Issue**: Molmo2-ER endpoint intermittently times out (RX_Bottle test)
 - **Status**: Documented, needs investigation
 - **Priority**: High (production reliability)
+
+### Servo & Grasp Optimization (PRE-FILMING — May 30, 2026)
+**After basic hardware calibration passes, optimize grasp reliability and confidence.**
+
+#### 1. Wire approach angle offset into pan command
+- **Task**: parse_approach_angle() returns degrees from Molmo2-ER but is currently logged and discarded
+- **Fix**: Add approach_angle as offset to pan_angle in `robot_controller.grasp()` before move_servo()
+- **Location**: `bot/robot_controller.py::grasp()` line 375, after computing pan_angle
+- **Implementation**: `pan_angle = pan_angle + approach_angle` if approach_angle is provided
+- **Acceptance**: Gripper approaches at Molmo2-ER's computed angle, not perpendicular
+- **Status**: Pending implementation after hardware test
+- **Priority**: High (grasp success rate)
+
+#### 2. Add AprilTag-based drive distance computation
+- **Task**: Currently APPROACH state uses pure depth feedback. Add AprilTag Z pose as primary signal.
+- **Implementation**: `compute_drive_distance(tag_z_mm, standoff_mm=300)` using AprilTag Z position
+- **Reconciliation**: If depth and AprilTag distance differ by >100mm, log warning
+- **Location**: New function in `bot/autonomy.py`, called in `_step_approach()`
+- **Acceptance**: Drive stops at target distance confirmed by both depth and tag
+- **Status**: Pending implementation after calibration
+- **Priority**: High (approach reliability)
+
+#### 3. Add depth cache before 300mm blind spot
+- **Task**: APPROACH state loses valid depth below 300mm (sensor minimum range)
+- **Fix**: Cache last valid depth reading before distance drops below 350mm
+- **Use**: If live depth returns 0/invalid, use cached value for grasp verification
+- **Location**: `bot/autonomy.py::_step_grasp()` line 486-490 (is_grasp_successful check)
+- **Acceptance**: Grasp verification succeeds even if final depth is out-of-range
+- **Status**: Pending implementation
+- **Priority**: Medium (safety, avoids false failures)
+
+#### 4. Add AprilTag pose averaging
+- **Task**: Single-frame AprilTag detection is jittery. Average over 3 consecutive frames.
+- **Implementation**: SCAN state collects 3 frames before APPROACH
+- **Location**: `bot/autonomy.py::_step_scan()` line 282-313
+- **Acceptance**: Drive commands use smoothed AprilTag pose
+- **Status**: Pending implementation
+- **Priority**: Medium (jitter reduction)
+
+#### 5. Add pan angle abort condition
+- **Task**: If _pixel_x_to_pan_angle() returns a clamped value (computed angle was outside 0-180 before clamping), abort
+- **Fix**: Check if `computed_angle != final_angle` after clamping in `robot_controller.grasp()`
+- **Action**: Abort to ERROR and log "object out of pan reach"
+- **Location**: `bot/robot_controller.py::grasp()` after line 375
+- **Acceptance**: Impossible grasps are rejected early with clear error message
+- **Status**: Pending implementation
+- **Priority**: Medium (safety, prevents wasted servo moves)
+
+#### 6. Warm Molmo2-ER container before filming
+- **Task**: Cold start is 88 seconds. Pre-warm container before demo.
+- **Implementation**: Send dummy inference request to Modal endpoint at startup
+- **Location**: New startup code in `bot/autonomy.py` or demo script
+- **Documentation**: Add to `DEMO_QUICK_REFERENCE.md`
+- **Acceptance**: Endpoint is warm (<10s latency) when demo starts
+- **Status**: Pending implementation before filming
+- **Priority**: Medium (demo timing/reliability)
+
+#### 7. Implement AprilTag apparent-size ranging as depth fallback
+- **Task**: Inside 300mm depth blind spot, estimate distance from AprilTag pixel width
+- **Math**: `distance_mm = (tag_real_width_mm * focal_length_px) / tag_apparent_width_px`
+  - `focal_length_px` already computed in `servo_controller.py` (FOV-based)
+  - `tag_real_width_mm` = physical size of demo AprilTag (measure and record)
+  - `tag_apparent_width_px` = `corner_right_x - corner_left_x` from detector
+- **Implementation**:
+  1. Measure AprilTag physical width, record as constant in `bot/constants.py`
+  2. Add function `apriltag_apparent_distance_mm(corner_left_x, corner_right_x, tag_real_width_mm)` in `bot/grasp_executor.py`
+  3. Call in APPROACH state when depth returns 0 or invalid (line 334 of `autonomy.py`)
+- **Acceptance**: Continuous distance estimates inside blind spot without additional hardware
+- **Status**: Pending implementation after basic calibration
+- **Priority**: High (enables grasp verification at <300mm)
+
+---
 
 ### Retry Logic & Exponential Backoff
 - **Scope**: Add retry logic for transient failures in polling and Modal requests

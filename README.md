@@ -74,6 +74,8 @@ The goal is to show that open-source AI models, deployed carefully on constraine
 
 **Three-stage pipeline:** AprilTag detection (fast, reliable localization) → Molmo-7B classification → Molmo2-ER grasp planning → MolmoPoint pixel localization. Avoids expensive vision models for simple cases. MolmoPoint converts grasp descriptions to actionable coordinates without text parsing.
 
+**Navigation via coordinate transforms:** AprilTag pose in camera frame drives approach distance. MolmoPoint pixel coordinates feed a pinhole camera model to compute pan servo angle. Depth registration aligns RGB and depth frames so the grasp point pixel maps directly to a 3D location. AprilTag apparent pixel width provides distance estimates inside the depth camera's 300mm minimum range blind spot — no additional hardware required.
+
 **Async inference:** Modal job submission with persistent polling. The Jetson submits images asynchronously, avoiding 150-second HTTP timeouts and keeping the robot responsive.
 
 **Depth-first safety:** All motor commands are gated by depth camera data and AprilTag localization. Depth is sampled at the grasp point to determine approach distance. If depth is unavailable or object distance is uncertain, the robot doesn't move.

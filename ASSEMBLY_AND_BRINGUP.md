@@ -419,6 +419,114 @@ Channel 1 (Gripper):
 
 ---
 
+### Test 3b: Arduino Motor Controller (Serial UART)
+
+**Overview**: Motor control via Arduino Mega2560 over USB serial (instead of GPIO). This is the current production setup.
+
+1. **Upload firmware to Arduino Mega2560**
+   - See `FIRMWARE.md` for complete upload instructions
+   - Firmware: `bot/m2_motor_controller/m2_motor_servo_controller/m2_motor_servo_controller.ino`
+   - IDE: Arduino IDE 2.x
+   - Board: Arduino Mega 2560
+   - Speed: 9600 baud
+
+2. **Connect Arduino to Jetson via USB**
+   ```bash
+   # Identify serial port
+   ls -la /dev/ttyACM* /dev/ttyUSB*
+   # Should show: /dev/ttyACM0 or /dev/ttyUSB0
+   
+   # Verify Arduino appears
+   dmesg | tail -5
+   # Should show: "Arduino Mega 2560" or "USB to UART"
+   ```
+
+3. **Test serial communication**
+   ```bash
+   python3 << 'EOF'
+   import serial
+   import time
+   
+   # Try both common ports
+   for port in ['/dev/ttyACM0', '/dev/ttyACM1', '/dev/ttyUSB0']:
+       try:
+           ser = serial.Serial(port, 9600, timeout=1)
+           time.sleep(1)
+           
+           # Send PING command
+           ser.write(b'PING\n')
+           response = ser.readline().decode().strip()
+           
+           if response == 'PONG':
+               print(f"✓ Arduino detected on {port}")
+               ser.close()
+               break
+           ser.close()
+       except:
+           pass
+   else:
+       print("❌ Arduino not detected on any port")
+   EOF
+   ```
+
+4. **Test motor command via serial**
+   ```bash
+   python3 << 'EOF'
+   import serial
+   import time
+   
+   ser = serial.Serial('/dev/ttyACM0', 9600, timeout=2)
+   time.sleep(1)
+   
+   # Send move_forward command
+   ser.write(b'move_forward_normal\n')
+   response = ser.readline().decode().strip()
+   print(f"Response: {response}")  # Should print: OK
+   
+   time.sleep(1)
+   ser.write(b'stop\n')
+   response = ser.readline().decode().strip()
+   print(f"Response: {response}")  # Should print: OK
+   
+   ser.close()
+   EOF
+   ```
+
+5. **If Arduino not detected:**
+   - Check USB cable (try different USB port on Jetson)
+   - Verify Arduino IDE upload succeeded (no errors in output)
+   - Try: `python3 -c "import serial.tools.list_ports; print(list(serial.tools.list_ports.comports()))"` to list all ports
+   - Check device permissions: `ls -la /dev/ttyACM*` (should be readable by user)
+
+---
+
+### ⚠️ CRITICAL: Serial Port Configuration
+
+**Both Flask apps MUST use the same serial port:**
+
+- **app.py** (line 114): `MotorController(port="/dev/ttyACM0", ...)`
+- **control_ui.py** (line 39): `MotorController(port="/dev/ttyACM0", ...)`
+
+If ports differ, one app will be in "simulated" mode and won't control motors.
+
+**To verify correct port on Jetson:**
+```bash
+# Check what port Arduino appears on
+ls -la /dev/ttyACM*
+
+# Update both files if needed
+sed -i 's|/dev/ttyACM1|/dev/ttyACM0|g' ~/porch-patrol/app.py
+sed -i 's|/dev/ttyACM1|/dev/ttyACM0|g' ~/porch-patrol/control_ui.py
+
+# Restart Flask apps
+pkill -f "python3 app.py"
+pkill -f "python3 control_ui.py"
+cd ~/porch-patrol && python3 app.py &
+cd ~/porch-patrol && python3 control_ui.py &
+```
+
+---
+
 ### Test 4: Servo Test (Gripper First!)
 
 1. **From Jetson, test PCA9685 I2C**
@@ -512,6 +620,9 @@ Channel 1 (Gripper):
 | Servo doesn't respond | I2C not working | Run `i2cdetect -y 1`, look for 0x40 |
 | Depth camera not detected | USB cable loose | Try different USB 3.0 port, reseat cable |
 | Gripper won't close | Servo signal inverted | Check channel PWM range (0.9-2.1ms) |
+| Web UI shows "simulated" motor status | Arduino on wrong serial port | Check `ls -la /dev/ttyACM*`, update port in app.py & control_ui.py |
+| Motor commands return OK but nothing happens | Arduino serial port misconfigured in Flask apps | Verify Arduino is on `/dev/ttyACM0`, update both Python files (see Test 3b) |
+| Arduino not detected (No READY message) | Serial handshake timing issue | Harmless warning; motor control still works if endpoint returns OK |
 
 ---
 

@@ -16,6 +16,7 @@ Usage:
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass
 from enum import Enum
@@ -63,6 +64,9 @@ class GraspResult:
 # CALIBRATION CONSTANTS — Update these after hardware wiring
 # ============================================================================
 
+# Camera sensor specifications
+FOV_HORIZONTAL_DEG = 64.0  # Astra Pro RGB horizontal FOV — verify physically before demo
+
 # Servo angle ranges (degrees)
 PAN_MIN_ANGLE = 0.0  # Leftmost
 PAN_MAX_ANGLE = 180.0  # Rightmost
@@ -76,17 +80,37 @@ GRIPPER_NEUTRAL_ANGLE = 90.0  # Default position
 CAMERA_WIDTH = 1280
 CAMERA_HEIGHT = 720
 
-# Pixel-to-pan-angle mapping
-# X=0 (left edge) → PAN_MIN_ANGLE
-# X=CAMERA_WIDTH (right edge) → PAN_MAX_ANGLE
-# Linear interpolation in between
+
+# ============================================================================
+# Pixel-to-Pan-Angle Conversion (Pinhole Camera Model)
+# ============================================================================
+
 def _pixel_x_to_pan_angle(x_pixel: int) -> float:
-    """Convert image X pixel coordinate to pan servo angle."""
+    """Convert image X pixel coordinate to pan servo angle using pinhole camera model.
+
+    Uses the Astra Pro RGB camera's horizontal FOV (64°) to compute the angle
+    from the optical axis via proper focal length calculation.
+
+    Args:
+        x_pixel: Pixel X coordinate (0 = left edge, CAMERA_WIDTH = right edge)
+
+    Returns:
+        Pan servo angle in degrees (0° = left, 90° = center, 180° = right)
+    """
     # Clamp to valid range
     x = max(0, min(CAMERA_WIDTH, x_pixel))
-    # Linear interpolation: 0..1280 → 0..180
-    angle = (x / CAMERA_WIDTH) * (PAN_MAX_ANGLE - PAN_MIN_ANGLE) + PAN_MIN_ANGLE
-    return angle
+
+    # Compute focal length in pixels from FOV and sensor width
+    focal_length_px = (CAMERA_WIDTH / 2.0) / math.tan(math.radians(FOV_HORIZONTAL_DEG / 2.0))
+
+    # Compute angle from optical axis via pinhole model: atan((x - cx) / f)
+    angle_rad = math.atan((x - CAMERA_WIDTH / 2.0) / focal_length_px)
+
+    # Convert to degrees and offset by 90° (servo center)
+    pan_angle_deg = math.degrees(angle_rad) + 90.0
+
+    # Clamp to servo limits
+    return max(PAN_MIN_ANGLE, min(PAN_MAX_ANGLE, pan_angle_deg))
 
 
 # Timing constants (seconds)
