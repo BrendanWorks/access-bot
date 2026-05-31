@@ -125,13 +125,11 @@ class DroppedObjectClient:
         Raises:
             RuntimeError: If required environment variables are not set.
         """
-        # Initialize Claude client
+        # Initialize Claude client (optional — only needed if use_claude_fallback=True)
         api_key = anthropic_api_key or CONFIG.anthropic_api_key
-        if not api_key:
-            raise RuntimeError(
-                "ANTHROPIC_API_KEY not set. Set via environment variable or constructor."
-            )
-        self.anthropic_client = anthropic.Anthropic(api_key=api_key)
+        self.anthropic_client = None
+        if api_key:
+            self.anthropic_client = anthropic.Anthropic(api_key=api_key)
 
         # Initialize Modal endpoint URL
         self.modal_endpoint = modal_endpoint or CONFIG.dropped_object_endpoint_url
@@ -380,6 +378,9 @@ class DroppedObjectClient:
         Raises:
             RuntimeError: API error or invalid response format
         """
+        if self.anthropic_client is None:
+            return None  # Skip Claude if API key not available
+
         try:
             response = self.anthropic_client.messages.create(
                 model="claude-opus-4-1",
