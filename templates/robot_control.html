@@ -1426,6 +1426,105 @@
             }
         }
 
+        // ===== INFERENCE CONTROLS (Search, Retrieve, Reset) =====
+        const searchBtn = document.getElementById('searchBtn');
+        const inferenceRetrieveBtn = document.getElementById('inferenceRetrieveBtn');
+        const inferenceResetBtn = document.getElementById('inferenceResetBtn');
+
+        let isSearching = false;
+
+        // Search button: Run SCAN only
+        if (searchBtn) {
+            searchBtn.addEventListener('click', async (e) => {
+                e.preventDefault();
+
+                if (isSearching) return;
+                isSearching = true;
+                searchBtn.disabled = true;
+                searchBtn.innerHTML = '⏳ Searching...';
+
+                try {
+                    console.log('[SEARCH] Starting object detection...');
+                    const response = await fetch('/api/inference/search', { method: 'POST' });
+                    const data = await response.json();
+
+                    if (response.ok) {
+                        console.log(`✓ Search complete: ${data.object_type}`);
+                        searchBtn.innerHTML = '✓ Found!';
+                        inferenceRetrieveBtn.disabled = false;  // Enable retrieve button
+                        control_state.status_message = `Found: ${data.object_type}`;
+                    } else {
+                        console.log(`✗ Search failed: ${data.message}`);
+                        searchBtn.innerHTML = '✗ Not found';
+                    }
+                } catch (error) {
+                    console.error('Search error:', error);
+                    searchBtn.innerHTML = '✗ Error';
+                } finally {
+                    isSearching = false;
+                    setTimeout(() => {
+                        searchBtn.disabled = false;
+                        searchBtn.innerHTML = '🔍 Search';
+                    }, 2000);
+                }
+            });
+        }
+
+        // Retrieve button: Full autonomy sequence
+        if (inferenceRetrieveBtn) {
+            inferenceRetrieveBtn.addEventListener('click', async (e) => {
+                e.preventDefault();
+
+                if (isRetrieving) return;
+                isRetrieving = true;
+                inferenceRetrieveBtn.disabled = true;
+                inferenceRetrieveBtn.innerHTML = '⏳ Retrieving...';
+
+                try {
+                    console.log('[RETRIEVE] Starting autonomous sequence...');
+                    const response = await fetch('/api/inference/retrieve', { method: 'POST' });
+                    const data = await response.json();
+
+                    if (response.ok) {
+                        console.log(`✓ Retrieve complete: ${data.final_state}`);
+                        inferenceRetrieveBtn.innerHTML = '✓ Retrieved!';
+                    } else {
+                        console.log(`✗ Retrieve failed: ${data.message}`);
+                        inferenceRetrieveBtn.innerHTML = '✗ Failed';
+                    }
+                } catch (error) {
+                    console.error('Retrieve error:', error);
+                    inferenceRetrieveBtn.innerHTML = '✗ Error';
+                } finally {
+                    isRetrieving = false;
+                    setTimeout(() => {
+                        inferenceRetrieveBtn.disabled = true;
+                        inferenceRetrieveBtn.innerHTML = '📦 Retrieve';
+                    }, 2000);
+                }
+            });
+        }
+
+        // Reset button: Reset state machine
+        if (inferenceResetBtn) {
+            inferenceResetBtn.addEventListener('click', async (e) => {
+                e.preventDefault();
+
+                try {
+                    console.log('[RESET] Resetting inference state...');
+                    await fetch('/api/inference/reset', { method: 'POST' });
+                    console.log('✓ Reset complete');
+                    searchBtn.innerHTML = '🔍 Search';
+                    searchBtn.disabled = false;
+                    inferenceRetrieveBtn.innerHTML = '📦 Retrieve';
+                    inferenceRetrieveBtn.disabled = true;
+                    control_state.status_message = 'Ready to locate your item...';
+                } catch (error) {
+                    console.error('Reset error:', error);
+                }
+            });
+        }
+
         // ===== RESET BUTTON =====
         resetBtn.addEventListener('click', async (e) => {
             e.preventDefault();

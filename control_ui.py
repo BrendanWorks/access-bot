@@ -364,6 +364,13 @@ def resume():
     })
 
 # =============================================================================
+# Global State Machine Instance (for persistent state across requests)
+# =============================================================================
+
+global_sm = None
+global_sm_lock = threading.Lock()
+
+# =============================================================================
 # Autonomy Sequence Endpoint
 # =============================================================================
 
@@ -471,6 +478,141 @@ def start_autonomy():
             "final_state": "ERROR",
             "message": str(e)
         }), 500
+
+# =============================================================================
+# Inference Control Endpoints (Search, Retrieve, Reset)
+# =============================================================================
+
+@app.route("/api/inference/search", methods=["POST"])
+def inference_search():
+    """Run SCAN state only to detect object without full retrieval."""
+    global motor_controller, motor_controller_available
+
+    try:
+        print("\n[INFERENCE] Starting SCAN-only search...")
+
+        # Initialize hardware
+        robot = RobotController(verbose=True) if motor_controller_available else None
+        inference = DroppedObjectClient()
+        depth_cam = DepthCamera()
+
+        # Create state machine
+        sm = AutonomyStateMachine(
+            robot_controller=robot,
+            inference_client=inference,
+            depth_camera=depth_cam,
+            verbose=True,
+        )
+
+        # Update UI state
+        control_state.status = "SCAN"
+        control_state.status_message = "Searching for object..."
+        control_state.timestamp = time.time()
+
+        # Start sequence
+        sm.start()
+
+        # Run SCAN state only
+        max_steps = 50
+        step = 0
+
+        while step < max_steps:
+            step += 1
+            sm.step()
+
+            if sm.state == AutonomyState.SCAN:
+                control_state.status_message = "Scanning for objects..."
+            else:
+                # SCAN complete, stop stepping
+                break
+
+            time.sleep(0.05)
+
+        # Cleanup
+        sm.cleanup()
+
+        # Return scan result
+        if sm.scan_result:
+            print(f"[INFERENCE] ✓ Search complete: {sm.scan_result.object_type}")
+            control_state.status = "READY"
+            control_state.status_message = f"Found: {sm.scan_result.object_type}"
+            control_state.timestamp = time.time()
+
+            return jsonify({
+                "status": "success",
+                "state": sm.state.value,
+                "object_type": sm.scan_result.object_type,
+                "confidence": sm.scan_result.confidence,
+                "apriltag_detected": sm.scan_result.source == "apriltag",
+                "message": f"Detected {sm.scan_result.object_type}"
+            })
+        else:
+            print(f"[INFERENCE] ✗ Search failed: no inference result")
+            control_state.status = "IDLE"
+            control_state.status_message = "Search failed - no object detected"
+            control_state.timestamp = time.time()
+
+            return jsonify({
+                "status": "failed",
+                "state": sm.state.value,
+                "message": "No object detected"
+            }), 404
+
+    except Exception as e:
+        print(f"[INFERENCE] ✗ Search error: {e}")
+        import traceback
+        traceback.print_exc()
+
+        control_state.status = "ERROR"
+        control_state.status_message = f"Search error: {str(e)}"
+        control_state.timestamp = time.time()
+
+        return jsonify({
+            "status": "error",
+            "message": str(e)
+        }), 500
+
+@app.route("/api/inference/retrieve", methods=["POST"])
+def inference_retrieve():
+    """Full retrieval sequence (calls existing /api/autonomy/start logic)."""
+    # Just delegate to the existing autonomy start endpoint
+    return start_autonomy()
+
+@app.route("/api/inference/reset", methods=["POST"])
+def inference_reset():
+    """Reset inference state machine and control state."""
+    global global_sm
+
+    print("[INFERENCE] Resetting state...")
+
+    # Clear any running state machine
+    with global_sm_lock:
+        global_sm = None
+
+    # Reset control state
+    control_state.status = "IDLE"
+    control_state.status_message = "Ready to locate your item..."
+    control_state.emergency_stopped = False
+    control_state.last_command = None
+    control_state.timestamp = time.time()
+
+    print("[INFERENCE] ✓ State reset to IDLE")
+
+    return jsonify({
+        "status": "reset",
+        "message": "State reset to IDLE"
+    })
+
+@app.route("/api/inference/state", methods=["GET"])
+def inference_state():
+    """Get current inference/control state for UI polling."""
+    return jsonify({
+        "status": control_state.status,
+        "status_message": control_state.status_message,
+        "emergency_stopped": control_state.emergency_stopped,
+        "last_command": control_state.last_command,
+        "timestamp": control_state.timestamp
+    })
 
 @app.route("/api/state", methods=["GET"])
 def get_state():
