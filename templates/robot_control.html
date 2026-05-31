@@ -865,6 +865,17 @@
                 </div>
             </div>
 
+            <!-- INFERENCE RESULTS -->
+            <div class="control-section" id="inferenceResultsPanel" style="display: none; border: 1px solid #00ff88; border-radius: 4px; padding: 12px; background: rgba(0, 255, 136, 0.05);">
+                <div class="control-label" style="color: #00ff88; margin-bottom: 8px;">Detection Results</div>
+                <div id="inferenceResults" style="font-size: 12px; color: #00d4ff; line-height: 1.6;">
+                    <div id="resultsObjectType"></div>
+                    <div id="resultsConfidence"></div>
+                    <div id="resultsSource"></div>
+                    <div id="resultsDetails" style="margin-top: 8px; font-size: 11px; color: #00ff88;"></div>
+                </div>
+            </div>
+
             <!-- MOVEMENT CONTROLS -->
             <div class="control-section">
                 <div class="control-label">Movement</div>
@@ -1453,13 +1464,50 @@
                         searchBtn.innerHTML = '✓ Found!';
                         inferenceRetrieveBtn.disabled = false;  // Enable retrieve button
                         control_state.status_message = `Found: ${data.object_type}`;
+
+                        // Display results
+                        const resultsPanel = document.getElementById('inferenceResultsPanel');
+                        if (resultsPanel) {
+                            resultsPanel.style.display = 'block';
+                            document.getElementById('resultsObjectType').innerHTML = `<strong>Object:</strong> ${data.object_type || 'Unknown'}`;
+                            document.getElementById('resultsConfidence').innerHTML = `<strong>Confidence:</strong> ${(data.confidence * 100).toFixed(1)}%`;
+                            document.getElementById('resultsSource').innerHTML = `<strong>Source:</strong> ${data.apriltag_detected ? 'AprilTag' : 'Vision'}`;
+
+                            // Additional details
+                            let details = '';
+                            if (data.apriltag_detected) {
+                                details += `✓ AprilTag detected\n`;
+                            }
+                            details += `State: ${data.state}`;
+                            document.getElementById('resultsDetails').innerHTML = details.split('\n').map(d => `<div>${d}</div>`).join('');
+                        }
                     } else {
                         console.log(`✗ Search failed: ${data.message}`);
                         searchBtn.innerHTML = '✗ Not found';
+
+                        // Show error in results panel
+                        const resultsPanel = document.getElementById('inferenceResultsPanel');
+                        if (resultsPanel) {
+                            resultsPanel.style.display = 'block';
+                            document.getElementById('resultsObjectType').innerHTML = `<strong style="color: #ff6b6b;">❌ Search Failed</strong>`;
+                            document.getElementById('resultsConfidence').innerHTML = '';
+                            document.getElementById('resultsSource').innerHTML = data.message || 'No object detected';
+                            document.getElementById('resultsDetails').innerHTML = '';
+                        }
                     }
                 } catch (error) {
                     console.error('Search error:', error);
                     searchBtn.innerHTML = '✗ Error';
+
+                    // Show error message
+                    const resultsPanel = document.getElementById('inferenceResultsPanel');
+                    if (resultsPanel) {
+                        resultsPanel.style.display = 'block';
+                        document.getElementById('resultsObjectType').innerHTML = `<strong style="color: #ff6b6b;">❌ Error</strong>`;
+                        document.getElementById('resultsConfidence').innerHTML = '';
+                        document.getElementById('resultsSource').innerHTML = error.message || 'Unknown error';
+                        document.getElementById('resultsDetails').innerHTML = `Check logs for details`;
+                    }
                 } finally {
                     isSearching = false;
                     setTimeout(() => {

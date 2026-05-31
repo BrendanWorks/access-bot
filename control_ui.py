@@ -13,6 +13,12 @@ Run: python3 control_ui.py
 Then: Open http://localhost:5002 in your browser
 """
 
+import os
+
+# Set Modal endpoints if not already set
+if not os.environ.get("DROPPED_OBJECT_ENDPOINT"):
+    os.environ["DROPPED_OBJECT_ENDPOINT"] = "https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run"
+
 from flask import Flask, render_template, jsonify, request, Response
 import time
 import threading
