@@ -189,7 +189,7 @@
         .video-feeds-container {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            grid-template-rows: 1.5fr 0.8fr;
+            grid-template-rows: 1.2fr 0.6fr;
             gap: 12px;
             height: 100%;
         }
@@ -426,6 +426,36 @@
 
         .detect-btn:active {
             transform: scale(0.98);
+        }
+
+        /* Inference Buttons */
+        .inference-btn {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid rgba(100, 150, 255, 0.5);
+            background: rgba(100, 150, 255, 0.15);
+            border-radius: 8px;
+            color: #6496ff;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            letter-spacing: 0.5px;
+        }
+
+        .inference-btn:hover:not(:disabled) {
+            background: rgba(100, 150, 255, 0.25);
+            border-color: rgba(100, 150, 255, 0.8);
+            box-shadow: 0 0 12px rgba(100, 150, 255, 0.3);
+        }
+
+        .inference-btn:active:not(:disabled) {
+            transform: scale(0.98);
+        }
+
+        .inference-btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
         }
 
         /* Record & Retrieve Container */
@@ -791,6 +821,17 @@
 
         <!-- CONTROLS PANEL -->
         <div class="controls-panel">
+            <!-- INFERENCE CONTROLS -->
+            <div class="control-section">
+                <div class="control-label">Inference</div>
+                <div style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
+                    <button class="inference-btn" id="searchBtn" title="Search for object">🔍 Search</button>
+                    <button class="inference-btn" id="inferenceRetrieveBtn" title="Execute retrieval" disabled>📦 Retrieve</button>
+                    <button class="inference-btn" id="inferenceResetBtn" title="Reset state">🔄 Reset</button>
+                </div>
+            </div>
+
+            <!-- MOVEMENT CONTROLS -->
             <div class="control-section">
                 <div class="control-label">Movement</div>
                 <div class="movement-grid">
@@ -899,7 +940,7 @@
             // Add timestamp to bust cache and get fresh depth frame
             const timestamp = Date.now();
             depthVisualization.src = `/api/depth/frame?t=${timestamp}`;
-            depthFeed.src = `/api/depth/frame?t=${timestamp}`;
+            // depthFeed left empty for now - reserved for raw depth data display
         }
 
         // Update camera frame every 100ms (~10 FPS)
