@@ -497,6 +497,21 @@ def inference_search():
     try:
         print("\n[INFERENCE] Starting SCAN-only search...")
 
+        # Check what classifiers are available
+        molmo_endpoint = os.environ.get("MOLMO_CLASSIFIER_ENDPOINT", "")
+        anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "")
+        use_molmo = bool(molmo_endpoint)
+        use_claude = bool(anthropic_key)
+
+        print(f"[INFERENCE] Available classifiers:")
+        print(f"  Molmo-7B-D: {'✓' if use_molmo else '✗'} ({molmo_endpoint or 'not configured'})")
+        print(f"  Claude (fallback): {'✓' if use_claude else '✗'}")
+
+        if not use_molmo and not use_claude:
+            raise RuntimeError(
+                "No classifiers available. Set either MOLMO_CLASSIFIER_ENDPOINT or ANTHROPIC_API_KEY."
+            )
+
         # Initialize hardware
         robot = RobotController(verbose=True) if motor_controller_available else None
         inference = DroppedObjectClient()
