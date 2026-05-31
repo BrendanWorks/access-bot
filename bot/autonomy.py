@@ -329,6 +329,8 @@ class AutonomyStateMachine:
 
         except Exception as e:
             self._log(f"❌ Inference failed: {e}")
+            import traceback
+            self._log(f"Traceback: {traceback.format_exc()}")
             self._enter_state(AutonomyState.ERROR)
 
     def _step_approach(self, reading: SensorReading):

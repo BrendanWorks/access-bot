@@ -457,11 +457,16 @@ class DroppedObjectClient:
         """
         try:
             # Submit job
+            print(f"[inference] Molmo classifier endpoint: {self.molmo_classifier_endpoint}")
+            print(f"[inference] Submitting Molmo job with image_base64 size: {len(image_b64)} chars")
+
             submit_response = requests.post(
                 f"{self.molmo_classifier_endpoint}/api/classify",
                 json={"image_base64": image_b64},
                 timeout=10.0,
             )
+            print(f"[inference] Molmo submit response status: {submit_response.status_code}")
+
             submit_response.raise_for_status()
             submit_data = submit_response.json()
 
@@ -471,8 +476,11 @@ class DroppedObjectClient:
                     f"No job_id in submission response: {submit_data}"
                 )
 
+            print(f"[inference] Molmo job_id: {job_id}")
+
             # Poll for completion
             object_type, surface_type, obstacles, reasoning = self._poll_for_molmo_job(job_id)
+            print(f"[inference] Molmo job complete: object_type={object_type}")
             return object_type, surface_type, obstacles, reasoning
 
         except requests.RequestException as e:
@@ -617,13 +625,22 @@ class DroppedObjectClient:
             RuntimeError: Modal endpoint error or response format issue
         """
         try:
+            print(f"[inference] Calling Modal endpoint: {self.modal_endpoint}")
+            print(f"[inference] Request object_type: {object_type}")
+            print(f"[inference] Request image_b64 size: {len(image_b64)} chars")
+
             response = requests.post(
                 self.modal_endpoint,
                 json={"image_b64": image_b64, "object_type": object_type},
                 timeout=self.modal_timeout_sec,
             )
+            print(f"[inference] Modal response status: {response.status_code}")
+
             response.raise_for_status()
             data = response.json()
+
+            print(f"[inference] Modal response keys: {list(data.keys())}")
+            print(f"[inference] Modal response: {data}")
 
             if "error" in data:
                 raise RuntimeError(f"Modal error: {data['error']}")

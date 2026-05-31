@@ -571,7 +571,8 @@ def inference_search():
     except Exception as e:
         print(f"[INFERENCE] ✗ Search error: {e}")
         import traceback
-        traceback.print_exc()
+        tb = traceback.format_exc()
+        print(f"[INFERENCE] Full traceback:\n{tb}")
 
         control_state.status = "ERROR"
         control_state.status_message = f"Search error: {str(e)}"
@@ -579,7 +580,8 @@ def inference_search():
 
         return jsonify({
             "status": "error",
-            "message": str(e)
+            "message": str(e),
+            "traceback": tb
         }), 500
 
 @app.route("/api/inference/retrieve", methods=["POST"])
