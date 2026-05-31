@@ -71,8 +71,17 @@ class DroppedObjectResult:
     grasp_point: str
     """Recommended gripper approach (e.g., 'handle grip')."""
 
+    grasp_pixel_x: Optional[float] = None
+    """Grasp point X coordinate in pixels (0-1280, from MolmoPoint)."""
+
+    grasp_pixel_y: Optional[float] = None
+    """Grasp point Y coordinate in pixels (0-720, from MolmoPoint)."""
+
     approach_angle: str
     """Direction to approach from (e.g., 'front-on, slightly angled')."""
+
+    approach_angle_degrees: Optional[float] = None
+    """Approach angle in degrees (from Molmo2-ER)."""
 
     reasoning: str
     """Why this grasp strategy was chosen."""
@@ -273,7 +282,10 @@ class DroppedObjectClient:
             surface_type=molmo_surface or grasp_result.get("surface_type", "unknown"),
             obstacles=molmo_obstacles or grasp_result.get("obstacles", ""),
             grasp_point=grasp_result.get("grasp_point", ""),
+            grasp_pixel_x=grasp_result.get("grasp_pixel_x"),  # From MolmoPoint
+            grasp_pixel_y=grasp_result.get("grasp_pixel_y"),  # From MolmoPoint
             approach_angle=grasp_result.get("approach_angle", ""),
+            approach_angle_degrees=grasp_result.get("approach_angle_degrees"),  # From Molmo2-ER
             reasoning=reasoning,
             latency_ms=round(latency_ms, 1),
             source=used_classifier,

@@ -1473,10 +1473,16 @@
                             document.getElementById('resultsConfidence').innerHTML = `<strong>Confidence:</strong> ${(data.confidence * 100).toFixed(1)}%`;
                             document.getElementById('resultsSource').innerHTML = `<strong>Source:</strong> ${data.apriltag_detected ? 'AprilTag' : 'Vision'}`;
 
-                            // Additional details
+                            // Additional details with pixel coordinates and approach angle
                             let details = '';
                             if (data.apriltag_detected) {
                                 details += `✓ AprilTag detected\n`;
+                            }
+                            if (data.grasp_pixel_x !== undefined && data.grasp_pixel_x !== null) {
+                                details += `Grasp: (${Math.round(data.grasp_pixel_x)}, ${Math.round(data.grasp_pixel_y || 0)}) pixels\n`;
+                            }
+                            if (data.approach_angle_degrees !== undefined && data.approach_angle_degrees !== null) {
+                                details += `Approach: ${data.approach_angle_degrees.toFixed(1)}°\n`;
                             }
                             details += `State: ${data.state}`;
                             document.getElementById('resultsDetails').innerHTML = details.split('\n').map(d => `<div>${d}</div>`).join('');
