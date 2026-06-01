@@ -11,7 +11,7 @@ def get_system_status():
     return {
         "connected": True,
         "battery": 75,           # TODO: battery_monitor.level
-        "wifi_ssid": "AccessBot-WiFi",  # TODO: wifi_manager.ssid
+        "wifi_ssid": "Impala64",  # TODO: wifi_manager.ssid
         "wifi_strength": 78,     # TODO: wifi_manager.signal_strength (0-100)
         "jetson_ok": True,       # TODO: jetson_health_check()
     }
