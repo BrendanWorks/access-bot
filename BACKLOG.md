@@ -178,6 +178,92 @@
 
 ---
 
+## Web UI/UX Polish & Accessibility (Pre-Ship — May 31+)
+
+### High Impact: AI Reasoning Display Pipeline
+- **Description**: Add live "AI Thinking" panel showing the full inference pipeline output
+- **Components**:
+  1. **Molmo-7B-D Detection**: "Detected: [object type] on [surface]"
+  2. **Molmo2-ER Grasp Plan**: "Recommended grasp: [grasp location], [approach angle]°, [confidence]% confidence"
+  3. **MolmoPoint Coordinates**: Display raw pixel coordinates (x, y) for grasp point in 1280×720 space
+- **Location**: Right sidebar, below status bar, above movement controls
+- **Benefit**: **Visually demonstrates the three-layer inference pipeline in real-time during demo video**
+- **Priority**: HIGHEST (critical for Ai2 demo impact)
+- **Status**: Backlog - awaiting inference endpoint completion
+
+### High Impact: Grasp Point Visualization on Camera Feed
+- **Description**: Draw interactive overlay on live camera showing:
+  - Green circle at computed grasp point (from MolmoPoint)
+  - Arrow showing approach angle (from Molmo2-ER)
+  - Distance/confidence badge
+- **Implementation**: Canvas overlay on `<video>` element in robot_control.html
+- **Coordinates**: Convert pixel space (1280×720) to viewport coords
+- **Update Rate**: Each inference result (currently 60s+ but will speed up)
+- **Priority**: HIGH (essential for video walkthrough)
+- **Status**: Backlog - design pending
+
+### Medium: Error States & User Guidance
+- **Current Issue**: Big red "X" on failed detection is discouraging
+- **Improvements**:
+  1. Replace hard failure with softer warning state
+  2. Add contextual hints ("Object too far", "Move camera closer", "Lighting too dark")
+  3. Show partial success when detection confidence is 40-60% (suggest retry)
+  4. Add retry counter and exponential backoff UI
+- **Location**: Detection results panel
+- **Priority**: MEDIUM (improves UX during dev/testing)
+- **Status**: Backlog
+
+### Medium: Button Hierarchy & Keyboard Shortcuts
+- **Changes**:
+  1. Make SEARCH/DETECT button largest and most prominent (glowing state when ready)
+  2. Add keyboard shortcut display (Space = Search, R = Retrieve, S = Stop)
+  3. Group Movement + Gripper into collapsible "Manual Control" section
+  4. Duplicate EMERGENCY STOP at bottom bar for quick access
+- **Benefit**: Faster demo operation, clearer visual priority
+- **Priority**: MEDIUM
+- **Status**: Backlog
+
+### Medium: Pipeline Status Indicator
+- **Description**: Small indicator at top showing current operation (idle, detecting, grasping, retrieving)
+- **Display**: "🔵 Idle" → "🟡 Molmo-7B Classifying..." → "🟢 Ready to Retrieve" → "🔴 Grasp Failed"
+- **Location**: Status bar next to camera title
+- **Colors**: 
+  - Green (#22c55e) for success/ready
+  - Amber (#eab308) for in-progress
+  - Red (softer) for errors
+- **Priority**: MEDIUM (adds visual feedback)
+- **Status**: Backlog
+
+### Medium: Progress Indicators During Inference
+- **Issue**: Jetson inference can take 60s+. User doesn't know if system is working.
+- **Solution**: Add spinner + estimated time ("Classifying... ~45s remaining")
+- **Implementation**: Display in AI Thinking panel during inference
+- **Priority**: MEDIUM (improves perceived responsiveness)
+- **Status**: Backlog
+
+### Low: Mobile/Tablet Responsiveness
+- **Scope**: Ensure core functions work on iPad/tablet (large touch targets for accessibility)
+- **Targets**:
+  - SEARCH button: min 60px × 60px
+  - Movement arrows: min 50px × 50px
+  - Emergency Stop: min 60px × 60px
+- **Testing**: iPhone 14 (375px), iPad Air (768px), portrait + landscape
+- **Priority**: LOW (future accessibility enhancement)
+- **Status**: Backlog
+
+### Low: Color Scheme Polish
+- **Current**: Dark theme, functional
+- **Suggestions**:
+  - AI output text: Light cyan/blue for tech feel
+  - Success states: #22c55e (green)
+  - Warning states: #eab308 (amber)
+  - Error states: Softer red (not bright red)
+  - Confidence badges: Gradient from red (0%) → yellow (50%) → green (100%)
+- **Priority**: LOW (cosmetic)
+- **Status**: Backlog
+
+---
+
 ## Production Roadmap
 
 ### Immediate (June-July)
@@ -301,3 +387,29 @@ python3 control_ui.py
 - ✅ Command mapping table
 - ✅ Error handling guide
 - ✅ Testing procedures
+
+---
+
+## Post-Launch Evaluation
+
+### LeRobot Hardware Adapter Compatibility
+**Status**: Backlog — Post-launch evaluation  
+**Priority**: Low (nice-to-have, not blocking launch)
+
+**Context**: LeRobot's Bring Your Own Hardware interface (`integrate_hardware`) accepts a thin adapter that reads observations and receives actions. AccessBot's inference architecture (RGB+depth camera → Modal endpoints → grasp/movement actions) aligns cleanly with this interface.
+
+**Objective**: Evaluate whether publishing an AccessBot LeRobot adapter is worthwhile and feasible without retooling existing code.
+
+**Specific Questions**:
+1. **Remote Inference**: Can the LeRobot rollout path call our Modal inference endpoints (Molmo-7B, Molmo2-ER, MolmoPoint) instead of running locally?
+2. **Observation Format**: What would a LeRobot-compatible observation format look like given our Astra Pro RGB camera + OrbbecSDK depth setup? What resolution/format does LeRobot expect?
+3. **Ecosystem Value**: Is it worth publishing our chassis as a named robot in the LeRobot hub? (e.g., `huggingface.co/lerobot/robot_accessbot_...`)
+
+**Approach**: Add compatibility as a thin adapter layer on top of existing `control_ui.py` and inference client. Do NOT refactor existing code to fit LeRobot conventions.
+
+**Reference**: https://huggingface.co/docs/lerobot/main/en/integrate_hardware
+
+**Acceptance Criteria**:
+- Documented adapter interface (observations → actions)
+- Proof-of-concept that Modal endpoints are callable from LeRobot rollout
+- Decision: publish to hub or keep internal
