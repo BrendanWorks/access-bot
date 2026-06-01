@@ -367,8 +367,9 @@
           <div class="ab-section-label">
             <span>INFERENCE</span>
           </div>
+          <input type="text" id="search-instruction" placeholder="What to look for..." style="width:100%;padding:8px 10px;border:1px solid rgba(34,211,238,.3);border-radius:6px;background:rgba(34,211,238,.05);color:var(--text-primary);font-size:11px;margin-bottom:8px;" />
           <button class="ab-detect" onclick="runDetect()" style="margin-bottom:10px;">
-            ✛ DETECT
+            ⌕ SEARCH
           </button>
           <!-- RETRIEVE — triggers robot retrieval sequence -->
           <button onclick="runRetrieve()" style="
@@ -385,10 +386,7 @@
             <span class="kbd" style="background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.15);
               color:rgba(255,255,255,.6);">R</span>
           </button>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
-            <button class="ab-ctrl" style="font-size:11px;font-weight:600;" onclick="runSearch()">⌕ SEARCH</button>
-            <button class="ab-ctrl" style="font-size:11px;font-weight:600;color:var(--text-muted);" onclick="resetPipeline()">↺ RESET</button>
-          </div>
+          <button class="ab-ctrl" style="width:100%;font-size:11px;font-weight:600;color:var(--text-muted);margin-top:6px;" onclick="resetPipeline()">↺ RESET</button>
         </div>
 
         <!-- AI Reasoning -->
@@ -588,7 +586,6 @@
               <button class="ab-ctrl" style="background:rgba(248,113,113,.08);border-color:rgba(248,113,113,.3);color:var(--red-soft);padding:4px 6px;font-size:8px;" onclick="gripper('close')">CLOSE</button>
             </div>
           </div>
-          <button class="ab-ctrl" style="width:100%;min-height:28px;font-size:8px;font-weight:700;letter-spacing:.06em;background:rgba(59,130,246,.08);border-color:rgba(59,130,246,.3);color:#60a5fa;padding:4px;" onclick="runRetrieve()">RETRIEVE</button>
         </div>
       </div>
     </div>
