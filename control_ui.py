@@ -32,6 +32,12 @@ from bot.autonomy import AutonomyStateMachine, AutonomyState
 from bot.robot_controller import RobotController
 from bot.inference_client import DroppedObjectClient
 from bot.depth_camera_orbbecsdk import DepthCamera
+from dummy_data import (
+    get_system_status, get_pipeline_state, get_pipeline_steps,
+    get_stage_message, get_grasp_plan, get_depth_stats,
+    get_detection_hint, get_inference_progress,
+    get_camera_feed_url, get_depth_feed_url,
+)
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 
@@ -137,8 +143,21 @@ current_message_index = 0
 
 @app.route("/")
 def index():
-    """Serve the control UI"""
-    return render_template("robot_control.html")
+    """Serve the control UI with fully populated dummy data."""
+    pipeline_state = get_pipeline_state()
+    stage_msg, stage_model = get_stage_message(pipeline_state)
+    return render_template("robot_control.html",
+        system        = get_system_status(),
+        pipeline_steps= get_pipeline_steps(),
+        stage_msg     = stage_msg,
+        stage_model   = stage_model,
+        grasp         = get_grasp_plan(),
+        depth         = get_depth_stats(),
+        hint          = get_detection_hint(),
+        progress      = get_inference_progress(),
+        camera_url    = get_camera_feed_url(),
+        depth_url     = get_depth_feed_url(),
+    )
 
 @app.route("/api/status", methods=["GET"])
 def get_status():
@@ -391,7 +410,7 @@ def start_autonomy():
 
         robot = RobotController(verbose=True) if motor_controller_available else None
         inference = DroppedObjectClient()
-        depth_cam = DepthCamera()
+        depth_cam = concurrent_capture
 
         # Create state machine
         sm = AutonomyStateMachine(
@@ -515,17 +534,27 @@ def inference_search():
             )
 
         # Initialize hardware
+        print("[INFERENCE] Initializing RobotController...", flush=True)
         robot = RobotController(verbose=True) if motor_controller_available else None
+        print("[INFERENCE] ✓ RobotController initialized", flush=True)
+
+        print("[INFERENCE] Initializing DroppedObjectClient...", flush=True)
         inference = DroppedObjectClient()
-        depth_cam = DepthCamera()
+        print("[INFERENCE] ✓ DroppedObjectClient initialized", flush=True)
+
+        print("[INFERENCE] Using existing ConcurrentCapture...", flush=True)
+        depth_cam = concurrent_capture
+        print("[INFERENCE] ✓ ConcurrentCapture retrieved", flush=True)
 
         # Create state machine
+        print("[INFERENCE] Creating AutonomyStateMachine...", flush=True)
         sm = AutonomyStateMachine(
             robot_controller=robot,
             inference_client=inference,
             depth_camera=depth_cam,
             verbose=True,
         )
+        print("[INFERENCE] ✓ AutonomyStateMachine created", flush=True)
 
         # Update UI state
         control_state.status = "SCAN"
@@ -533,14 +562,18 @@ def inference_search():
         control_state.timestamp = time.time()
 
         # Start sequence
+        print("[INFERENCE] Starting state machine...", flush=True)
         sm.start()
+        print("[INFERENCE] ✓ State machine started", flush=True)
 
         # Run SCAN state only
         max_steps = 50
         step = 0
 
+        print("[INFERENCE] Starting SCAN loop (max 50 steps)...", flush=True)
         while step < max_steps:
             step += 1
+            print(f"[INFERENCE] Step {step}: state={sm.state.value}", flush=True)
             sm.step()
 
             if sm.state == AutonomyState.SCAN:

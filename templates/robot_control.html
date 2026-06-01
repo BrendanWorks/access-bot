@@ -30,7 +30,6 @@
       --cyan: #00ffff; --green: #00ff66; --amber: #ffcc00;
     }
 
-    /* ── Animations ─────────────────────────────────────── */
     @keyframes spin        { to { transform: rotate(360deg); } }
     @keyframes status-pulse{ 0%,100%{opacity:1} 50%{opacity:.4} }
     @keyframes step-pulse  {
@@ -59,7 +58,6 @@
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
     }
 
-    /* ── Spinner ─────────────────────────────────────────── */
     .ab-spinner {
       width:10px; height:10px;
       border:2px solid rgba(34,211,238,.2);
@@ -69,7 +67,6 @@
       flex-shrink:0; display:inline-block;
     }
 
-    /* ── Pipeline step badges ────────────────────────────── */
     .ab-step {
       display:flex; align-items:center; gap:6px;
       padding:5px 12px; border-radius:7px;
@@ -86,7 +83,6 @@
     }
     .ab-step.pending { background:rgba(255,255,255,.03); color:var(--text-muted); border:1px solid var(--border); }
 
-    /* ── Buttons ─────────────────────────────────────────── */
     .ab-detect {
       background:linear-gradient(135deg,#22c55e,#16a34a);
       border:1px solid #4ade80; color:#fff;
@@ -121,12 +117,6 @@
     .ab-ctrl:hover { border-color:var(--cyan-dim); color:var(--cyan); }
     .ab-ctrl:active{ transform:scale(.94); }
 
-    /* ── Cards / panels ──────────────────────────────────── */
-    .ab-card {
-      background:var(--bg-surface);
-      border:1px solid var(--border);
-      border-radius:8px; padding:10px 12px;
-    }
     .ab-section-label {
       font-size:10px; font-weight:700; letter-spacing:.1em; text-transform:uppercase;
       color:var(--text-muted); padding-bottom:7px;
@@ -134,46 +124,8 @@
       display:flex; align-items:center; justify-content:space-between;
     }
 
-    /* AI step states */
-    .ab-ai-step             { border-radius:7px; padding:8px 10px; margin-bottom: 7px; }
-    .ab-ai-step.done        { background:rgba(34,197,94,.05);  border:1px solid rgba(34,197,94,.2); }
-    .ab-ai-step.running     { background:rgba(34,211,238,.06); border:1px solid rgba(34,211,238,.2); }
-    .ab-ai-step.pending     { background:rgba(255,255,255,.02);border:1px solid var(--border); }
-    .ab-ai-output {
-      font-family:'SF Mono','Fira Code',monospace;
-      font-size:11.5px; line-height:1.6; padding-left:17px; margin-top:5px;
-      color:var(--cyan);
-    }
-    .ab-ai-output.done      { color:var(--text-primary); }
-
-    /* Confidence bar */
-    .ab-conf-bar  { height:3px; background:var(--border); border-radius:2px; overflow:hidden; }
-    .ab-conf-fill { height:100%; border-radius:2px; }
-
-    /* Grasp preview */
-    .ab-grasp-preview {
-      background:rgba(34,197,94,.06); border:1px solid rgba(34,197,94,.2);
-      border-radius:6px; padding:8px 10px;
-    }
-
-    /* Hint / soft warning */
-    .ab-hint {
-      background:rgba(234,179,8,.08); border:1px solid rgba(234,179,8,.2);
-      border-radius:6px; padding:8px 10px;
-      color:var(--amber); font-size:11px;
-    }
-
-    /* Keyboard badge */
-    .ab-kbd {
-      background:var(--bg-elevated); border:1px solid var(--border-bright);
-      border-radius:3px; padding:1px 5px;
-      font-family:monospace; font-size:10px; color:var(--text-muted);
-    }
-
-    /* Live dot */
     .ab-live { animation: status-pulse 2s infinite; }
 
-    /* Layout utilities */
     header {
       height:52px;
       display:flex;
@@ -204,6 +156,7 @@
       height:100%;
       object-fit:cover;
       opacity:.9;
+      display:block;
     }
 
     aside {
@@ -303,38 +256,58 @@
 
   <!-- ── Top bar ─────────────────────────────────────── -->
   <header id="status-bar">
-    <!-- Left: live + stage message + pipeline -->
     <div style="display:flex;align-items:center;gap:16px;flex:1;min-width:0;">
-      <span class="ab-live" style="width:7px;height:7px;border-radius:50%;background:var(--cyan);display:inline-block;"></span>
-      <span style="font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--text-secondary);">LIVE</span>
+      <!-- Live dot & label -->
+      <span class="ab-live" style="width:7px;height:7px;border-radius:50%;
+        background:{{ '#22d3ee' if system.connected else '#f87171' }};display:inline-block;"></span>
+      <span style="font-size:10px;font-weight:700;letter-spacing:.1em;color:#7a90b0;">LIVE</span>
 
+      <!-- Stage message -->
       <div style="display:flex;align-items:center;gap:6px;">
-        <div class="ab-spinner"></div>
-        <span id="stage-msg" style="font-size:12px;color:var(--text-secondary);">
-          <span style="color:var(--cyan);font-weight:600;" id="stage-model">Ready</span>
+        {% if stage_model %}<div class="ab-spinner"></div>{% endif %}
+        <span style="font-size:12px;color:#7a90b0;">
+          {% if stage_model %}<span style="color:#22d3ee;font-weight:600;">{{ stage_model }}</span> {% endif %}
+          {{ stage_msg }}
         </span>
       </div>
 
       <div style="width:1px;height:20px;background:var(--border);flex-shrink:0;"></div>
 
       <!-- Pipeline steps -->
-      <div style="display:flex;align-items:center;gap:4px;overflow-x:auto;" id="pipeline">
-        <!-- Populated dynamically -->
+      {% for step in pipeline_steps %}
+      <div class="ab-step {{ step.state }}">
+        <span style="width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0;
+          background:{{ '#22c55e' if step.state=='done' else '#22d3ee' if step.state=='running' else '#4a5c75' }};
+          {{ 'box-shadow:0 0 6px #22d3ee;' if step.state=='running' else '' }}"></span>
+        {% if step.state == 'running' %}<div class="ab-spinner"></div>{% endif %}
+        {{ step.label }}
+        {% if step.latency %}<span style="font-size:9px;opacity:.7;">{{ step.latency }}</span>{% endif %}
+        {% if step.state == 'running' %}<span style="font-size:9px;opacity:.7;">~18s</span>{% endif %}
       </div>
+      {% if not loop.last %}
+      <svg width="14" height="8" viewBox="0 0 14 8" fill="none">
+        <path d="M0 4h10M7 1l3 3-3 3"
+              stroke="{{ '#22c55e' if step.state=='done' else '#2a3f60' }}"
+              stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      {% endif %}
+      {% endfor %}
     </div>
 
-    <!-- Right: system info + toggles + STOP -->
+    <!-- Right side: toggles + system info + STOP -->
     <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
       <button id="voice-toggle" class="ab-step pending" onclick="toggleVoice()" style="font-size:10px;cursor:pointer;border:none;background:none;padding:4px 8px;">
         🔇 VOICE
       </button>
       <button id="hc-toggle" class="ab-step pending" onclick="document.documentElement.classList.toggle('hc')" style="font-size:10px;cursor:pointer;border:none;background:none;padding:4px 8px;">
-        ◑ HIGH CONTRAST
+        ◑ CONTRAST
       </button>
       <div style="width:1px;height:20px;background:var(--border);"></div>
       <span style="font-size:11px;color:#22c55e;font-weight:600;">JETSON</span>
-      <span style="font-size:11px;color:var(--text-secondary);">AccessBot-WiFi</span>
-      <span style="font-size:11px;color:#22c55e;font-weight:600;" id="battery-pct">—%</span>
+      <span style="font-size:11px;color:var(--text-secondary);">{{ system.wifi_ssid }}</span>
+      <span style="font-size:11px;color:{{ '#22c55e' if system.battery > 40 else '#eab308' if system.battery > 15 else '#f87171' }};font-weight:600;">
+        {{ system.battery }}%
+      </span>
       <div style="width:1px;height:20px;background:var(--border);"></div>
       <button class="ab-stop" style="padding:7px 18px;width:auto;min-height:unset;font-size:12px;border:none;" onclick="emergencyStop()">
         ■ STOP
@@ -344,9 +317,10 @@
 
   <!-- ── Main area ───────────────────────────────────── -->
   <main>
-    <!-- Camera feed (70-75%) -->
+    <!-- Camera feed -->
     <div id="camera-container">
-      <img id="camera-feed" src="/api/camera/frame" alt="Robot Camera" />
+      <!-- TODO: change src to "/api/camera/frame" when live camera is available -->
+      <img id="camera-feed" src="{{ camera_url }}" style="width:100%;height:100%;object-fit:cover;opacity:.9;display:block;">
 
       <!-- Gradient fade toward sidebar -->
       <div style="position:absolute;inset:0;background:linear-gradient(to right,transparent 60%,rgba(8,12,24,.55) 100%);pointer-events:none;"></div>
@@ -358,26 +332,26 @@
 
       <!-- Camera badges (top-left) -->
       <div style="position:absolute;top:12px;left:14px;display:flex;gap:7px;">
-        <div class="ab-card" style="display:flex;align-items:center;gap:6px;padding:4px 10px;">
+        <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:4px 10px;display:flex;align-items:center;gap:6px;">
           <span class="ab-live" style="width:6px;height:6px;border-radius:50%;background:#f87171;display:inline-block;"></span>
           <span style="font-size:10px;font-weight:700;letter-spacing:.08em;">RGB FEED</span>
           <span style="font-size:10px;color:var(--text-muted);">30 fps</span>
         </div>
-        <div class="ab-card" style="padding:4px 10px;font-size:10px;font-weight:600;color:var(--cyan);letter-spacing:.06em;">D435i</div>
+        <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:4px 10px;font-size:10px;font-weight:600;color:var(--cyan);letter-spacing:.06em;">D435i</div>
       </div>
 
       <!-- Keyboard shortcuts (bottom-right) -->
       <div style="position:absolute;bottom:12px;right:14px;display:flex;gap:7px;">
-        <div class="ab-card" style="display:flex;align-items:center;gap:5px;padding:3px 8px;">
-          <span class="ab-kbd">Space</span>
+        <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;gap:5px;padding:3px 8px;">
+          <span style="background:var(--bg-elevated);border:1px solid var(--border-bright);border-radius:3px;padding:1px 5px;font-family:monospace;font-size:10px;color:var(--text-muted);">Space</span>
           <span style="font-size:9px;color:var(--text-muted);">Detect</span>
         </div>
-        <div class="ab-card" style="display:flex;align-items:center;gap:5px;padding:3px 8px;">
-          <span class="ab-kbd">R</span>
+        <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;gap:5px;padding:3px 8px;">
+          <span style="background:var(--bg-elevated);border:1px solid var(--border-bright);border-radius:3px;padding:1px 5px;font-family:monospace;font-size:10px;color:var(--text-muted);">R</span>
           <span style="font-size:9px;color:var(--text-muted);">Retrieve</span>
         </div>
-        <div class="ab-card" style="display:flex;align-items:center;gap:5px;padding:3px 8px;">
-          <span class="ab-kbd">Esc</span>
+        <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;gap:5px;padding:3px 8px;">
+          <span style="background:var(--bg-elevated);border:1px solid var(--border-bright);border-radius:3px;padding:1px 5px;font-family:monospace;font-size:10px;color:var(--text-muted);">Esc</span>
           <span style="font-size:9px;color:var(--text-muted);">Stop</span>
         </div>
       </div>
@@ -387,7 +361,7 @@
     <aside>
       <div id="sidebar-content">
 
-        <!-- DETECT (primary action) -->
+        <!-- DETECT button -->
         <div style="margin-bottom:14px;">
           <div class="ab-section-label">
             <span>INFERENCE</span>
@@ -405,41 +379,131 @@
         <div style="margin-bottom:14px;">
           <div class="ab-section-label">
             <span>AI REASONING</span>
-            <span id="pipeline-status" style="font-size:9px;color:var(--cyan);font-weight:600;letter-spacing:.06em;display:none;">ACTIVE</span>
+            <span id="pipeline-status" style="font-size:9px;color:var(--cyan);font-weight:600;letter-spacing:.06em;">PIPELINE ACTIVE</span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:6px;" id="ai-steps">
-            <!-- Rendered dynamically -->
+
+          <!-- AI steps -->
+          <div id="ai-steps">
+            {% for step in pipeline_steps %}
+            <div style="border-radius:7px;padding:8px 10px;margin-bottom:6px;
+              background:{{ 'rgba(34,197,94,.05)' if step.state=='done' else 'rgba(34,211,238,.06)' if step.state=='running' else 'rgba(255,255,255,.02)' }};
+              border:1px solid {{ 'rgba(34,197,94,.2)' if step.state=='done' else 'rgba(34,211,238,.2)' if step.state=='running' else '#1e2d47' }};">
+
+              <!-- Header -->
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  {% if step.state == 'done' %}
+                    <svg width="11" height="11" viewBox="0 0 12 12">
+                      <circle cx="6" cy="6" r="5" fill="none" stroke="#22c55e" stroke-width="1.5"/>
+                      <path d="M3.5 6l2 2 3-3" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round"/>
+                    </svg>
+                  {% elif step.state == 'running' %}
+                    <div class="ab-spinner"></div>
+                  {% else %}
+                    <span style="width:11px;height:11px;border-radius:50%;border:1.5px solid #4a5c75;display:inline-block;flex-shrink:0;"></span>
+                  {% endif %}
+                  <span style="font-size:10px;font-weight:700;letter-spacing:.06em;
+                    color:{{ '#22c55e' if step.state=='done' else '#22d3ee' if step.state=='running' else '#4a5c75' }};">
+                    {{ step.label }}
+                  </span>
+                  <span style="font-size:9px;color:#4a5c75;">{{ step.role }}</span>
+                </div>
+                {% if step.latency %}
+                  <span style="font-size:9px;color:#4a5c75;font-family:monospace;">{{ step.latency }}</span>
+                {% elif step.state == 'running' %}
+                  <span style="font-size:9px;color:#22d3ee;font-family:monospace;">~18s</span>
+                {% endif %}
+              </div>
+
+              <!-- Output -->
+              {% if step.output %}
+              <div style="font-family:'SF Mono','Fira Code',monospace;font-size:11px;line-height:1.6;
+                padding-left:17px;margin-top:5px;
+                color:{{ '#e8edf5' if step.state=='done' else '#22d3ee' }};">
+                "{{ step.output }}"
+              </div>
+              {% endif %}
+
+              <!-- Confidence bar -->
+              {% if step.conf %}
+              <div style="padding-left:17px;margin-top:6px;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
+                  <span style="font-size:9px;color:#4a5c75;">Confidence</span>
+                  <span style="font-size:9px;font-weight:700;font-family:monospace;
+                    color:{{ '#22c55e' if step.conf>=75 else '#eab308' if step.conf>=50 else '#f87171' }};">
+                    {{ step.conf }}%
+                  </span>
+                </div>
+                <div style="height:3px;background:#1e2d47;border-radius:2px;overflow:hidden;">
+                  <div style="width:{{ step.conf }}%;height:100%;border-radius:2px;
+                    background:{{ '#22c55e' if step.conf>=75 else '#eab308' if step.conf>=50 else '#f87171' }};"></div>
+                </div>
+              </div>
+              {% endif %}
+
+              <!-- Pending state -->
+              {% if step.state == 'pending' %}
+              <div style="padding-left:17px;margin-top:3px;font-size:10px;color:#4a5c75;font-style:italic;">
+                Waiting for upstream…
+              </div>
+              {% endif %}
+            </div>
+            {% endfor %}
           </div>
-          <!-- Inference progress -->
+
+          <!-- Progress bar -->
           <div style="margin-top:8px;">
             <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
-              <span style="font-size:9px;color:var(--text-muted);">Progress</span>
-              <span id="time-remaining" style="font-size:9px;color:var(--text-muted);font-family:monospace;">—</span>
+              <span style="font-size:9px;color:#4a5c75;">Inference progress</span>
+              <span style="font-size:9px;color:#4a5c75;font-family:monospace;">~{{ progress.seconds_remaining }}s remaining</span>
             </div>
-            <div style="height:3px;background:var(--border);border-radius:2px;overflow:hidden;">
-              <div id="infer-bar" style="width:0%;height:100%;background:linear-gradient(90deg,var(--cyan-dim),var(--cyan));border-radius:2px;transition:width .5s;"></div>
+            <div style="height:3px;background:#1e2d47;border-radius:2px;overflow:hidden;">
+              <div id="infer-bar" style="width:{{ progress.progress_pct }}%;height:100%;
+                background:linear-gradient(90deg,#0891b2,#22d3ee);border-radius:2px;transition:width .5s;"></div>
             </div>
           </div>
         </div>
 
-        <!-- Grasp plan summary -->
-        <div class="ab-grasp-preview" style="margin-bottom:14px;display:none;" id="grasp-plan">
+        <!-- Grasp plan -->
+        {% if grasp.available %}
+        <div style="background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.2);
+          border-radius:6px;padding:8px 10px;margin-bottom:14px;">
           <div style="display:flex;align-items:center;gap:5px;margin-bottom:8px;">
-            <span style="color:var(--green);font-weight:700;font-size:10px;letter-spacing:.06em;">✛ GRASP PLAN</span>
-            <span style="margin-left:auto;font-size:9px;color:var(--green);font-family:monospace;font-weight:600;" id="grasp-conf">—</span>
+            <span style="color:#22c55e;font-weight:700;font-size:10px;letter-spacing:.06em;">✛ GRASP PLAN</span>
+            <span style="margin-left:auto;font-size:9px;font-family:monospace;font-weight:600;
+              color:{{ '#22c55e' if grasp.conf>=75 else '#eab308' if grasp.conf>=50 else '#f87171' }};">
+              {{ grasp.conf }}% conf
+            </span>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;" id="grasp-details">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+            <div>
+              <div style="font-size:9px;color:#4a5c75;margin-bottom:2px;">Approach</div>
+              <div style="font-size:11px;color:#22c55e;font-weight:600;font-family:monospace;">{{ grasp.approach }}</div>
+            </div>
+            <div>
+              <div style="font-size:9px;color:#4a5c75;margin-bottom:2px;">Grip style</div>
+              <div style="font-size:11px;color:#22c55e;font-weight:600;font-family:monospace;">{{ grasp.grip_style }}</div>
+            </div>
+            <div>
+              <div style="font-size:9px;color:#4a5c75;margin-bottom:2px;">Point</div>
+              <div style="font-size:11px;color:#22c55e;font-weight:600;font-family:monospace;">({{ grasp.point_x }}, {{ grasp.point_y }})</div>
+            </div>
+            <div>
+              <div style="font-size:9px;color:#4a5c75;margin-bottom:2px;">Depth est.</div>
+              <div style="font-size:11px;color:#22c55e;font-weight:600;font-family:monospace;">{{ grasp.depth_mm }} mm</div>
+            </div>
           </div>
         </div>
+        {% endif %}
 
-        <!-- Manual controls (collapsed by default) -->
+        <!-- Manual Controls -->
         <div style="margin-bottom:14px;">
-          <div class="ab-section-label collapsible" onclick="toggleManual()">
+          <div class="ab-section-label collapsible" onclick="togglePanel('manual-panel','manual-chevron')">
             <span>MANUAL CONTROLS</span>
             <span id="manual-chevron" style="font-size:10px;color:var(--text-muted);">▶</span>
           </div>
-          <div id="manual-panel" class="collapsible-content">
-            <!-- Movement d-pad -->
+          <div id="manual-panel" class="collapsible-content" style="display:none;">
+            <!-- Movement -->
             <div>
               <div style="font-size:9px;color:var(--text-muted);font-weight:700;letter-spacing:.08em;margin-bottom:7px;">MOVEMENT</div>
               <div class="d-pad">
@@ -469,14 +533,29 @@
           </div>
         </div>
 
-        <!-- Depth data (collapsed by default) -->
+        <!-- Depth Data -->
         <div>
-          <div class="ab-section-label collapsible" onclick="toggleDepth()">
+          <div class="ab-section-label collapsible" onclick="togglePanel('depth-panel','depth-chevron')">
             <span>DEPTH DATA</span>
             <span id="depth-chevron" style="font-size:10px;color:var(--text-muted);">▶</span>
           </div>
-          <div id="depth-panel" class="collapsible-content" style="flex-direction: column;">
-            <!-- Populated dynamically -->
+          <div id="depth-panel" class="collapsible-content" style="display:none;flex-direction:column;">
+            <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(30,45,71,.5);">
+              <span style="font-size:10px;color:var(--text-muted);">Valid</span>
+              <span style="font-size:10px;color:var(--text-primary);font-family:monospace;">{{ depth.valid }}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(30,45,71,.5);">
+              <span style="font-size:10px;color:var(--text-muted);">Range</span>
+              <span style="font-size:10px;color:var(--text-primary);font-family:monospace;">{{ depth.min }} – {{ depth.max }}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(30,45,71,.5);">
+              <span style="font-size:10px;color:var(--text-muted);">Mean</span>
+              <span style="font-size:10px;color:var(--text-primary);font-family:monospace;">{{ depth.mean }}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:3px 0;">
+              <span style="font-size:10px;color:var(--text-muted);">σ (Std Dev)</span>
+              <span style="font-size:10px;color:var(--text-primary);font-family:monospace;">{{ depth.stddev }}</span>
+            </div>
           </div>
         </div>
 
@@ -496,59 +575,53 @@
     <!-- Depth stats (left) -->
     <div class="left-col" style="width:210px;">
       <div class="ab-section-label" style="margin-bottom:8px;">DEPTH STATS</div>
-      <div id="depth-stats">
-        <!-- Populated dynamically -->
+      <div style="display:flex;flex-direction:column;gap:3px;">
+        <div style="display:flex;justify-content:space-between;">
+          <span style="font-size:10px;color:var(--text-muted);">Valid</span>
+          <span style="font-size:10px;font-family:monospace;color:var(--cyan);">{{ depth.valid }}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;">
+          <span style="font-size:10px;color:var(--text-muted);">Range</span>
+          <span style="font-size:10px;font-family:monospace;color:var(--text-secondary);">{{ depth.min }}–{{ depth.max }}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;">
+          <span style="font-size:10px;color:var(--text-muted);">Mean / σ</span>
+          <span style="font-size:10px;font-family:monospace;color:var(--text-secondary);">{{ depth.mean }} / {{ depth.stddev }}</span>
+        </div>
       </div>
     </div>
     <!-- Depth visualization (center) -->
     <div class="center-col">
       <div style="position:absolute;top:10px;left:12px;z-index:2;font-size:9px;font-weight:700;color:var(--text-muted);background:rgba(8,12,24,.65);padding:3px 8px;border-radius:4px;border:1px solid var(--border);">DEPTH VIZ</div>
-      <img id="depth-feed" src="/api/depth/frame" alt="Depth" />
+      <!-- TODO: change src to "/api/depth/frame" when live depth camera is available -->
+      <img id="depth-feed" src="{{ depth_url }}" style="width:100%;height:100%;object-fit:cover;filter:hue-rotate(200deg) saturate(3) brightness(0.7);">
       <div style="position:absolute;right:12px;bottom:10px;display:flex;align-items:center;gap:7px;background:rgba(8,12,24,.8);padding:4px 10px;border-radius:5px;border:1px solid var(--border);">
-        <span style="font-size:9px;color:var(--text-muted);font-family:monospace;">320mm</span>
+        <span style="font-size:9px;color:var(--text-muted);font-family:monospace;">{{ depth.range_min_mm }}mm</span>
         <div style="width:64px;height:6px;border-radius:3px;background:linear-gradient(to right,#3b82f6,#22c55e,#eab308,#ef4444);"></div>
-        <span style="font-size:9px;color:var(--text-muted);font-family:monospace;">732mm</span>
+        <span style="font-size:9px;color:var(--text-muted);font-family:monospace;">{{ depth.range_max_mm }}mm</span>
       </div>
     </div>
     <!-- Detection status (right) -->
-    <div class="right-col" style="width:224px;">
-      <div class="ab-section-label" style="margin-bottom:8px;">DETECTION STATUS</div>
-      <div id="detection-status" style="flex:1;">
-        <div class="ab-hint">Ready to detect object...</div>
+    <div class="right-col" style="width:224px;display:flex;flex-direction:column;justify-content:space-between;">
+      <div>
+        <div class="ab-section-label" style="margin-bottom:8px;">DETECTION STATUS</div>
+        <div id="detection-hint" style="border-radius:6px;padding:8px 10px;
+          background:{{ 'rgba(34,197,94,.08)' if hint.hint_type=='success' else 'rgba(234,179,8,.08)' if hint.hint_type=='warning' else 'rgba(248,113,113,.08)' }};
+          border:1px solid {{ 'rgba(34,197,94,.25)' if hint.hint_type=='success' else 'rgba(234,179,8,.2)' if hint.hint_type=='warning' else 'rgba(248,113,113,.25)' }};
+          color:{{ '#22c55e' if hint.hint_type=='success' else '#eab308' if hint.hint_type=='warning' else '#f87171' }};">
+          <div style="display:flex;align-items:center;gap:5px;margin-bottom:4px;">
+            {{ '✓' if hint.hint_type=='success' else '⚠' if hint.hint_type=='warning' else '✕' }}
+            <span style="font-weight:700;font-size:10px;">{{ hint.title }}</span>
+          </div>
+          <span style="color:#7a90b0;font-size:10px;line-height:1.55;">{{ hint.body }}</span>
+        </div>
       </div>
-      <span style="font-size:9px;color:var(--text-muted);margin-top:auto;display:block;">● Powered by AI2 · AccessBot v2.1</span>
+      <span style="font-size:9px;color:var(--text-muted);">● Powered by AI2 · AccessBot v2.1</span>
     </div>
   </footer>
 
   <script>
-    // ── Polling State ──
-    let pollingActive = false;
-    let lastInferenceTime = 0;
-
-    // ── Collapsibles ──
-    function toggleManual() {
-      const p = document.getElementById('manual-panel');
-      const c = document.getElementById('manual-chevron');
-      const open = p.classList.contains('open');
-      p.classList.toggle('open');
-      c.textContent = open ? '▶' : '▼';
-    }
-
-    function toggleDepth() {
-      const p = document.getElementById('depth-panel');
-      const c = document.getElementById('depth-chevron');
-      const open = p.classList.contains('open');
-      p.classList.toggle('open');
-      c.textContent = open ? '▶' : '▼';
-    }
-
-    function toggleVoice() {
-      const btn = document.getElementById('voice-toggle');
-      const enabled = btn.textContent.includes('🔊');
-      btn.textContent = enabled ? '🔇 VOICE' : '🔊 VOICE';
-    }
-
-    // ── Grasp Overlay SVG ──
+    // ── Grasp Overlay SVG Function ──
     function updateGraspOverlay(cx, cy, conf) {
       const color = conf >= 75 ? '#22c55e' : conf >= 50 ? '#eab308' : '#f87171';
       const arcLen = (conf / 100) * 56.55;
@@ -567,175 +640,65 @@
         <circle cx="${cx}" cy="${cy}" r="9" fill="none" stroke="${color}" stroke-width="0.8"
           stroke-dasharray="${arcLen} 56.55" stroke-dashoffset="14.1" opacity="0.85" filter="url(#glow)"
           style="transform:rotate(-90deg);transform-origin:${cx}% ${cy}%"/>
-        <circle cx="${cx}" cy="${cy}" r="5.5" fill="none" stroke="${color}" stroke-width="0.4" opacity="0.5" stroke-dasharray="2 1.5"/>
         <circle cx="${cx}" cy="${cy}" r="2.4" fill="${color}" opacity="0.95" filter="url(#glow)"/>
         <line x1="${cx}" y1="${cy-14}" x2="${cx}" y2="${cy-7}" stroke="${color}" stroke-width="0.45" opacity="0.7"/>
         <line x1="${cx}" y1="${cy+7}"  x2="${cx}" y2="${cy+14}" stroke="${color}" stroke-width="0.45" opacity="0.7"/>
         <line x1="${cx-14}" y1="${cy}" x2="${cx-7}" y2="${cy}" stroke="${color}" stroke-width="0.45" opacity="0.7"/>
         <line x1="${cx+7}"  y1="${cy}" x2="${cx+14}" y2="${cy}" stroke="${color}" stroke-width="0.45" opacity="0.7"/>
         <line x1="${cx}" y1="${cy-28}" x2="${cx}" y2="${cy-10}" stroke="${color}" stroke-width="0.6" marker-end="url(#ag)" opacity="0.9" filter="url(#glow)"/>
-        <rect x="${cx+2}" y="${cy-28}" width="14" height="5.5" rx="1.2" fill="rgba(0,0,0,.7)"/>
-        <text x="${cx+3.5}" y="${cy-23.5}" font-size="3" fill="${color}" font-family="monospace" font-weight="bold">↓</text>
         <rect x="${cx+6}" y="${cy-4}" width="19" height="8" rx="1.8" fill="rgba(0,0,0,.72)"/>
-        <text x="${cx+7.5}" y="${cy+1.5}" font-size="3.8" fill="${color}" font-family="monospace" font-weight="bold">${conf}%</text>
-        <path d="M${cx-16} ${cy-10} L${cx-16} ${cy-16} L${cx-10} ${cy-16}" fill="none" stroke="${color}" stroke-width="0.5" opacity="0.45"/>
-        <path d="M${cx+10} ${cy-16} L${cx+16} ${cy-16} L${cx+16} ${cy-10}" fill="none" stroke="${color}" stroke-width="0.5" opacity="0.45"/>
-        <path d="M${cx-16} ${cy+10} L${cx-16} ${cy+16} L${cx-10} ${cy+16}" fill="none" stroke="${color}" stroke-width="0.5" opacity="0.45"/>
-        <path d="M${cx+10} ${cy+16} L${cx+16} ${cy+16} L${cx+16} ${cy+10}" fill="none" stroke="${color}" stroke-width="0.5" opacity="0.45"/>
+        <text x="${cx+7.5}" y="${cy+1.5}" font-size="3.8" fill="${color}" font-family="monospace" font-weight="bold">${conf}% conf</text>
       `;
     }
 
-    // ── Flask API Calls ──
-    async function runDetect() {
-      try {
-        const response = await fetch('/api/inference/search', { method: 'POST' });
-        const data = await response.json();
-        if (data.status === 'success') {
-          updateAIResults(data);
-        }
-      } catch (e) {
-        console.error('Detect failed:', e);
+    // ── Collapsible Panels ──
+    function togglePanel(panelId, chevronId) {
+      const p = document.getElementById(panelId);
+      const c = document.getElementById(chevronId);
+      if (p.style.display === 'none') {
+        p.style.display = 'flex';
+        c.textContent = '▼';
+      } else {
+        p.style.display = 'none';
+        c.textContent = '▶';
       }
     }
 
-    async function runSearch() {
-      try {
-        const response = await fetch('/api/inference/search', { method: 'POST' });
-        const data = await response.json();
-        console.log('Search result:', data);
-      } catch (e) {
-        console.error('Search failed:', e);
-      }
+    function toggleVoice() {
+      const btn = document.getElementById('voice-toggle');
+      const enabled = btn.textContent.includes('🔊');
+      btn.textContent = enabled ? '🔇 VOICE' : '🔊 VOICE';
     }
 
-    async function retrieve() {
-      try {
-        const response = await fetch('/api/inference/retrieve', { method: 'POST' });
-        const data = await response.json();
-        if (data.status === 'success') {
-          updateAIResults(data);
-        }
-      } catch (e) {
-        console.error('Retrieve failed:', e);
-      }
-    }
-
-    async function resetPipeline() {
-      try {
-        await fetch('/api/inference/reset', { method: 'POST' });
-        document.getElementById('ai-steps').innerHTML = '';
-        document.getElementById('pipeline-status').style.display = 'none';
-        document.getElementById('grasp-plan').style.display = 'none';
-      } catch (e) {
-        console.error('Reset failed:', e);
-      }
-    }
-
-    async function move(direction) {
-      try {
-        await fetch('/api/command/move', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ direction })
-        });
-      } catch (e) {
-        console.error('Move failed:', e);
-      }
-    }
-
-    async function gripper(action) {
-      try {
-        await fetch('/api/command/claw', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action })
-        });
-      } catch (e) {
-        console.error('Gripper failed:', e);
-      }
-    }
-
-    async function emergencyStop() {
-      try {
-        await fetch('/api/command/emergency-stop', { method: 'POST' });
-      } catch (e) {
-        console.error('E-stop failed:', e);
-      }
-    }
-
-    // ── Update AI Results ──
-    function updateAIResults(data) {
-      lastInferenceTime = Date.now();
-      const steps = data.ai_steps || [];
-      const stepsHtml = steps.map(s => `
-        <div class="ab-ai-step ${s.state}">
-          <div style="display:flex;align-items:center;justify-content:space-between;">
-            <div style="display:flex;align-items:center;gap:6px;">
-              ${s.state === 'done' ? '✓' : s.state === 'running' ? '<div class="ab-spinner"></div>' : '<span style="width:11px;height:11px;border-radius:50%;border:1.5px solid var(--text-muted);display:inline-block;"></span>'}
-              <span style="font-size:10px;font-weight:700;letter-spacing:.06em;color:${s.state === 'done' ? 'var(--green)' : s.state === 'running' ? 'var(--cyan)' : 'var(--text-muted)'};">${s.model}</span>
-              <span style="font-size:9px;color:var(--text-muted);">${s.role}</span>
-            </div>
-            ${s.latency ? `<span style="font-size:9px;color:var(--text-muted);font-family:monospace;">${s.latency}</span>` : ''}
-          </div>
-          ${s.output ? `<div class="ab-ai-output ${s.state}">"${s.output}"</div>` : ''}
-          ${s.conf ? `
-            <div style="padding-left:17px;margin-top:6px;">
-              <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
-                <span style="font-size:9px;color:var(--text-muted);">Confidence</span>
-                <span style="font-size:9px;font-weight:700;font-family:monospace;color:${s.conf >= 75 ? 'var(--green)' : s.conf >= 50 ? 'var(--amber)' : 'var(--red-soft)'};">${s.conf}%</span>
-              </div>
-              <div class="ab-conf-bar">
-                <div class="ab-conf-fill" style="width:${s.conf}%;background:${s.conf >= 75 ? 'var(--green)' : s.conf >= 50 ? 'var(--amber)' : 'var(--red-soft)'}"></div>
-              </div>
-            </div>
-          ` : ''}
-        </div>
-      `).join('');
-      document.getElementById('ai-steps').innerHTML = stepsHtml;
-      document.getElementById('pipeline-status').style.display = 'inline';
-
-      if (data.grasp) {
-        const g = data.grasp;
-        updateGraspOverlay(g.cx || 50, g.cy || 50, g.confidence || 0);
-        document.getElementById('grasp-plan').style.display = 'block';
-        document.getElementById('grasp-conf').textContent = (g.confidence || 0) + '% conf';
-        document.getElementById('grasp-details').innerHTML = `
-          <div><div style="font-size:9px;color:var(--text-muted);">Approach</div><div style="font-size:11px;color:var(--green);font-weight:600;font-family:monospace;">${g.approach || 'Vertical ↓'}</div></div>
-          <div><div style="font-size:9px;color:var(--text-muted);">Grip style</div><div style="font-size:11px;color:var(--green);font-weight:600;font-family:monospace;">${g.grip || 'Top grip'}</div></div>
-          <div><div style="font-size:9px;color:var(--text-muted);">Point</div><div style="font-size:11px;color:var(--green);font-weight:600;font-family:monospace;">(${g.px || 0}, ${g.py || 0})</div></div>
-          <div><div style="font-size:9px;color:var(--text-muted);">Depth est.</div><div style="font-size:11px;color:var(--green);font-weight:600;font-family:monospace;">${g.depth || '—'}</div></div>
-        `;
-      }
-    }
-
-    // ── Polling state ──
-    async function pollState() {
-      try {
-        const response = await fetch('/api/state');
-        const state = await response.json();
-        document.getElementById('battery-pct').textContent = (state.battery || 0) + '%';
-      } catch (e) {
-        console.error('State poll failed:', e);
-      }
-    }
-
-    // ── Keyboard shortcuts ──
+    // ── Keyboard Shortcuts ──
     document.addEventListener('keydown', e => {
       if (e.code === 'Space')  { e.preventDefault(); runDetect(); }
       if (e.code === 'KeyR')   retrieve();
       if (e.code === 'Escape') emergencyStop();
     });
 
-    // ── Init ──
+    // ── Flask API Calls (TODO: wire to actual endpoints) ──
+    function runDetect()    { console.log('[DEMO] Detect clicked'); }
+    function runSearch()    { console.log('[DEMO] Search clicked'); }
+    function resetPipeline() { console.log('[DEMO] Reset clicked'); }
+    function retrieve()     { console.log('[DEMO] Retrieve clicked'); }
+    function emergencyStop(){ console.log('[DEMO] Emergency stop'); }
+    function move(dir)      { console.log('[DEMO] Move:', dir); }
+    function gripper(pos)   { console.log('[DEMO] Gripper:', pos); }
+
+    // ── Pre-populate grasp overlay on page load ──
+    // TODO: remove this block when wiring to real inference results
     window.addEventListener('load', () => {
-      pollState();
-      setInterval(pollState, 5000);
-      setInterval(() => {
-        document.querySelectorAll('#camera-feed, #depth-feed').forEach(img => {
-          img.src = img.src.split('?')[0] + '?t=' + Date.now();
-        });
-      }, 100);
+      updateGraspOverlay({{ grasp.overlay_cx }}, {{ grasp.overlay_cy }}, {{ grasp.conf }});
     });
+
+    // TODO: when SocketIO is available, replace above with:
+    // socket.on('grasp_result', data => {
+    //   const img = document.getElementById('camera-feed');
+    //   const cx = (data.point_x / img.naturalWidth)  * 100;
+    //   const cy = (data.point_y / img.naturalHeight) * 100;
+    //   updateGraspOverlay(cx, cy, data.confidence);
+    // });
   </script>
 </body>
 </html>
