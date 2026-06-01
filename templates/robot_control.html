@@ -1,1713 +1,741 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AccessBot Control</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
-            background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 100%);
-            color: #ffffff;
-            height: 100vh;
-            display: flex;
-            flex-direction: column;
-        }
-
-        /* ===== HEADER ===== */
-        .header {
-            padding: 16px 24px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid rgba(0, 212, 255, 0.1);
-            background: rgba(10, 14, 39, 0.95);
-            gap: 20px;
-        }
-
-        .status-section {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            flex: 1;
-        }
-
-        .status-label {
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: #00ff88;
-            font-weight: 600;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .status-indicator {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background: rgba(0, 255, 136, 0.7);
-            animation: pulse 2s infinite;
-        }
-
-        .status-indicator.stopped {
-            background: rgba(255, 68, 68, 0.9);
-            animation: pulse-red 1s infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
-
-        @keyframes pulse-red {
-            0%, 100% { opacity: 1; box-shadow: 0 0 8px rgba(255, 68, 68, 0.5); }
-            50% { opacity: 0.7; box-shadow: 0 0 15px rgba(255, 68, 68, 0.8); }
-        }
-
-        .status-message {
-            font-size: 16px;
-            font-weight: 500;
-            color: #00d4ff;
-            letter-spacing: 0.3px;
-        }
-
-        /* WiFi Indicator */
-        .wifi-section {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 0 16px;
-            border-left: 1px solid rgba(0, 212, 255, 0.2);
-            border-right: 1px solid rgba(0, 212, 255, 0.2);
-        }
-
-        .wifi-icon {
-            width: 18px;
-            height: 18px;
-            position: relative;
-        }
-
-        .wifi-bars {
-            display: flex;
-            flex-direction: column;
-            justify-content: flex-end;
-            gap: 2px;
-            height: 100%;
-        }
-
-        .wifi-bar {
-            width: 3px;
-            background: rgba(0, 255, 136, 0.4);
-            border-radius: 1px;
-        }
-
-        .wifi-bar.active {
-            background: #00ff88;
-        }
-
-        .wifi-info {
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-            font-size: 11px;
-        }
-
-        .wifi-name {
-            color: #00ff88;
-            font-weight: 600;
-            letter-spacing: 0.5px;
-        }
-
-        .wifi-strength {
-            color: rgba(0, 255, 136, 0.7);
-            font-size: 10px;
-        }
-
-        .wifi-robot-label {
-            font-size: 9px;
-            color: rgba(0, 212, 255, 0.6);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        /* Emergency Stop */
-        .emergency-stop-btn {
-            width: 56px;
-            height: 56px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #ff4444 0%, #cc0000 100%);
-            border: 3px solid #ff6666;
-            cursor: pointer;
-            font-size: 11px;
-            font-weight: bold;
-            color: white;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            padding: 8px;
-            transition: all 0.2s ease;
-            box-shadow: 0 0 20px rgba(255, 68, 68, 0.5);
-            user-select: none;
-        }
-
-        .emergency-stop-btn:hover {
-            transform: scale(1.05);
-            box-shadow: 0 0 30px rgba(255, 68, 68, 0.7);
-        }
-
-        .emergency-stop-btn:active {
-            transform: scale(0.95);
-        }
-
-        .emergency-stop-btn.active {
-            background: linear-gradient(135deg, #ffaa00 0%, #ff8800 100%);
-            border-color: #ffcc66;
-            box-shadow: 0 0 30px rgba(255, 170, 0, 0.7);
-        }
-
-        /* ===== MAIN CONTENT ===== */
-        .container {
-            flex: 1;
-            display: grid;
-            grid-template-columns: 1fr 240px;
-            gap: 20px;
-            padding: 20px;
-            overflow: auto;
-            min-height: 0;
-        }
-
-        /* Video Feeds Container */
-        .video-feeds-container {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            grid-template-rows: 1.2fr 0.6fr;
-            gap: 12px;
-            height: 100%;
-        }
-
-        /* Canvas Area (Color Camera - Top, Full Width) */
-        .canvas-container {
-            position: relative;
-            background: #0f1425;
-            border: 2px solid rgba(0, 212, 255, 0.3);
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: 0 0 40px rgba(0, 212, 255, 0.1), inset 0 0 40px rgba(0, 212, 255, 0.05);
-            grid-column: 1 / -1;
-            grid-row: 1;
-        }
-
-        canvas {
-            display: block;
-            width: 100%;
-            height: 100%;
-            cursor: crosshair;
-        }
-
-        /* Depth Data (Bottom Left) */
-        .depth-data-panel {
-            position: relative;
-            background: #0f1425;
-            border: 2px solid rgba(100, 100, 255, 0.3);
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: 0 0 40px rgba(100, 100, 255, 0.1), inset 0 0 40px rgba(100, 100, 255, 0.05);
-            grid-column: 1;
-            grid-row: 2;
-        }
-
-        #depthFeed {
-            display: none;
-        }
-
-        #depthDataDisplay {
-            width: 100%;
-            height: 100%;
-            overflow-y: auto;
-            padding: 8px;
-            font-family: 'Courier New', monospace;
-            font-size: 10px;
-            color: #6496ff;
-            line-height: 1.4;
-        }
-
-        .depth-stat-row {
-            display: flex;
-            justify-content: space-between;
-            padding: 4px 0;
-            border-bottom: 1px solid rgba(100, 150, 255, 0.1);
-        }
-
-        .depth-stat-label {
-            font-weight: 600;
-            color: #64c8ff;
-        }
-
-        .depth-stat-value {
-            color: #a8d4ff;
-            font-weight: 500;
-        }
-
-        .depth-grid-section {
-            margin-top: 12px;
-            border-top: 1px solid rgba(100, 150, 255, 0.2);
-            padding-top: 8px;
-            font-size: 8px;
-            line-height: 1.2;
-        }
-
-        .depth-data-label {
-            position: absolute;
-            top: 8px;
-            left: 8px;
-            font-size: 10px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: #6464ff;
-            font-weight: 600;
-            background: rgba(100, 100, 255, 0.2);
-            padding: 4px 8px;
-            border-radius: 4px;
-            pointer-events: none;
-            z-index: 10;
-        }
-
-        /* Depth Visualization (Bottom Right) */
-        .depth-viz-panel {
-            position: relative;
-            background: #0f1425;
-            border: 2px solid rgba(100, 255, 100, 0.3);
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: 0 0 40px rgba(100, 255, 100, 0.1), inset 0 0 40px rgba(100, 255, 100, 0.05);
-            grid-column: 2;
-            grid-row: 2;
-        }
-
-        #depthVisualization {
-            display: block;
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-            background: #0f1425;
-        }
-
-        .depth-viz-label {
-            position: absolute;
-            top: 8px;
-            left: 8px;
-            font-size: 10px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: #64ff64;
-            font-weight: 600;
-            background: rgba(100, 255, 100, 0.2);
-            padding: 4px 8px;
-            border-radius: 4px;
-            pointer-events: none;
-        }
-
-        /* Controls Panel */
-        .controls-panel {
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-            padding: 16px;
-            background: rgba(15, 20, 37, 0.8);
-            border: 2px solid rgba(0, 255, 136, 0.3);
-            border-radius: 12px;
-            height: fit-content;
-        }
-
-        .control-section {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .control-label {
-            font-size: 10px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: #00ff88;
-            font-weight: 600;
-        }
-
-        /* Movement Grid */
-        .movement-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr 1fr;
-            gap: 6px;
-        }
-
-        .movement-btn {
-            aspect-ratio: 1;
-            border: 2px solid rgba(0, 212, 255, 0.4);
-            background: rgba(0, 212, 255, 0.1);
-            border-radius: 8px;
-            color: #00d4ff;
-            font-size: 16px;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            user-select: none;
-            font-weight: bold;
-        }
-
-        .movement-btn:hover {
-            background: rgba(0, 212, 255, 0.25);
-            border-color: rgba(0, 212, 255, 0.8);
-            transform: translateY(-2px);
-            box-shadow: 0 0 12px rgba(0, 212, 255, 0.3);
-        }
-
-        .movement-btn:active {
-            transform: translateY(0);
-            background: rgba(0, 212, 255, 0.4);
-        }
-
-        .movement-btn.disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-            pointer-events: none;
-        }
-
-        /* Grid Layout */
-        .movement-grid [data-dir="up"] { grid-column: 2; grid-row: 1; }
-        .movement-grid [data-dir="left"] { grid-column: 1; grid-row: 2; }
-        .movement-grid [data-dir="stop"] { grid-column: 2; grid-row: 2; }
-        .movement-grid [data-dir="right"] { grid-column: 3; grid-row: 2; }
-        .movement-grid [data-dir="down"] { grid-column: 2; grid-row: 3; }
-
-        .movement-btn[data-dir="stop"] {
-            border-color: rgba(255, 100, 100, 0.4);
-            background: rgba(255, 100, 100, 0.1);
-            color: #ff6464;
-        }
-
-        .movement-btn[data-dir="stop"]:hover {
-            background: rgba(255, 100, 100, 0.25);
-            border-color: rgba(255, 100, 100, 0.8);
-            box-shadow: 0 0 12px rgba(255, 100, 100, 0.3);
-        }
-
-        /* Claw Control Grid */
-        .claw-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr 1fr;
-            gap: 6px;
-        }
-
-        .claw-btn {
-            padding: 8px;
-            border: 2px solid rgba(200, 100, 255, 0.4);
-            background: rgba(200, 100, 255, 0.1);
-            border-radius: 6px;
-            color: #d77eff;
-            font-size: 11px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .claw-btn:hover {
-            background: rgba(200, 100, 255, 0.25);
-            border-color: rgba(200, 100, 255, 0.8);
-            transform: translateY(-2px);
-            box-shadow: 0 0 12px rgba(200, 100, 255, 0.3);
-        }
-
-        .claw-btn:active {
-            transform: translateY(0);
-            background: rgba(200, 100, 255, 0.4);
-        }
-
-        /* Detect Button */
-        .detect-btn {
-            width: 100%;
-            padding: 10px;
-            border: 2px solid rgba(0, 255, 136, 0.5);
-            background: rgba(0, 255, 136, 0.15);
-            border-radius: 8px;
-            color: #00ff88;
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .detect-btn:hover {
-            background: rgba(0, 255, 136, 0.25);
-            border-color: rgba(0, 255, 136, 0.8);
-            box-shadow: 0 0 12px rgba(0, 255, 136, 0.3);
-        }
-
-        .detect-btn:active {
-            transform: scale(0.98);
-        }
-
-        /* Inference Buttons */
-        .inference-btn {
-            width: 100%;
-            padding: 10px;
-            border: 2px solid rgba(100, 150, 255, 0.5);
-            background: rgba(100, 150, 255, 0.15);
-            border-radius: 8px;
-            color: #6496ff;
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            letter-spacing: 0.5px;
-        }
-
-        .inference-btn:hover:not(:disabled) {
-            background: rgba(100, 150, 255, 0.25);
-            border-color: rgba(100, 150, 255, 0.8);
-            box-shadow: 0 0 12px rgba(100, 150, 255, 0.3);
-        }
-
-        .inference-btn:active:not(:disabled) {
-            transform: scale(0.98);
-        }
-
-        .inference-btn:disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-        }
-
-        /* Record & Retrieve Container */
-        .record-retrieve-row {
-            display: flex;
-            gap: 10px;
-            width: 100%;
-        }
-
-        .record-retrieve-col {
-            flex: 1;
-        }
-
-        /* Record Button */
-        .record-btn {
-            width: 100%;
-            padding: 10px;
-            border: 2px solid rgba(255, 100, 100, 0.4);
-            background: rgba(255, 100, 100, 0.1);
-            border-radius: 8px;
-            color: #ff6464;
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-        }
-
-        .record-btn:hover {
-            background: rgba(255, 100, 100, 0.25);
-            border-color: rgba(255, 100, 100, 0.8);
-            box-shadow: 0 0 12px rgba(255, 100, 100, 0.3);
-        }
-
-        .record-btn:active {
-            transform: scale(0.98);
-        }
-
-        .record-btn.recording {
-            background: rgba(255, 100, 100, 0.35);
-            border-color: rgba(255, 100, 100, 1);
-            box-shadow: 0 0 20px rgba(255, 100, 100, 0.5);
-        }
-
-        /* Retrieve Button */
-        .retrieve-btn {
-            width: 100%;
-            padding: 10px;
-            border: 2px solid rgba(0, 255, 136, 0.4);
-            background: rgba(0, 255, 136, 0.1);
-            border-radius: 8px;
-            color: #00ff88;
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-        }
-
-        .retrieve-btn:hover:not(:disabled) {
-            background: rgba(0, 255, 136, 0.25);
-            border-color: rgba(0, 255, 136, 0.8);
-            box-shadow: 0 0 12px rgba(0, 255, 136, 0.3);
-        }
-
-        .retrieve-btn:active:not(:disabled) {
-            transform: scale(0.98);
-        }
-
-        .retrieve-btn:disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-        }
-
-        .retrieve-btn.retrieving {
-            background: rgba(0, 255, 136, 0.35);
-            border-color: rgba(0, 255, 136, 1);
-            box-shadow: 0 0 20px rgba(0, 255, 136, 0.5);
-        }
-
-        .retrieve-indicator {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: rgba(0, 255, 136, 0.5);
-        }
-
-        .retrieve-btn.retrieving .retrieve-indicator {
-            background: #00ff88;
-            animation: retrieve-pulse 1s infinite;
-        }
-
-        @keyframes retrieve-pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.4; }
-        }
-
-        .record-indicator {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: rgba(255, 100, 100, 0.5);
-        }
-
-        .record-btn.recording .record-indicator {
-            background: #ff4444;
-            animation: record-pulse 1s infinite;
-        }
-
-        @keyframes record-pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.4; }
-        }
-
-        .record-status {
-            font-size: 10px;
-            color: rgba(255, 255, 255, 0.7);
-            margin-top: 8px;
-            text-align: center;
-            min-height: 16px;
-        }
-
-        .record-link {
-            color: #00d4ff;
-            text-decoration: none;
-            font-weight: 600;
-            cursor: pointer;
-        }
-
-        .record-link:hover {
-            text-decoration: underline;
-        }
-
-        /* Reset Button */
-        .reset-btn {
-            width: 100%;
-            padding: 8px;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            background: rgba(255, 255, 255, 0.05);
-            border-radius: 6px;
-            color: rgba(255, 255, 255, 0.6);
-            font-size: 11px;
-            font-weight: 500;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-
-        .reset-btn:hover {
-            background: rgba(255, 255, 255, 0.1);
-            border-color: rgba(255, 255, 255, 0.4);
-        }
-
-        /* ===== DEBUG CONSOLE ===== */
-        .debug-console {
-            display: none;
-            position: fixed;
-            bottom: 60px;
-            left: 0;
-            right: 0;
-            height: 200px;
-            background: #0a0e27;
-            border-top: 2px solid #00d4ff;
-            border-bottom: 1px solid rgba(0, 212, 255, 0.1);
-            overflow: hidden;
-            flex-direction: column;
-            z-index: 100;
-            font-family: 'Monaco', 'Courier New', 'Courier', monospace;
-            font-size: 11px;
-        }
-
-        .debug-console.active {
-            display: flex;
-        }
-
-        .debug-console-header {
-            padding: 8px 12px;
-            background: rgba(0, 212, 255, 0.1);
-            border-bottom: 1px solid rgba(0, 212, 255, 0.2);
-            font-weight: 600;
-            color: #00d4ff;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .debug-console-toggle {
-            background: none;
-            border: none;
-            color: #00d4ff;
-            cursor: pointer;
-            font-size: 10px;
-            padding: 2px 8px;
-            opacity: 0.7;
-            transition: opacity 0.2s;
-        }
-
-        .debug-console-toggle:hover {
-            opacity: 1;
-        }
-
-        .debug-console-content {
-            flex: 1;
-            overflow-y: auto;
-            padding: 8px 12px;
-            font-family: 'Monaco', 'Courier New', monospace;
-            background: #0f1425;
-        }
-
-        .log-entry {
-            margin: 2px 0;
-            line-height: 1.4;
-            white-space: pre-wrap;
-            word-break: break-all;
-        }
-
-        .log-entry.input {
-            color: #00ff88;
-        }
-
-        .log-entry.state {
-            color: #00d4ff;
-        }
-
-        .log-entry.output {
-            color: #ffaa44;
-        }
-
-        .log-entry.error {
-            color: #ff6464;
-        }
-
-        .log-timestamp {
-            color: rgba(255, 255, 255, 0.4);
-            margin-right: 8px;
-        }
-
-        /* ===== FOOTER ===== */
-        .footer {
-            padding: 12px 24px;
-            text-align: center;
-            border-top: 1px solid rgba(0, 212, 255, 0.1);
-            font-size: 11px;
-            color: rgba(255, 255, 255, 0.4);
-            letter-spacing: 0.5px;
-        }
-
-        /* ===== RESPONSIVE ===== */
-        @media (max-width: 900px) {
-            .container {
-                grid-template-columns: 1fr;
-            }
-
-            .controls-panel {
-                height: auto;
-                flex-direction: row;
-                flex-wrap: wrap;
-            }
-
-            .control-section {
-                flex: 1;
-                min-width: 150px;
-            }
-        }
-
-        @media (max-width: 600px) {
-            .header {
-                flex-direction: column;
-                gap: 12px;
-                padding: 12px 16px;
-            }
-
-            .container {
-                padding: 12px;
-                gap: 12px;
-            }
-
-            .emergency-stop-btn {
-                width: 48px;
-                height: 48px;
-                font-size: 9px;
-            }
-
-            .controls-panel {
-                padding: 12px;
-                gap: 12px;
-            }
-
-            .wifi-section {
-                padding: 0 8px;
-            }
-
-            .status-message {
-                font-size: 14px;
-            }
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AccessBot Control</title>
+  <style>
+    /* ── Design tokens ─────────────────────────────────── */
+    :root {
+      --bg-base:      #080c18;
+      --bg-surface:   #0f1629;
+      --bg-elevated:  #162040;
+      --bg-card:      #111827;
+      --border:       #1e2d47;
+      --border-bright:#2a3f60;
+      --text-primary: #e8edf5;
+      --text-secondary:#7a90b0;
+      --text-muted:   #4a5c75;
+      --cyan:         #22d3ee;
+      --cyan-dim:     #0891b2;
+      --green:        #22c55e;
+      --amber:        #eab308;
+      --red-soft:     #f87171;
+    }
+
+    html.hc {
+      --bg-base: #000; --bg-surface: #0a0a0a; --bg-elevated: #141414;
+      --border: #2a2a2a; --border-bright: #404040;
+      --text-primary: #fff; --text-secondary: #ccc; --text-muted: #888;
+      --cyan: #00ffff; --green: #00ff66; --amber: #ffcc00;
+    }
+
+    /* ── Animations ─────────────────────────────────────── */
+    @keyframes spin        { to { transform: rotate(360deg); } }
+    @keyframes status-pulse{ 0%,100%{opacity:1} 50%{opacity:.4} }
+    @keyframes step-pulse  {
+      0%,100%{ box-shadow: 0 0 10px rgba(34,211,238,.15); }
+      50%    { box-shadow: 0 0 22px rgba(34,211,238,.35); }
+    }
+    @keyframes step-shimmer{ 0%{left:-100%} 100%{left:200%} }
+    @keyframes detect-ready{
+      0%,100%{ box-shadow: 0 0 20px rgba(34,197,94,.3); }
+      50%    { box-shadow: 0 0 40px rgba(34,197,94,.55); }
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+    }
+
+    /* ── Spinner ─────────────────────────────────────────── */
+    .ab-spinner {
+      width:10px; height:10px;
+      border:2px solid rgba(34,211,238,.2);
+      border-top-color: var(--cyan);
+      border-radius:50%;
+      animation: spin .8s linear infinite;
+      flex-shrink:0; display:inline-block;
+    }
+
+    /* ── Pipeline step badges ────────────────────────────── */
+    .ab-step {
+      display:flex; align-items:center; gap:6px;
+      padding:5px 12px; border-radius:7px;
+      font-size:11px; font-weight:600; letter-spacing:.06em;
+      position:relative; overflow:hidden;
+    }
+    .ab-step.done    { background:rgba(34,197,94,.1);  color:var(--green); border:1px solid rgba(34,197,94,.3); }
+    .ab-step.running { background:rgba(34,211,238,.08); color:var(--cyan);  border:1px solid rgba(34,211,238,.5);
+                       animation: step-pulse 1.8s infinite; }
+    .ab-step.running::after {
+      content:''; position:absolute; top:0; left:-100%; width:60%; height:100%;
+      background:linear-gradient(90deg,transparent,rgba(34,211,238,.15),transparent);
+      animation: step-shimmer 1.8s infinite;
+    }
+    .ab-step.pending { background:rgba(255,255,255,.03); color:var(--text-muted); border:1px solid var(--border); }
+
+    /* ── Buttons ─────────────────────────────────────────── */
+    .ab-detect {
+      background:linear-gradient(135deg,#22c55e,#16a34a);
+      border:1px solid #4ade80; color:#fff;
+      font-weight:800; font-size:14px; letter-spacing:.06em;
+      padding:13px; border-radius:10px; cursor:pointer;
+      animation: detect-ready 2.5s infinite;
+      display:flex; align-items:center; justify-content:center; gap:9px;
+      width:100%;
+    }
+    .ab-detect:hover { animation:none; box-shadow:0 0 40px rgba(34,197,94,.65); transform:translateY(-1px); }
+    .ab-detect:active { transform: scale(0.98); }
+
+    .ab-stop {
+      background:linear-gradient(135deg,#dc2626,#b91c1c);
+      border:1px solid #f87171; color:#fff;
+      font-weight:800; font-size:13px; letter-spacing:.08em;
+      padding:13px; border-radius:9px; cursor:pointer;
+      box-shadow:0 0 14px rgba(220,38,38,.35);
+      display:flex; align-items:center; justify-content:center; gap:7px;
+      width:100%; min-height:48px;
+    }
+    .ab-stop:hover { box-shadow:0 0 28px rgba(220,38,38,.6); transform:scale(1.03); }
+    .ab-stop:active { transform: scale(0.98); }
+
+    .ab-ctrl {
+      background:var(--bg-elevated); border:1px solid var(--border-bright);
+      color:var(--text-primary); border-radius:8px;
+      min-width:48px; min-height:48px;
+      display:flex; align-items:center; justify-content:center;
+      cursor:pointer; transition:all .15s ease; font-weight: 600;
+    }
+    .ab-ctrl:hover { border-color:var(--cyan-dim); color:var(--cyan); }
+    .ab-ctrl:active{ transform:scale(.94); }
+
+    /* ── Cards / panels ──────────────────────────────────── */
+    .ab-card {
+      background:var(--bg-surface);
+      border:1px solid var(--border);
+      border-radius:8px; padding:10px 12px;
+    }
+    .ab-section-label {
+      font-size:10px; font-weight:700; letter-spacing:.1em; text-transform:uppercase;
+      color:var(--text-muted); padding-bottom:7px;
+      border-bottom:1px solid var(--border); margin-bottom:10px;
+      display:flex; align-items:center; justify-content:space-between;
+    }
+
+    /* AI step states */
+    .ab-ai-step             { border-radius:7px; padding:8px 10px; margin-bottom: 7px; }
+    .ab-ai-step.done        { background:rgba(34,197,94,.05);  border:1px solid rgba(34,197,94,.2); }
+    .ab-ai-step.running     { background:rgba(34,211,238,.06); border:1px solid rgba(34,211,238,.2); }
+    .ab-ai-step.pending     { background:rgba(255,255,255,.02);border:1px solid var(--border); }
+    .ab-ai-output {
+      font-family:'SF Mono','Fira Code',monospace;
+      font-size:11.5px; line-height:1.6; padding-left:17px; margin-top:5px;
+      color:var(--cyan);
+    }
+    .ab-ai-output.done      { color:var(--text-primary); }
+
+    /* Confidence bar */
+    .ab-conf-bar  { height:3px; background:var(--border); border-radius:2px; overflow:hidden; }
+    .ab-conf-fill { height:100%; border-radius:2px; }
+
+    /* Grasp preview */
+    .ab-grasp-preview {
+      background:rgba(34,197,94,.06); border:1px solid rgba(34,197,94,.2);
+      border-radius:6px; padding:8px 10px;
+    }
+
+    /* Hint / soft warning */
+    .ab-hint {
+      background:rgba(234,179,8,.08); border:1px solid rgba(234,179,8,.2);
+      border-radius:6px; padding:8px 10px;
+      color:var(--amber); font-size:11px;
+    }
+
+    /* Keyboard badge */
+    .ab-kbd {
+      background:var(--bg-elevated); border:1px solid var(--border-bright);
+      border-radius:3px; padding:1px 5px;
+      font-family:monospace; font-size:10px; color:var(--text-muted);
+    }
+
+    /* Live dot */
+    .ab-live { animation: status-pulse 2s infinite; }
+
+    /* Layout utilities */
+    header {
+      height:52px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:0 16px;
+      background:var(--bg-surface);
+      border-bottom:1px solid var(--border);
+      flex-shrink:0;
+      gap:12px;
+    }
+
+    main {
+      flex:1;
+      display:flex;
+      min-height:0;
+    }
+
+    #camera-container {
+      flex:1;
+      position:relative;
+      background:#000;
+      overflow:hidden;
+    }
+
+    #camera-feed {
+      width:100%;
+      height:100%;
+      object-fit:cover;
+      opacity:.9;
+    }
+
+    aside {
+      width:276px;
+      flex-shrink:0;
+      background:var(--bg-surface);
+      border-left:1px solid var(--border);
+      display:flex;
+      flex-direction:column;
+      overflow-y:auto;
+    }
+
+    #sidebar-content {
+      padding:14px;
+      flex:1;
+    }
+
+    #sidebar-bottom {
+      padding:12px 14px;
+      border-top:1px solid var(--border);
+      position:sticky;
+      bottom:0;
+      background:var(--bg-surface);
+    }
+
+    footer {
+      height:155px;
+      display:flex;
+      flex-shrink:0;
+      background:var(--bg-surface);
+      border-top:1px solid var(--border);
+      overflow:hidden;
+    }
+
+    .left-col, .center-col, .right-col {
+      padding: 10px 14px;
+      flex-shrink: 0;
+      border-right: 1px solid var(--border);
+    }
+
+    .right-col {
+      border-right: none;
+      border-left: 1px solid var(--border);
+      flex: 1;
+    }
+
+    .center-col {
+      flex: 1;
+      border-right: 1px solid var(--border);
+      border-left: 1px solid var(--border);
+      position: relative;
+    }
+
+    #depth-feed {
+      width:100%;
+      height:100%;
+      object-fit:cover;
+    }
+
+    .collapsible {
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .collapsible-content {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .collapsible-content.open {
+      display: flex;
+    }
+
+    .d-pad {
+      display:grid;
+      grid-template-columns:repeat(3,48px);
+      grid-template-rows:repeat(3,48px);
+      gap:5px;
+      justify-content:center;
+    }
+
+    .gripper-grid {
+      display:grid;
+      grid-template-columns:1fr 1fr 1fr;
+      gap:5px;
+    }
+
+    .gripper-grid button {
+      min-height:40px;
+      font-size:9px;
+      font-weight:700;
+    }
+  </style>
 </head>
 <body>
-    <!-- HEADER -->
-    <div class="header">
-        <div class="status-section">
-            <div class="status-label">
-                <span class="status-indicator"></span>Status
-            </div>
-            <div class="status-message" id="statusMessage">Ready to locate your item...</div>
+
+  <!-- ── Top bar ─────────────────────────────────────── -->
+  <header id="status-bar">
+    <!-- Left: live + stage message + pipeline -->
+    <div style="display:flex;align-items:center;gap:16px;flex:1;min-width:0;">
+      <span class="ab-live" style="width:7px;height:7px;border-radius:50%;background:var(--cyan);display:inline-block;"></span>
+      <span style="font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--text-secondary);">LIVE</span>
+
+      <div style="display:flex;align-items:center;gap:6px;">
+        <div class="ab-spinner"></div>
+        <span id="stage-msg" style="font-size:12px;color:var(--text-secondary);">
+          <span style="color:var(--cyan);font-weight:600;" id="stage-model">Ready</span>
+        </span>
+      </div>
+
+      <div style="width:1px;height:20px;background:var(--border);flex-shrink:0;"></div>
+
+      <!-- Pipeline steps -->
+      <div style="display:flex;align-items:center;gap:4px;overflow-x:auto;" id="pipeline">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+
+    <!-- Right: system info + toggles + STOP -->
+    <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+      <button id="voice-toggle" class="ab-step pending" onclick="toggleVoice()" style="font-size:10px;cursor:pointer;border:none;background:none;padding:4px 8px;">
+        🔇 VOICE
+      </button>
+      <button id="hc-toggle" class="ab-step pending" onclick="document.documentElement.classList.toggle('hc')" style="font-size:10px;cursor:pointer;border:none;background:none;padding:4px 8px;">
+        ◑ HIGH CONTRAST
+      </button>
+      <div style="width:1px;height:20px;background:var(--border);"></div>
+      <span style="font-size:11px;color:#22c55e;font-weight:600;">JETSON</span>
+      <span style="font-size:11px;color:var(--text-secondary);">AccessBot-WiFi</span>
+      <span style="font-size:11px;color:#22c55e;font-weight:600;" id="battery-pct">—%</span>
+      <div style="width:1px;height:20px;background:var(--border);"></div>
+      <button class="ab-stop" style="padding:7px 18px;width:auto;min-height:unset;font-size:12px;border:none;" onclick="emergencyStop()">
+        ■ STOP
+      </button>
+    </div>
+  </header>
+
+  <!-- ── Main area ───────────────────────────────────── -->
+  <main>
+    <!-- Camera feed (70-75%) -->
+    <div id="camera-container">
+      <img id="camera-feed" src="/api/camera/frame" alt="Robot Camera" />
+
+      <!-- Gradient fade toward sidebar -->
+      <div style="position:absolute;inset:0;background:linear-gradient(to right,transparent 60%,rgba(8,12,24,.55) 100%);pointer-events:none;"></div>
+
+      <!-- Grasp overlay SVG -->
+      <svg id="grasp-svg" viewBox="0 0 100 100" preserveAspectRatio="none"
+           style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;">
+      </svg>
+
+      <!-- Camera badges (top-left) -->
+      <div style="position:absolute;top:12px;left:14px;display:flex;gap:7px;">
+        <div class="ab-card" style="display:flex;align-items:center;gap:6px;padding:4px 10px;">
+          <span class="ab-live" style="width:6px;height:6px;border-radius:50%;background:#f87171;display:inline-block;"></span>
+          <span style="font-size:10px;font-weight:700;letter-spacing:.08em;">RGB FEED</span>
+          <span style="font-size:10px;color:var(--text-muted);">30 fps</span>
+        </div>
+        <div class="ab-card" style="padding:4px 10px;font-size:10px;font-weight:600;color:var(--cyan);letter-spacing:.06em;">D435i</div>
+      </div>
+
+      <!-- Keyboard shortcuts (bottom-right) -->
+      <div style="position:absolute;bottom:12px;right:14px;display:flex;gap:7px;">
+        <div class="ab-card" style="display:flex;align-items:center;gap:5px;padding:3px 8px;">
+          <span class="ab-kbd">Space</span>
+          <span style="font-size:9px;color:var(--text-muted);">Detect</span>
+        </div>
+        <div class="ab-card" style="display:flex;align-items:center;gap:5px;padding:3px 8px;">
+          <span class="ab-kbd">R</span>
+          <span style="font-size:9px;color:var(--text-muted);">Retrieve</span>
+        </div>
+        <div class="ab-card" style="display:flex;align-items:center;gap:5px;padding:3px 8px;">
+          <span class="ab-kbd">Esc</span>
+          <span style="font-size:9px;color:var(--text-muted);">Stop</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right sidebar -->
+    <aside>
+      <div id="sidebar-content">
+
+        <!-- DETECT (primary action) -->
+        <div style="margin-bottom:14px;">
+          <div class="ab-section-label">
+            <span>INFERENCE</span>
+          </div>
+          <button class="ab-detect" onclick="runDetect()">
+            ✛ DETECT
+          </button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
+            <button class="ab-ctrl" style="font-size:11px;font-weight:600;" onclick="runSearch()">⌕ SEARCH</button>
+            <button class="ab-ctrl" style="font-size:11px;font-weight:600;color:var(--text-muted);" onclick="resetPipeline()">↺ RESET</button>
+          </div>
         </div>
 
-        <div class="wifi-section">
-            <div class="wifi-icon">
-                <div class="wifi-bars">
-                    <div class="wifi-bar" id="bar1"></div>
-                    <div class="wifi-bar" id="bar2"></div>
-                    <div class="wifi-bar" id="bar3"></div>
-                    <div class="wifi-bar" id="bar4"></div>
-                </div>
+        <!-- AI Reasoning -->
+        <div style="margin-bottom:14px;">
+          <div class="ab-section-label">
+            <span>AI REASONING</span>
+            <span id="pipeline-status" style="font-size:9px;color:var(--cyan);font-weight:600;letter-spacing:.06em;display:none;">ACTIVE</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;" id="ai-steps">
+            <!-- Rendered dynamically -->
+          </div>
+          <!-- Inference progress -->
+          <div style="margin-top:8px;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+              <span style="font-size:9px;color:var(--text-muted);">Progress</span>
+              <span id="time-remaining" style="font-size:9px;color:var(--text-muted);font-family:monospace;">—</span>
             </div>
-            <div class="wifi-info">
-                <div class="wifi-robot-label">🤖 Jetson</div>
-                <div class="wifi-name" id="wifiName">AccessBot-WiFi</div>
-                <div class="wifi-strength" id="wifiStrength">75%</div>
+            <div style="height:3px;background:var(--border);border-radius:2px;overflow:hidden;">
+              <div id="infer-bar" style="width:0%;height:100%;background:linear-gradient(90deg,var(--cyan-dim),var(--cyan));border-radius:2px;transition:width .5s;"></div>
             </div>
+          </div>
         </div>
 
-        <button class="emergency-stop-btn" id="emergencyStop" title="Emergency Stop">
-            🛑<br>STOP
+        <!-- Grasp plan summary -->
+        <div class="ab-grasp-preview" style="margin-bottom:14px;display:none;" id="grasp-plan">
+          <div style="display:flex;align-items:center;gap:5px;margin-bottom:8px;">
+            <span style="color:var(--green);font-weight:700;font-size:10px;letter-spacing:.06em;">✛ GRASP PLAN</span>
+            <span style="margin-left:auto;font-size:9px;color:var(--green);font-family:monospace;font-weight:600;" id="grasp-conf">—</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;" id="grasp-details">
+          </div>
+        </div>
+
+        <!-- Manual controls (collapsed by default) -->
+        <div style="margin-bottom:14px;">
+          <div class="ab-section-label collapsible" onclick="toggleManual()">
+            <span>MANUAL CONTROLS</span>
+            <span id="manual-chevron" style="font-size:10px;color:var(--text-muted);">▶</span>
+          </div>
+          <div id="manual-panel" class="collapsible-content">
+            <!-- Movement d-pad -->
+            <div>
+              <div style="font-size:9px;color:var(--text-muted);font-weight:700;letter-spacing:.08em;margin-bottom:7px;">MOVEMENT</div>
+              <div class="d-pad">
+                <div></div>
+                <button class="ab-ctrl" onclick="move('up')" style="font-weight:700;">▲</button>
+                <div></div>
+                <button class="ab-ctrl" onclick="move('left')" style="font-weight:700;">◀</button>
+                <button class="ab-ctrl" style="color:var(--text-muted);font-size:9px;">•</button>
+                <button class="ab-ctrl" onclick="move('right')" style="font-weight:700;">▶</button>
+                <div></div>
+                <button class="ab-ctrl" onclick="move('down')" style="font-weight:700;">▼</button>
+                <div></div>
+              </div>
+            </div>
+            <!-- Gripper -->
+            <div>
+              <div style="font-size:9px;color:var(--text-muted);font-weight:700;letter-spacing:.08em;margin-bottom:7px;">GRIPPER</div>
+              <div class="gripper-grid">
+                <button class="ab-ctrl" style="background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.3);color:var(--green);" onclick="gripper('open')">OPEN</button>
+                <button class="ab-ctrl" onclick="gripper('neutral')">NEUTRAL</button>
+                <button class="ab-ctrl" style="background:rgba(248,113,113,.08);border-color:rgba(248,113,113,.3);color:var(--red-soft);" onclick="gripper('close')">CLOSE</button>
+              </div>
+            </div>
+            <button class="ab-ctrl" style="width:100%;min-height:44px;font-size:11px;font-weight:700;letter-spacing:.06em;background:rgba(59,130,246,.08);border-color:rgba(59,130,246,.3);color:#60a5fa;" onclick="retrieve()">
+              RETRIEVE
+            </button>
+          </div>
+        </div>
+
+        <!-- Depth data (collapsed by default) -->
+        <div>
+          <div class="ab-section-label collapsible" onclick="toggleDepth()">
+            <span>DEPTH DATA</span>
+            <span id="depth-chevron" style="font-size:10px;color:var(--text-muted);">▶</span>
+          </div>
+          <div id="depth-panel" class="collapsible-content" style="flex-direction: column;">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+      </div><!-- /sidebar-content -->
+
+      <!-- Sticky emergency stop -->
+      <div id="sidebar-bottom">
+        <button class="ab-stop" onclick="emergencyStop()">
+          ■ EMERGENCY STOP
         </button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ── Bottom bar ──────────────────────────────────── -->
+  <footer>
+    <!-- Depth stats (left) -->
+    <div class="left-col" style="width:210px;">
+      <div class="ab-section-label" style="margin-bottom:8px;">DEPTH STATS</div>
+      <div id="depth-stats">
+        <!-- Populated dynamically -->
+      </div>
     </div>
-
-    <!-- MAIN CONTENT -->
-    <div class="container">
-        <!-- VIDEO FEEDS CONTAINER (3-PANEL LAYOUT) -->
-        <div class="video-feeds-container">
-            <!-- COLOR CAMERA (Top Panel) -->
-            <div class="canvas-container">
-                <img id="cameraFeed" src="" alt="Camera feed" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #0f1425;">
-                <canvas id="canvas" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></canvas>
-            </div>
-
-            <!-- DEPTH DATA (Bottom Left) -->
-            <div class="depth-data-panel">
-                <div class="depth-data-label">Depth Data</div>
-                <img id="depthFeed" src="" alt="Depth feed">
-                <div id="depthDataDisplay"></div>
-            </div>
-
-            <!-- DEPTH VISUALIZATION (Bottom Right) -->
-            <div class="depth-viz-panel">
-                <div class="depth-viz-label">Depth Viz</div>
-                <img id="depthVisualization" src="" alt="Depth visualization">
-            </div>
-        </div>
-
-        <!-- CONTROLS PANEL -->
-        <div class="controls-panel">
-            <!-- INFERENCE CONTROLS -->
-            <div class="control-section">
-                <div class="control-label">Inference</div>
-                <div style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
-                    <button class="inference-btn" id="searchBtn" title="Search for object">🔍 Search</button>
-                    <button class="inference-btn" id="inferenceRetrieveBtn" title="Execute retrieval" disabled>📦 Retrieve</button>
-                    <button class="inference-btn" id="inferenceResetBtn" title="Reset state">🔄 Reset</button>
-                </div>
-            </div>
-
-            <!-- INFERENCE RESULTS -->
-            <div class="control-section" id="inferenceResultsPanel" style="display: none; border: 1px solid #00ff88; border-radius: 4px; padding: 12px; background: rgba(0, 255, 136, 0.05);">
-                <div class="control-label" style="color: #00ff88; margin-bottom: 8px;">Detection Results</div>
-                <div id="inferenceResults" style="font-size: 12px; color: #00d4ff; line-height: 1.6;">
-                    <div id="resultsObjectType"></div>
-                    <div id="resultsConfidence"></div>
-                    <div id="resultsSource"></div>
-                    <div id="resultsDetails" style="margin-top: 8px; font-size: 11px; color: #00ff88;"></div>
-                </div>
-            </div>
-
-            <!-- MOVEMENT CONTROLS -->
-            <div class="control-section">
-                <div class="control-label">Movement</div>
-                <div class="movement-grid">
-                    <button class="movement-btn" data-dir="up" title="Forward (↑)">▲</button>
-                    <button class="movement-btn" data-dir="left" title="Left (←)">◄</button>
-                    <button class="movement-btn" data-dir="stop" title="Stop (Space)">⊘</button>
-                    <button class="movement-btn" data-dir="right" title="Right (→)">►</button>
-                    <button class="movement-btn" data-dir="down" title="Back (↓)">▼</button>
-                </div>
-            </div>
-
-            <div class="control-section">
-                <div class="control-label">Gripper</div>
-                <div class="claw-grid">
-                    <button class="claw-btn" id="clawOpenBtn" title="Open claw">Open</button>
-                    <button class="claw-btn" id="clawNeutralBtn" title="Neutral position">Neutral</button>
-                    <button class="claw-btn" id="clawCloseBtn" title="Close claw">Close</button>
-                </div>
-            </div>
-
-            <div class="control-section">
-                <button class="detect-btn" id="detectBtn">🔍 Detect</button>
-            </div>
-
-            <div class="control-section">
-                <div class="record-retrieve-row">
-                    <div class="record-retrieve-col">
-                        <button class="record-btn" id="recordBtn">
-                            <span class="record-indicator"></span>
-                            Record
-                        </button>
-                    </div>
-                    <div class="record-retrieve-col">
-                        <button class="retrieve-btn" id="retrieveBtn" disabled>
-                            <span class="retrieve-indicator"></span>
-                            Retrieve
-                        </button>
-                    </div>
-                </div>
-                <div class="record-status" id="recordStatus"></div>
-                <div class="record-status" id="retrieveStatus"></div>
-            </div>
-
-            <div class="control-section">
-                <button class="reset-btn" id="resetBtn">Reset</button>
-            </div>
-        </div>
+    <!-- Depth visualization (center) -->
+    <div class="center-col">
+      <div style="position:absolute;top:10px;left:12px;z-index:2;font-size:9px;font-weight:700;color:var(--text-muted);background:rgba(8,12,24,.65);padding:3px 8px;border-radius:4px;border:1px solid var(--border);">DEPTH VIZ</div>
+      <img id="depth-feed" src="/api/depth/frame" alt="Depth" />
+      <div style="position:absolute;right:12px;bottom:10px;display:flex;align-items:center;gap:7px;background:rgba(8,12,24,.8);padding:4px 10px;border-radius:5px;border:1px solid var(--border);">
+        <span style="font-size:9px;color:var(--text-muted);font-family:monospace;">320mm</span>
+        <div style="width:64px;height:6px;border-radius:3px;background:linear-gradient(to right,#3b82f6,#22c55e,#eab308,#ef4444);"></div>
+        <span style="font-size:9px;color:var(--text-muted);font-family:monospace;">732mm</span>
+      </div>
     </div>
-
-    <!-- DEBUG CONSOLE -->
-    <div class="debug-console" id="debugConsole">
-        <div class="debug-console-header">
-            🔧 Debug Console
-            <button class="debug-console-toggle" id="toggleDebugBtn">△ HIDE</button>
-        </div>
-        <div class="debug-console-content" id="debugConsoleContent"></div>
+    <!-- Detection status (right) -->
+    <div class="right-col" style="width:224px;">
+      <div class="ab-section-label" style="margin-bottom:8px;">DETECTION STATUS</div>
+      <div id="detection-status" style="flex:1;">
+        <div class="ab-hint">Ready to detect object...</div>
+      </div>
+      <span style="font-size:9px;color:var(--text-muted);margin-top:auto;display:block;">● Powered by AI2 · AccessBot v2.1</span>
     </div>
+  </footer>
 
-    <!-- FOOTER -->
-    <div class="footer">Powered by Ai2 | Press <kbd>D</kbd> to toggle debug console</div>
+  <script>
+    // ── Polling State ──
+    let pollingActive = false;
+    let lastInferenceTime = 0;
 
-    <script>
-        // =====================================================================
-        // Robot Control System
-        // =====================================================================
+    // ── Collapsibles ──
+    function toggleManual() {
+      const p = document.getElementById('manual-panel');
+      const c = document.getElementById('manual-chevron');
+      const open = p.classList.contains('open');
+      p.classList.toggle('open');
+      c.textContent = open ? '▶' : '▼';
+    }
 
-        const canvas = document.getElementById('canvas');
-        const ctx = canvas.getContext('2d');
-        const statusMessage = document.getElementById('statusMessage');
-        const statusIndicator = document.querySelector('.status-indicator');
-        const emergencyStopBtn = document.getElementById('emergencyStop');
-        const detectBtn = document.getElementById('detectBtn');
-        const recordBtn = document.getElementById('recordBtn');
-        const recordStatus = document.getElementById('recordStatus');
-        const retrieveBtn = document.getElementById('retrieveBtn');
-        const retrieveStatus = document.getElementById('retrieveStatus');
-        const resetBtn = document.getElementById('resetBtn');
-        const movementBtns = document.querySelectorAll('.movement-btn');
-        const wifiStrengthEl = document.getElementById('wifiStrength');
+    function toggleDepth() {
+      const p = document.getElementById('depth-panel');
+      const c = document.getElementById('depth-chevron');
+      const open = p.classList.contains('open');
+      p.classList.toggle('open');
+      c.textContent = open ? '▶' : '▼';
+    }
 
-        let robotState = {
-            status: 'IDLE',
-            position_x: 0.5,
-            position_y: 0.8,
-            detected_object: null,
-            emergency_stopped: false,
-            wifi_strength: 75
-        };
+    function toggleVoice() {
+      const btn = document.getElementById('voice-toggle');
+      const enabled = btn.textContent.includes('🔊');
+      btn.textContent = enabled ? '🔇 VOICE' : '🔊 VOICE';
+    }
 
-        let isEmergencyStopped = false;
-        let isRecording = false;
-        let lastRecordedFile = null;
+    // ── Grasp Overlay SVG ──
+    function updateGraspOverlay(cx, cy, conf) {
+      const color = conf >= 75 ? '#22c55e' : conf >= 50 ? '#eab308' : '#f87171';
+      const arcLen = (conf / 100) * 56.55;
 
-        // ===== CAMERA FEED SETUP =====
-        const cameraFeed = document.getElementById('cameraFeed');
-        const depthVisualization = document.getElementById('depthVisualization');
-        const depthFeed = document.getElementById('depthFeed');
-        const depthDataDisplay = document.getElementById('depthDataDisplay');
+      document.getElementById('grasp-svg').innerHTML = `
+        <defs>
+          <marker id="ag" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" orient="auto">
+            <polygon points="0 0, 5 2.5, 0 5" fill="${color}"/>
+          </marker>
+          <filter id="glow">
+            <feGaussianBlur stdDeviation="0.5" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <circle cx="${cx}" cy="${cy}" r="9" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="0.8"/>
+        <circle cx="${cx}" cy="${cy}" r="9" fill="none" stroke="${color}" stroke-width="0.8"
+          stroke-dasharray="${arcLen} 56.55" stroke-dashoffset="14.1" opacity="0.85" filter="url(#glow)"
+          style="transform:rotate(-90deg);transform-origin:${cx}% ${cy}%"/>
+        <circle cx="${cx}" cy="${cy}" r="5.5" fill="none" stroke="${color}" stroke-width="0.4" opacity="0.5" stroke-dasharray="2 1.5"/>
+        <circle cx="${cx}" cy="${cy}" r="2.4" fill="${color}" opacity="0.95" filter="url(#glow)"/>
+        <line x1="${cx}" y1="${cy-14}" x2="${cx}" y2="${cy-7}" stroke="${color}" stroke-width="0.45" opacity="0.7"/>
+        <line x1="${cx}" y1="${cy+7}"  x2="${cx}" y2="${cy+14}" stroke="${color}" stroke-width="0.45" opacity="0.7"/>
+        <line x1="${cx-14}" y1="${cy}" x2="${cx-7}" y2="${cy}" stroke="${color}" stroke-width="0.45" opacity="0.7"/>
+        <line x1="${cx+7}"  y1="${cy}" x2="${cx+14}" y2="${cy}" stroke="${color}" stroke-width="0.45" opacity="0.7"/>
+        <line x1="${cx}" y1="${cy-28}" x2="${cx}" y2="${cy-10}" stroke="${color}" stroke-width="0.6" marker-end="url(#ag)" opacity="0.9" filter="url(#glow)"/>
+        <rect x="${cx+2}" y="${cy-28}" width="14" height="5.5" rx="1.2" fill="rgba(0,0,0,.7)"/>
+        <text x="${cx+3.5}" y="${cy-23.5}" font-size="3" fill="${color}" font-family="monospace" font-weight="bold">↓</text>
+        <rect x="${cx+6}" y="${cy-4}" width="19" height="8" rx="1.8" fill="rgba(0,0,0,.72)"/>
+        <text x="${cx+7.5}" y="${cy+1.5}" font-size="3.8" fill="${color}" font-family="monospace" font-weight="bold">${conf}%</text>
+        <path d="M${cx-16} ${cy-10} L${cx-16} ${cy-16} L${cx-10} ${cy-16}" fill="none" stroke="${color}" stroke-width="0.5" opacity="0.45"/>
+        <path d="M${cx+10} ${cy-16} L${cx+16} ${cy-16} L${cx+16} ${cy-10}" fill="none" stroke="${color}" stroke-width="0.5" opacity="0.45"/>
+        <path d="M${cx-16} ${cy+10} L${cx-16} ${cy+16} L${cx-10} ${cy+16}" fill="none" stroke="${color}" stroke-width="0.5" opacity="0.45"/>
+        <path d="M${cx+10} ${cy+16} L${cx+16} ${cy+16} L${cx+16} ${cy+10}" fill="none" stroke="${color}" stroke-width="0.5" opacity="0.45"/>
+      `;
+    }
 
-        function updateCameraFrame() {
-            // Add timestamp to bust cache and get fresh frame
-            const timestamp = Date.now();
-            cameraFeed.src = `/api/camera/frame?t=${timestamp}`;
+    // ── Flask API Calls ──
+    async function runDetect() {
+      try {
+        const response = await fetch('/api/inference/search', { method: 'POST' });
+        const data = await response.json();
+        if (data.status === 'success') {
+          updateAIResults(data);
         }
+      } catch (e) {
+        console.error('Detect failed:', e);
+      }
+    }
 
-        function updateDepthFrame() {
-            // Add timestamp to bust cache and get fresh depth frame
-            const timestamp = Date.now();
-            depthVisualization.src = `/api/depth/frame?t=${timestamp}`;
+    async function runSearch() {
+      try {
+        const response = await fetch('/api/inference/search', { method: 'POST' });
+        const data = await response.json();
+        console.log('Search result:', data);
+      } catch (e) {
+        console.error('Search failed:', e);
+      }
+    }
+
+    async function retrieve() {
+      try {
+        const response = await fetch('/api/inference/retrieve', { method: 'POST' });
+        const data = await response.json();
+        if (data.status === 'success') {
+          updateAIResults(data);
         }
+      } catch (e) {
+        console.error('Retrieve failed:', e);
+      }
+    }
 
-        function updateDepthData() {
-            // Fetch and display raw depth statistics and grid
-            fetch('/api/depth/data')
-                .then(r => r.json())
-                .then(data => {
-                    if (data.error) {
-                        depthDataDisplay.innerHTML = '<div style="padding: 12px; color: #ff6464;">Error: ' + data.error + '</div>';
-                        return;
-                    }
+    async function resetPipeline() {
+      try {
+        await fetch('/api/inference/reset', { method: 'POST' });
+        document.getElementById('ai-steps').innerHTML = '';
+        document.getElementById('pipeline-status').style.display = 'none';
+        document.getElementById('grasp-plan').style.display = 'none';
+      } catch (e) {
+        console.error('Reset failed:', e);
+      }
+    }
 
-                    const stats = data.statistics || {};
-                    const grid = data.grid_subsampled?.values || [];
-
-                    let html = `
-                        <div class="depth-stat-row">
-                            <span class="depth-stat-label">Frame:</span>
-                            <span class="depth-stat-value">${data.frame_id}</span>
-                        </div>
-                        <div class="depth-stat-row">
-                            <span class="depth-stat-label">Valid:</span>
-                            <span class="depth-stat-value">${data.valid_pixels}/${data.shape[0] * data.shape[1]}</span>
-                        </div>
-                        <div class="depth-stat-row">
-                            <span class="depth-stat-label">Min:</span>
-                            <span class="depth-stat-value">${stats.min_mm || '—'}mm</span>
-                        </div>
-                        <div class="depth-stat-row">
-                            <span class="depth-stat-label">Max:</span>
-                            <span class="depth-stat-value">${stats.max_mm || '—'}mm</span>
-                        </div>
-                        <div class="depth-stat-row">
-                            <span class="depth-stat-label">Mean:</span>
-                            <span class="depth-stat-value">${stats.mean_mm ? stats.mean_mm.toFixed(1) : '—'}mm</span>
-                        </div>
-                        <div class="depth-stat-row">
-                            <span class="depth-stat-label">Median:</span>
-                            <span class="depth-stat-value">${stats.median_mm ? stats.median_mm.toFixed(1) : '—'}mm</span>
-                        </div>
-                        <div class="depth-stat-row">
-                            <span class="depth-stat-label">StdDev:</span>
-                            <span class="depth-stat-value">${stats.std_mm ? stats.std_mm.toFixed(1) : '—'}mm</span>
-                        </div>
-                        <div class="depth-stat-row">
-                            <span class="depth-stat-label">Center:</span>
-                            <span class="depth-stat-value">${data.center_depth_mm}mm</span>
-                        </div>
-                    `;
-
-                    if (grid.length > 0) {
-                        html += '<div class="depth-grid-section"><strong>Grid:</strong><br/>';
-                        grid.forEach((row, i) => {
-                            const rowStr = row.map(v => v === 0 ? '·' : v).join(' ');
-                            html += rowStr + '<br/>';
-                        });
-                        html += '</div>';
-                    }
-
-                    depthDataDisplay.innerHTML = html;
-                })
-                .catch(err => {
-                    depthDataDisplay.innerHTML = '<div style="padding: 12px; color: #ff6464;">Error loading depth data</div>';
-                    console.error('Depth data error:', err);
-                });
-        }
-
-        // Update camera frame every 100ms (~10 FPS)
-        setInterval(updateCameraFrame, 100);
-        updateCameraFrame(); // Initial frame
-
-        // Update depth frames every 100ms (~10 FPS)
-        setInterval(updateDepthFrame, 100);
-        updateDepthFrame(); // Initial frame
-
-        // Update depth data every 200ms (slower than images)
-        setInterval(updateDepthData, 200);
-        updateDepthData(); // Initial fetch
-
-        // ===== CANVAS SETUP =====
-        function resizeCanvas() {
-            const container = canvas.parentElement;
-            canvas.width = container.clientWidth;
-            canvas.height = container.clientHeight;
-        }
-
-        resizeCanvas();
-        window.addEventListener('resize', resizeCanvas);
-
-        // ===== DRAW FUNCTIONS =====
-        function drawCanvas() {
-            // Clear with transparent background (camera feed shows through)
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            // Grid pattern (subtle overlay)
-            ctx.strokeStyle = 'rgba(0, 212, 255, 0.03)';
-            ctx.lineWidth = 1;
-            const gridSize = 50;
-            for (let x = 0; x < canvas.width; x += gridSize) {
-                ctx.beginPath();
-                ctx.moveTo(x, 0);
-                ctx.lineTo(x, canvas.height);
-                ctx.stroke();
-            }
-            for (let y = 0; y < canvas.height; y += gridSize) {
-                ctx.beginPath();
-                ctx.moveTo(0, y);
-                ctx.lineTo(canvas.width, y);
-                ctx.stroke();
-            }
-
-            // Draw detected object
-            if (robotState.detected_object) {
-                drawDetectedObject();
-            }
-
-            // Draw robot
-            drawRobot();
-        }
-
-        function drawDetectedObject() {
-            const obj = robotState.detected_object;
-            const x = obj.x * canvas.width;
-            const y = obj.y * canvas.height;
-            const w = obj.width * canvas.width;
-            const h = obj.height * canvas.height;
-
-            // Bounding box
-            ctx.strokeStyle = '#00ff88';
-            ctx.lineWidth = 3;
-            ctx.strokeRect(x - w/2, y - h/2, w, h);
-
-            // Label background
-            ctx.fillStyle = 'rgba(0, 255, 136, 0.2)';
-            ctx.fillRect(x - w/2, y - h/2 - 30, w, 28);
-
-            // Label text
-            ctx.fillStyle = '#00ff88';
-            ctx.font = 'bold 12px sans-serif';
-            ctx.textAlign = 'center';
-            const label = `${obj.object_type} (${Math.round(obj.confidence * 100)}%)`;
-            ctx.fillText(label, x, y - h/2 - 8);
-
-            // Grasp point
-            ctx.fillStyle = '#00d4ff';
-            ctx.font = '10px sans-serif';
-            ctx.fillText(`Grasp: ${obj.grasp_point}`, x, y + h/2 + 16);
-        }
-
-        function drawRobot() {
-            const x = robotState.position_x * canvas.width;
-            const y = robotState.position_y * canvas.height;
-            const size = 20;
-
-            // Robot circle
-            ctx.fillStyle = '#ff6464';
-            ctx.beginPath();
-            ctx.arc(x, y, size, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Direction indicator
-            ctx.strokeStyle = '#ffaaaa';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(x, y - size - 10);
-            ctx.stroke();
-
-            // Label
-            ctx.fillStyle = '#ffaaaa';
-            ctx.font = 'bold 10px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('BOT', x, y + 5);
-        }
-
-        // ===== STATE UPDATES =====
-        async function updateState() {
-            try {
-                const response = await fetch('/api/state');
-                const data = await response.json();
-
-                robotState = {
-                    ...robotState,
-                    ...data,
-                    position_x: data.robot_x,
-                    position_y: data.robot_y,
-                    detected_object: data.detected_object
-                };
-
-                // Update UI
-                statusMessage.textContent = data.status_message;
-
-                if (data.emergency_stopped) {
-                    statusIndicator.classList.add('stopped');
-                } else {
-                    statusIndicator.classList.remove('stopped');
-                }
-
-                // Update WiFi
-                updateWiFiDisplay(data.wifi_strength);
-
-                // Redraw
-                drawCanvas();
-
-            } catch (error) {
-                console.error('State update error:', error);
-            }
-        }
-
-        function updateWiFiDisplay(strength) {
-            wifiStrengthEl.textContent = `${Math.round(strength)}%`;
-
-            // Update bars
-            const bars = document.querySelectorAll('.wifi-bar');
-            const activeCount = Math.ceil((strength / 100) * 4);
-            bars.forEach((bar, i) => {
-                if (i < activeCount) {
-                    bar.classList.add('active');
-                } else {
-                    bar.classList.remove('active');
-                }
-            });
-        }
-
-        // ===== MOVEMENT CONTROLS =====
-        movementBtns.forEach(btn => {
-            btn.addEventListener('click', async (e) => {
-                e.preventDefault();
-                let direction = btn.getAttribute('data-dir');
-
-                // Map UI directions to API directions
-                const directionMap = {
-                    'up': 'forward',
-                    'down': 'back',
-                    'left': 'left',
-                    'right': 'right',
-                    'stop': 'stop'
-                };
-
-                direction = directionMap[direction] || direction;
-
-                if (isEmergencyStopped && direction !== 'stop') {
-                    return;
-                }
-
-                try {
-                    await fetch('/api/command/move', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ direction })
-                    });
-
-                    btn.style.transform = 'scale(0.95)';
-                    setTimeout(() => { btn.style.transform = 'scale(1)'; }, 100);
-
-                } catch (error) {
-                    console.error('Move error:', error);
-                }
-            });
+    async function move(direction) {
+      try {
+        await fetch('/api/command/move', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ direction })
         });
+      } catch (e) {
+        console.error('Move failed:', e);
+      }
+    }
 
-        // ===== CLAW CONTROLS =====
-        const clawOpenBtn = document.getElementById('clawOpenBtn');
-        const clawCloseBtn = document.getElementById('clawCloseBtn');
-        const clawNeutralBtn = document.getElementById('clawNeutralBtn');
-
-        clawOpenBtn.addEventListener('click', async (e) => {
-            e.preventDefault();
-            try {
-                await fetch('/api/command/claw', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'open' })
-                });
-                clawOpenBtn.style.transform = 'scale(0.95)';
-                setTimeout(() => { clawOpenBtn.style.transform = 'scale(1)'; }, 100);
-            } catch (error) {
-                console.error('Claw open error:', error);
-            }
+    async function gripper(action) {
+      try {
+        await fetch('/api/command/claw', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action })
         });
+      } catch (e) {
+        console.error('Gripper failed:', e);
+      }
+    }
 
-        clawCloseBtn.addEventListener('click', async (e) => {
-            e.preventDefault();
-            try {
-                await fetch('/api/command/claw', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'close' })
-                });
-                clawCloseBtn.style.transform = 'scale(0.95)';
-                setTimeout(() => { clawCloseBtn.style.transform = 'scale(1)'; }, 100);
-            } catch (error) {
-                console.error('Claw close error:', error);
-            }
+    async function emergencyStop() {
+      try {
+        await fetch('/api/command/emergency-stop', { method: 'POST' });
+      } catch (e) {
+        console.error('E-stop failed:', e);
+      }
+    }
+
+    // ── Update AI Results ──
+    function updateAIResults(data) {
+      lastInferenceTime = Date.now();
+      const steps = data.ai_steps || [];
+      const stepsHtml = steps.map(s => `
+        <div class="ab-ai-step ${s.state}">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              ${s.state === 'done' ? '✓' : s.state === 'running' ? '<div class="ab-spinner"></div>' : '<span style="width:11px;height:11px;border-radius:50%;border:1.5px solid var(--text-muted);display:inline-block;"></span>'}
+              <span style="font-size:10px;font-weight:700;letter-spacing:.06em;color:${s.state === 'done' ? 'var(--green)' : s.state === 'running' ? 'var(--cyan)' : 'var(--text-muted)'};">${s.model}</span>
+              <span style="font-size:9px;color:var(--text-muted);">${s.role}</span>
+            </div>
+            ${s.latency ? `<span style="font-size:9px;color:var(--text-muted);font-family:monospace;">${s.latency}</span>` : ''}
+          </div>
+          ${s.output ? `<div class="ab-ai-output ${s.state}">"${s.output}"</div>` : ''}
+          ${s.conf ? `
+            <div style="padding-left:17px;margin-top:6px;">
+              <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
+                <span style="font-size:9px;color:var(--text-muted);">Confidence</span>
+                <span style="font-size:9px;font-weight:700;font-family:monospace;color:${s.conf >= 75 ? 'var(--green)' : s.conf >= 50 ? 'var(--amber)' : 'var(--red-soft)'};">${s.conf}%</span>
+              </div>
+              <div class="ab-conf-bar">
+                <div class="ab-conf-fill" style="width:${s.conf}%;background:${s.conf >= 75 ? 'var(--green)' : s.conf >= 50 ? 'var(--amber)' : 'var(--red-soft)'}"></div>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `).join('');
+      document.getElementById('ai-steps').innerHTML = stepsHtml;
+      document.getElementById('pipeline-status').style.display = 'inline';
+
+      if (data.grasp) {
+        const g = data.grasp;
+        updateGraspOverlay(g.cx || 50, g.cy || 50, g.confidence || 0);
+        document.getElementById('grasp-plan').style.display = 'block';
+        document.getElementById('grasp-conf').textContent = (g.confidence || 0) + '% conf';
+        document.getElementById('grasp-details').innerHTML = `
+          <div><div style="font-size:9px;color:var(--text-muted);">Approach</div><div style="font-size:11px;color:var(--green);font-weight:600;font-family:monospace;">${g.approach || 'Vertical ↓'}</div></div>
+          <div><div style="font-size:9px;color:var(--text-muted);">Grip style</div><div style="font-size:11px;color:var(--green);font-weight:600;font-family:monospace;">${g.grip || 'Top grip'}</div></div>
+          <div><div style="font-size:9px;color:var(--text-muted);">Point</div><div style="font-size:11px;color:var(--green);font-weight:600;font-family:monospace;">(${g.px || 0}, ${g.py || 0})</div></div>
+          <div><div style="font-size:9px;color:var(--text-muted);">Depth est.</div><div style="font-size:11px;color:var(--green);font-weight:600;font-family:monospace;">${g.depth || '—'}</div></div>
+        `;
+      }
+    }
+
+    // ── Polling state ──
+    async function pollState() {
+      try {
+        const response = await fetch('/api/state');
+        const state = await response.json();
+        document.getElementById('battery-pct').textContent = (state.battery || 0) + '%';
+      } catch (e) {
+        console.error('State poll failed:', e);
+      }
+    }
+
+    // ── Keyboard shortcuts ──
+    document.addEventListener('keydown', e => {
+      if (e.code === 'Space')  { e.preventDefault(); runDetect(); }
+      if (e.code === 'KeyR')   retrieve();
+      if (e.code === 'Escape') emergencyStop();
+    });
+
+    // ── Init ──
+    window.addEventListener('load', () => {
+      pollState();
+      setInterval(pollState, 5000);
+      setInterval(() => {
+        document.querySelectorAll('#camera-feed, #depth-feed').forEach(img => {
+          img.src = img.src.split('?')[0] + '?t=' + Date.now();
         });
-
-        clawNeutralBtn.addEventListener('click', async (e) => {
-            e.preventDefault();
-            try {
-                await fetch('/api/command/claw', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'neutral' })
-                });
-                clawNeutralBtn.style.transform = 'scale(0.95)';
-                setTimeout(() => { clawNeutralBtn.style.transform = 'scale(1)'; }, 100);
-            } catch (error) {
-                console.error('Claw neutral error:', error);
-            }
-        });
-
-        // ===== DETECT BUTTON =====
-        detectBtn.addEventListener('click', async (e) => {
-            e.preventDefault();
-
-            try {
-                await fetch('/api/simulate/detect', { method: 'POST' });
-                detectBtn.style.transform = 'scale(0.95)';
-                setTimeout(() => { detectBtn.style.transform = 'scale(1)'; }, 100);
-            } catch (error) {
-                console.error('Detect error:', error);
-            }
-        });
-
-        // ===== RECORD BUTTON =====
-        recordBtn.addEventListener('click', async (e) => {
-            e.preventDefault();
-
-            try {
-                if (isRecording) {
-                    // Stop recording
-                    const response = await fetch('/api/record/stop', { method: 'POST' });
-                    const data = await response.json();
-
-                    isRecording = false;
-                    lastRecordedFile = data.file;
-                    updateRecordButton();
-
-                    // Log to console that recording stopped
-                    console.log(`🎥 Recording stopped: ${data.file}`);
-                    console.log(`📹 Frames: ${data.frames} @ 30 FPS = ${(data.frames / 30).toFixed(1)}s`);
-
-                } else {
-                    // Start recording
-                    const response = await fetch('/api/record/start', { method: 'POST' });
-                    const data = await response.json();
-
-                    isRecording = true;
-                    lastRecordedFile = data.file;
-                    updateRecordButton();
-                    updateRetrieveButtonState();
-
-                    // Log to console that recording started
-                    console.log(`🎥 Recording started: ${data.file}`);
-                }
-
-                // After stopping recording
-                if (!isRecording) {
-                    updateRetrieveButtonState();
-                }
-            } catch (error) {
-                console.error('Record error:', error);
-                recordStatus.textContent = 'Error: ' + error.message;
-            }
-        });
-
-        function updateRecordButton() {
-            if (isRecording) {
-                recordBtn.classList.add('recording');
-                recordBtn.innerHTML = '<span class="record-indicator"></span>STOP REC';
-                recordStatus.innerHTML = '🔴 Recording...';
-            } else {
-                recordBtn.classList.remove('recording');
-                recordBtn.innerHTML = '<span class="record-indicator"></span>Record';
-
-                if (lastRecordedFile) {
-                    recordStatus.innerHTML = `
-                        ✓ Saved: <a class="record-link" href="/api/record/download/${lastRecordedFile}" target="_blank">${lastRecordedFile}</a>
-                    `;
-                } else {
-                    recordStatus.innerHTML = '';
-                }
-            }
-        }
-
-        // Initial record button state
-        updateRecordButton();
-
-        // ===== RETRIEVE BUTTON =====
-        let isRetrieving = false;
-
-        retrieveBtn.addEventListener('click', async (e) => {
-            e.preventDefault();
-
-            if (isRetrieving || !isRecording) {
-                return;
-            }
-
-            try {
-                isRetrieving = true;
-                retrieveBtn.disabled = true;
-                retrieveBtn.classList.add('retrieving');
-                retrieveBtn.innerHTML = '<span class="retrieve-indicator"></span>RETRIEVING...';
-                retrieveStatus.innerHTML = '⏳ Running autonomy sequence...';
-
-                // Log to console
-                console.log('🤖 Autonomy sequence started');
-
-                // POST to autonomy endpoint
-                const response = await fetch('/api/autonomy/start', { method: 'POST' });
-                const data = await response.json();
-
-                // Log final result
-                console.log(`🤖 Autonomy sequence completed: ${data.status}`);
-                console.log(`📊 Final state: ${data.final_state}`);
-
-                // Show result
-                if (data.status === 'success') {
-                    retrieveStatus.innerHTML = '✓ Retrieved successfully';
-                    console.log(`✓ Retrieved: Final state = ${data.final_state}`);
-                } else {
-                    retrieveStatus.innerHTML = `❌ Failed: ${data.message}`;
-                    console.log(`❌ Failed: ${data.message}`);
-                }
-
-            } catch (error) {
-                console.error('Autonomy error:', error);
-                retrieveStatus.innerHTML = 'Error: ' + error.message;
-                console.log(`❌ Autonomy error: ${error.message}`);
-
-            } finally {
-                isRetrieving = false;
-                retrieveBtn.classList.remove('retrieving');
-                retrieveBtn.innerHTML = '<span class="retrieve-indicator"></span>Retrieve';
-
-                // Only enable button if still recording
-                if (isRecording) {
-                    retrieveBtn.disabled = false;
-                }
-            }
-        });
-
-        // Update retrieve button state when recording changes
-        function updateRetrieveButtonState() {
-            if (isRecording && !isRetrieving) {
-                retrieveBtn.disabled = false;
-            } else {
-                retrieveBtn.disabled = true;
-            }
-        }
-
-        // ===== INFERENCE CONTROLS (Search, Retrieve, Reset) =====
-        const searchBtn = document.getElementById('searchBtn');
-        const inferenceRetrieveBtn = document.getElementById('inferenceRetrieveBtn');
-        const inferenceResetBtn = document.getElementById('inferenceResetBtn');
-
-        let isSearching = false;
-
-        // Search button: Run SCAN only
-        if (searchBtn) {
-            searchBtn.addEventListener('click', async (e) => {
-                e.preventDefault();
-
-                if (isSearching) return;
-                isSearching = true;
-                searchBtn.disabled = true;
-                searchBtn.innerHTML = '⏳ Searching...';
-
-                try {
-                    console.log('[SEARCH] Starting object detection...');
-                    const response = await fetch('/api/inference/search', { method: 'POST' });
-                    const data = await response.json();
-
-                    if (response.ok) {
-                        console.log(`✓ Search complete: ${data.object_type}`);
-                        searchBtn.innerHTML = '✓ Found!';
-                        inferenceRetrieveBtn.disabled = false;  // Enable retrieve button
-                        control_state.status_message = `Found: ${data.object_type}`;
-
-                        // Display results
-                        const resultsPanel = document.getElementById('inferenceResultsPanel');
-                        if (resultsPanel) {
-                            resultsPanel.style.display = 'block';
-                            document.getElementById('resultsObjectType').innerHTML = `<strong>Object:</strong> ${data.object_type || 'Unknown'}`;
-                            document.getElementById('resultsConfidence').innerHTML = `<strong>Confidence:</strong> ${(data.confidence * 100).toFixed(1)}%`;
-                            const sourceLabel = {apriltag: 'AprilTag', molmo: 'Molmo-7B-D', claude: 'Claude'}[data.source] || data.source;
-                            document.getElementById('resultsSource').innerHTML = `<strong>Source:</strong> ${sourceLabel}`;
-
-                            // Additional details with pixel coordinates and approach angle
-                            let details = '';
-                            if (data.apriltag_detected) {
-                                details += `✓ AprilTag detected\n`;
-                            }
-                            if (data.grasp_pixel_x !== undefined && data.grasp_pixel_x !== null) {
-                                details += `Grasp: (${Math.round(data.grasp_pixel_x)}, ${Math.round(data.grasp_pixel_y || 0)}) pixels\n`;
-                            }
-                            if (data.approach_angle_degrees !== undefined && data.approach_angle_degrees !== null) {
-                                details += `Approach: ${data.approach_angle_degrees.toFixed(1)}°\n`;
-                            }
-                            details += `State: ${data.state}`;
-                            document.getElementById('resultsDetails').innerHTML = details.split('\n').map(d => `<div>${d}</div>`).join('');
-                        }
-                    } else {
-                        console.log(`✗ Search failed: ${data.message}`);
-                        searchBtn.innerHTML = '✗ Not found';
-
-                        // Show error in results panel
-                        const resultsPanel = document.getElementById('inferenceResultsPanel');
-                        if (resultsPanel) {
-                            resultsPanel.style.display = 'block';
-                            document.getElementById('resultsObjectType').innerHTML = `<strong style="color: #ff6b6b;">❌ Search Failed</strong>`;
-                            document.getElementById('resultsConfidence').innerHTML = '';
-                            document.getElementById('resultsSource').innerHTML = data.message || 'No object detected';
-                            document.getElementById('resultsDetails').innerHTML = '';
-                        }
-                    }
-                } catch (error) {
-                    console.error('Search error:', error);
-                    searchBtn.innerHTML = '✗ Error';
-
-                    // Show error message
-                    const resultsPanel = document.getElementById('inferenceResultsPanel');
-                    if (resultsPanel) {
-                        resultsPanel.style.display = 'block';
-                        document.getElementById('resultsObjectType').innerHTML = `<strong style="color: #ff6b6b;">❌ Error</strong>`;
-                        document.getElementById('resultsConfidence').innerHTML = '';
-                        document.getElementById('resultsSource').innerHTML = error.message || 'Unknown error';
-                        document.getElementById('resultsDetails').innerHTML = `Check logs for details`;
-                    }
-                } finally {
-                    isSearching = false;
-                    setTimeout(() => {
-                        searchBtn.disabled = false;
-                        searchBtn.innerHTML = '🔍 Search';
-                    }, 2000);
-                }
-            });
-        }
-
-        // Retrieve button: Full autonomy sequence
-        if (inferenceRetrieveBtn) {
-            inferenceRetrieveBtn.addEventListener('click', async (e) => {
-                e.preventDefault();
-
-                if (isRetrieving) return;
-                isRetrieving = true;
-                inferenceRetrieveBtn.disabled = true;
-                inferenceRetrieveBtn.innerHTML = '⏳ Retrieving...';
-
-                try {
-                    console.log('[RETRIEVE] Starting autonomous sequence...');
-                    const response = await fetch('/api/inference/retrieve', { method: 'POST' });
-                    const data = await response.json();
-
-                    if (response.ok) {
-                        console.log(`✓ Retrieve complete: ${data.final_state}`);
-                        inferenceRetrieveBtn.innerHTML = '✓ Retrieved!';
-                    } else {
-                        console.log(`✗ Retrieve failed: ${data.message}`);
-                        inferenceRetrieveBtn.innerHTML = '✗ Failed';
-                    }
-                } catch (error) {
-                    console.error('Retrieve error:', error);
-                    inferenceRetrieveBtn.innerHTML = '✗ Error';
-                } finally {
-                    isRetrieving = false;
-                    setTimeout(() => {
-                        inferenceRetrieveBtn.disabled = true;
-                        inferenceRetrieveBtn.innerHTML = '📦 Retrieve';
-                    }, 2000);
-                }
-            });
-        }
-
-        // Reset button: Reset state machine
-        if (inferenceResetBtn) {
-            inferenceResetBtn.addEventListener('click', async (e) => {
-                e.preventDefault();
-
-                try {
-                    console.log('[RESET] Resetting inference state...');
-                    await fetch('/api/inference/reset', { method: 'POST' });
-                    console.log('✓ Reset complete');
-                    searchBtn.innerHTML = '🔍 Search';
-                    searchBtn.disabled = false;
-                    inferenceRetrieveBtn.innerHTML = '📦 Retrieve';
-                    inferenceRetrieveBtn.disabled = true;
-                    control_state.status_message = 'Ready to locate your item...';
-                } catch (error) {
-                    console.error('Reset error:', error);
-                }
-            });
-        }
-
-        // ===== RESET BUTTON =====
-        resetBtn.addEventListener('click', async (e) => {
-            e.preventDefault();
-
-            try {
-                await fetch('/api/simulate/reset', { method: 'POST' });
-            } catch (error) {
-                console.error('Reset error:', error);
-            }
-        });
-
-        // ===== EMERGENCY STOP =====
-        emergencyStopBtn.addEventListener('click', async (e) => {
-            e.preventDefault();
-
-            try {
-                if (isEmergencyStopped) {
-                    await fetch('/api/command/resume', { method: 'POST' });
-                } else {
-                    await fetch('/api/command/emergency-stop', { method: 'POST' });
-                }
-
-                isEmergencyStopped = !isEmergencyStopped;
-                updateEmergencyStopButton();
-                updateState();
-
-            } catch (error) {
-                console.error('Emergency stop error:', error);
-            }
-        });
-
-        function updateEmergencyStopButton() {
-            if (isEmergencyStopped) {
-                emergencyStopBtn.classList.add('active');
-                emergencyStopBtn.textContent = '⚠️\nRESUME';
-            } else {
-                emergencyStopBtn.classList.remove('active');
-                emergencyStopBtn.textContent = '🛑\nSTOP';
-            }
-        }
-
-        // ===== KEYBOARD CONTROLS =====
-        document.addEventListener('keydown', (e) => {
-            const keyMap = {
-                'ArrowUp': 'up',
-                'ArrowDown': 'down',
-                'ArrowLeft': 'left',
-                'ArrowRight': 'right',
-                ' ': 'stop'
-            };
-
-            const direction = keyMap[e.key];
-            if (direction) {
-                e.preventDefault();
-                const btn = document.querySelector(`[data-dir="${direction}"]`);
-                if (btn) btn.click();
-            }
-        });
-
-        // ===== DEBUG CONSOLE =====
-        const debugConsole = document.getElementById('debugConsole');
-        const debugConsoleContent = document.getElementById('debugConsoleContent');
-        const toggleDebugBtn = document.getElementById('toggleDebugBtn');
-        let debugConsoleVisible = false;
-        let lastLogCount = 0;
-
-        toggleDebugBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            debugConsoleVisible = !debugConsoleVisible;
-            if (debugConsoleVisible) {
-                debugConsole.classList.add('active');
-                toggleDebugBtn.textContent = '▼ HIDE';
-            } else {
-                debugConsole.classList.remove('active');
-                toggleDebugBtn.textContent = '△ SHOW';
-            }
-        });
-
-        // Toggle console with 'D' key
-        document.addEventListener('keydown', (e) => {
-            if (e.key.toLowerCase() === 'd' && !e.target.matches('input, textarea')) {
-                debugConsoleVisible = !debugConsoleVisible;
-                if (debugConsoleVisible) {
-                    debugConsole.classList.add('active');
-                    toggleDebugBtn.textContent = '▼ HIDE';
-                } else {
-                    debugConsole.classList.remove('active');
-                    toggleDebugBtn.textContent = '△ SHOW';
-                }
-            }
-        });
-
-        async function updateDebugConsole() {
-            try {
-                const response = await fetch('/api/logs');
-                const data = await response.json();
-                const logs = data.logs;
-
-                if (logs.length > lastLogCount) {
-                    // New logs arrived
-                    lastLogCount = logs.length;
-                    debugConsoleContent.innerHTML = logs
-                        .map(log => {
-                            const className = `log-entry ${log.level.toLowerCase()}`;
-                            return `<div class="${className}"><span class="log-timestamp">[${log.timestamp}]</span>${log.level.padEnd(6)} │ ${log.message}</div>`;
-                        })
-                        .join('');
-
-                    // Auto-scroll to bottom
-                    debugConsoleContent.scrollTop = debugConsoleContent.scrollHeight;
-                }
-            } catch (error) {
-                console.error('Debug console update error:', error);
-            }
-        }
-
-        // ===== INITIALIZATION =====
-        updateState();
-        updateEmergencyStopButton();
-
-        // Poll state every 200ms for smooth animation
-        setInterval(updateState, 200);
-
-        // Poll debug logs every 100ms
-        setInterval(updateDebugConsole, 100);
-
-        // Initial draw
-        drawCanvas();
-    </script>
+      }, 100);
+    });
+  </script>
 </body>
 </html>
