@@ -305,11 +305,13 @@
         ◑ CONTRAST
       </button>
       <div style="width:1px;height:20px;background:var(--border);"></div>
-      <div style="display:flex;align-items:center;gap:6px;font-size:10px;">
-        <span style="color:var(--text-secondary);font-weight:600;">📶</span>
+      <div style="display:flex;align-items:center;gap:4px;font-size:10px;">
+        <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};letter-spacing:-2px;">
+          {% if system.wifi_strength >= 75 %}◜◝◜{% elif system.wifi_strength >= 50 %}◜◝{% elif system.wifi_strength >= 25 %}◜{% else %}·{% endif %}
+        </span>
         <span style="color:var(--text-secondary);">{{ system.wifi_ssid }}</span>
-        <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};font-weight:600;">
-          {% if system.wifi_strength >= 75 %}▓▓▓▓{% elif system.wifi_strength >= 50 %}▓▓▓░{% elif system.wifi_strength >= 25 %}▓▓░░{% else %}▓░░░{% endif %} {{ system.wifi_strength }}%
+        <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};font-weight:600;font-size:9px;">
+          {{ system.wifi_strength }}%
         </span>
       </div>
       <span style="font-size:11px;color:{{ '#22c55e' if system.battery > 40 else '#eab308' if system.battery > 15 else '#f87171' }};font-weight:600;">
