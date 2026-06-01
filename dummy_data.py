@@ -12,6 +12,7 @@ def get_system_status():
         "connected": True,
         "battery": 75,           # TODO: battery_monitor.level
         "wifi_ssid": "AccessBot-WiFi",  # TODO: wifi_manager.ssid
+        "wifi_strength": 78,     # TODO: wifi_manager.signal_strength (0-100)
         "jetson_ok": True,       # TODO: jetson_health_check()
     }
 
@@ -43,7 +44,7 @@ def get_pipeline_steps():
             "label":   "MOLMO2-ER",
             "role":    "Grasp Planning",
             "state":   "running",
-            "latency": None,
+            "latency": "3.4s",
             "output":  "Recommended grasp: Top grip, vertical approach",
             "conf":    85,
         },
@@ -80,6 +81,7 @@ def get_grasp_plan():
     """
     return {
         "available":   True,
+        "object_name": "Pill bottle",
         "approach":    "Vertical ↓",
         "grip_style":  "Top grip",
         "point_x":     1243,
@@ -134,13 +136,13 @@ def get_camera_feed_url():
     """URL for live camera stream.
     TODO: change to "/api/camera/frame" when live camera is available
     """
-    # Using a Pexels image as placeholder (pill bottles on shelf scene)
-    return "https://images.pexels.com/photos/1571459/pexels-photo-1571459.jpeg?auto=compress&cs=tinysrgb&w=1400"
+    # Using ComplexScene.jpg from PorchGuard testing dataset
+    return "/static/ComplexScene.jpg"
 
 
 def get_depth_feed_url():
     """URL for live depth visualization.
     TODO: change to "/api/depth/frame" when live depth camera is available
     """
-    # Using same placeholder with color shift to simulate depth
-    return "https://images.pexels.com/photos/1571459/pexels-photo-1571459.jpeg?auto=compress&cs=tinysrgb&w=800"
+    # Using same ComplexScene.jpg with CSS filter for depth effect
+    return "/static/ComplexScene.jpg"
