@@ -174,16 +174,9 @@
       flex:1;
     }
 
-    #sidebar-bottom {
-      padding:12px 14px;
-      border-top:1px solid var(--border);
-      position:sticky;
-      bottom:0;
-      background:var(--bg-surface);
-    }
 
     footer {
-      height:155px;
+      height:310px;
       display:flex;
       flex-shrink:0;
       background:var(--bg-surface);
@@ -237,6 +230,8 @@
       grid-template-rows:repeat(3,48px);
       gap:5px;
       justify-content:center;
+      justify-items:center;
+      align-items:center;
     }
 
     .gripper-grid {
@@ -294,12 +289,19 @@
       {% endfor %}
     </div>
 
+    <!-- Centered logo -->
+    <img src="/static/AccessBot_Dark_Logo.png" style="height:30px;object-fit:contain;opacity:0.7;flex-shrink:0;margin:0 8px;">
+
     <!-- Right side: toggles + system info + STOP -->
     <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-      <button id="voice-toggle" class="ab-step pending" onclick="toggleVoice()" style="font-size:10px;cursor:pointer;border:none;background:none;padding:4px 8px;">
+      <button id="voice-toggle" onclick="toggleVoice()" style="font-size:11px;font-weight:600;cursor:pointer;border:1px solid rgba(34,211,238,.4);background:rgba(34,211,238,.08);padding:6px 12px;border-radius:7px;color:var(--cyan);display:flex;align-items:center;gap:6px;transition:all .2s ease;"
+        onmouseover="this.style.background='rgba(34,211,238,.15)';this.style.boxShadow='0 0 12px rgba(34,211,238,.3)'"
+        onmouseout="this.style.background='rgba(34,211,238,.08)';this.style.boxShadow='none'">
         🔇 VOICE
       </button>
-      <button id="hc-toggle" class="ab-step pending" onclick="document.documentElement.classList.toggle('hc')" style="font-size:10px;cursor:pointer;border:none;background:none;padding:4px 8px;">
+      <button id="hc-toggle" onclick="document.documentElement.classList.toggle('hc')" style="font-size:11px;font-weight:600;cursor:pointer;border:1px solid rgba(168,85,247,.4);background:rgba(168,85,247,.08);padding:6px 12px;border-radius:7px;color:#d8b4fe;display:flex;align-items:center;gap:6px;transition:all .2s ease;"
+        onmouseover="this.style.background='rgba(168,85,247,.15)';this.style.boxShadow='0 0 12px rgba(168,85,247,.3)'"
+        onmouseout="this.style.background='rgba(168,85,247,.08)';this.style.boxShadow='none'">
         ◑ CONTRAST
       </button>
       <div style="width:1px;height:20px;background:var(--border);"></div>
@@ -309,8 +311,9 @@
         {{ system.battery }}%
       </span>
       <div style="width:1px;height:20px;background:var(--border);"></div>
-      <button class="ab-stop" style="padding:7px 18px;width:auto;min-height:unset;font-size:12px;border:none;" onclick="emergencyStop()">
-        ■ STOP
+      <button class="ab-stop" style="width:44px;height:44px;border-radius:50%;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:9px;font-weight:800;letter-spacing:0.1em;cursor:pointer;flex-shrink:0;border:none;" onclick="emergencyStop()">
+        ■
+        STOP
       </button>
     </div>
   </header>
@@ -326,9 +329,13 @@
       <div style="position:absolute;inset:0;background:linear-gradient(to right,transparent 60%,rgba(8,12,24,.55) 100%);pointer-events:none;"></div>
 
       <!-- Grasp overlay SVG -->
-      <svg id="grasp-svg" viewBox="0 0 100 100" preserveAspectRatio="none"
-           style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;">
+      <svg id="grasp-svg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;">
       </svg>
+
+      <!-- Low confidence overlay badge -->
+      <div id="confidence-badge" style="display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(234,179,8,.92);color:#1a1a1a;padding:6px 11px;border-radius:6px;font-size:11px;font-weight:700;letter-spacing:.05em;white-space:nowrap;z-index:5;box-shadow:0 4px 12px rgba(234,179,8,.4);border:1px solid rgba(234,179,8,.8);">
+        ⚠ LOW CONFIDENCE
+      </div>
 
       <!-- Camera badges (top-left) -->
       <div style="position:absolute;top:12px;left:14px;display:flex;gap:7px;">
@@ -341,19 +348,13 @@
       </div>
 
       <!-- Keyboard shortcuts (bottom-right) -->
-      <div style="position:absolute;bottom:12px;right:14px;display:flex;gap:7px;">
-        <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;gap:5px;padding:3px 8px;">
-          <span style="background:var(--bg-elevated);border:1px solid var(--border-bright);border-radius:3px;padding:1px 5px;font-family:monospace;font-size:10px;color:var(--text-muted);">Space</span>
-          <span style="font-size:9px;color:var(--text-muted);">Detect</span>
+      <div style="position:absolute;bottom:12px;right:14px;display:flex;gap:8px;align-items:center;z-index:10;">
+        {% for k, label in [('Space','Detect'),('R','Retrieve'),('Esc','Stop')] %}
+        <div style="background:rgba(8,12,24,.78);border:1px solid #1e2d47;border-radius:5px;padding:3px 9px;display:flex;align-items:center;gap:5px;backdrop-filter:blur(6px);">
+          <span style="font-size:9px;font-family:monospace;font-weight:700;color:#e8edf5;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:3px;padding:1px 5px;">{{ k }}</span>
+          <span style="font-size:9px;color:#4a5c75;">{{ label }}</span>
         </div>
-        <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;gap:5px;padding:3px 8px;">
-          <span style="background:var(--bg-elevated);border:1px solid var(--border-bright);border-radius:3px;padding:1px 5px;font-family:monospace;font-size:10px;color:var(--text-muted);">R</span>
-          <span style="font-size:9px;color:var(--text-muted);">Retrieve</span>
-        </div>
-        <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;gap:5px;padding:3px 8px;">
-          <span style="background:var(--bg-elevated);border:1px solid var(--border-bright);border-radius:3px;padding:1px 5px;font-family:monospace;font-size:10px;color:var(--text-muted);">Esc</span>
-          <span style="font-size:9px;color:var(--text-muted);">Stop</span>
-        </div>
+        {% endfor %}
       </div>
     </div>
 
@@ -366,8 +367,23 @@
           <div class="ab-section-label">
             <span>INFERENCE</span>
           </div>
-          <button class="ab-detect" onclick="runDetect()">
+          <button class="ab-detect" onclick="runDetect()" style="margin-bottom:10px;">
             ✛ DETECT
+          </button>
+          <!-- RETRIEVE — triggers robot retrieval sequence -->
+          <button onclick="runRetrieve()" style="
+            width:100%; padding:11px; border-radius:9px; cursor:pointer;
+            background:linear-gradient(135deg, #1d4ed8, #1e40af);
+            border:1px solid #3b82f6;
+            box-shadow:0 0 18px rgba(59,130,246,.3), inset 0 1px 0 rgba(255,255,255,.08);
+            color:#fff; font-weight:800; font-size:13px; letter-spacing:.06em;
+            display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:6px; margin-top:6px;
+            transition:box-shadow .2s ease;"
+            onmouseover="this.style.boxShadow='0 0 30px rgba(59,130,246,.5)'"
+            onmouseout="this.style.boxShadow='0 0 18px rgba(59,130,246,.3)'">
+            RETRIEVE
+            <span class="kbd" style="background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.15);
+              color:rgba(255,255,255,.6);">R</span>
           </button>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
             <button class="ab-ctrl" style="font-size:11px;font-weight:600;" onclick="runSearch()">⌕ SEARCH</button>
@@ -419,7 +435,7 @@
               {% if step.output %}
               <div style="font-family:'SF Mono','Fira Code',monospace;font-size:11px;line-height:1.6;
                 padding-left:17px;margin-top:5px;
-                color:{{ '#e8edf5' if step.state=='done' else '#22d3ee' }};">
+                color:#ffffff;">
                 "{{ step.output }}"
               </div>
               {% endif %}
@@ -466,127 +482,33 @@
 
         <!-- Grasp plan -->
         {% if grasp.available %}
-        <div style="background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.2);
-          border-radius:6px;padding:8px 10px;margin-bottom:14px;">
-          <div style="display:flex;align-items:center;gap:5px;margin-bottom:8px;">
-            <span style="color:#22c55e;font-weight:700;font-size:10px;letter-spacing:.06em;">✛ GRASP PLAN</span>
-            <span style="margin-left:auto;font-size:9px;font-family:monospace;font-weight:600;
-              color:{{ '#22c55e' if grasp.conf>=75 else '#eab308' if grasp.conf>=50 else '#f87171' }};">
-              {{ grasp.conf }}% conf
-            </span>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
-            <div>
-              <div style="font-size:9px;color:#4a5c75;margin-bottom:2px;">Approach</div>
-              <div style="font-size:11px;color:#22c55e;font-weight:600;font-family:monospace;">{{ grasp.approach }}</div>
-            </div>
-            <div>
-              <div style="font-size:9px;color:#4a5c75;margin-bottom:2px;">Grip style</div>
-              <div style="font-size:11px;color:#22c55e;font-weight:600;font-family:monospace;">{{ grasp.grip_style }}</div>
-            </div>
-            <div>
-              <div style="font-size:9px;color:#4a5c75;margin-bottom:2px;">Point</div>
-              <div style="font-size:11px;color:#22c55e;font-weight:600;font-family:monospace;">({{ grasp.point_x }}, {{ grasp.point_y }})</div>
-            </div>
-            <div>
-              <div style="font-size:9px;color:#4a5c75;margin-bottom:2px;">Depth est.</div>
-              <div style="font-size:11px;color:#22c55e;font-weight:600;font-family:monospace;">{{ grasp.depth_mm }} mm</div>
-            </div>
-          </div>
-        </div>
         {% endif %}
 
-        <!-- Manual Controls -->
-        <div style="margin-bottom:14px;">
-          <div class="ab-section-label collapsible" onclick="togglePanel('manual-panel','manual-chevron')">
-            <span>MANUAL CONTROLS</span>
-            <span id="manual-chevron" style="font-size:10px;color:var(--text-muted);">▶</span>
-          </div>
-          <div id="manual-panel" class="collapsible-content" style="display:none;">
-            <!-- Movement -->
-            <div>
-              <div style="font-size:9px;color:var(--text-muted);font-weight:700;letter-spacing:.08em;margin-bottom:7px;">MOVEMENT</div>
-              <div class="d-pad">
-                <div></div>
-                <button class="ab-ctrl" onclick="move('up')" style="font-weight:700;">▲</button>
-                <div></div>
-                <button class="ab-ctrl" onclick="move('left')" style="font-weight:700;">◀</button>
-                <button class="ab-ctrl" style="color:var(--text-muted);font-size:9px;">•</button>
-                <button class="ab-ctrl" onclick="move('right')" style="font-weight:700;">▶</button>
-                <div></div>
-                <button class="ab-ctrl" onclick="move('down')" style="font-weight:700;">▼</button>
-                <div></div>
-              </div>
-            </div>
-            <!-- Gripper -->
-            <div>
-              <div style="font-size:9px;color:var(--text-muted);font-weight:700;letter-spacing:.08em;margin-bottom:7px;">GRIPPER</div>
-              <div class="gripper-grid">
-                <button class="ab-ctrl" style="background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.3);color:var(--green);" onclick="gripper('open')">OPEN</button>
-                <button class="ab-ctrl" onclick="gripper('neutral')">NEUTRAL</button>
-                <button class="ab-ctrl" style="background:rgba(248,113,113,.08);border-color:rgba(248,113,113,.3);color:var(--red-soft);" onclick="gripper('close')">CLOSE</button>
-              </div>
-            </div>
-            <button class="ab-ctrl" style="width:100%;min-height:44px;font-size:11px;font-weight:700;letter-spacing:.06em;background:rgba(59,130,246,.08);border-color:rgba(59,130,246,.3);color:#60a5fa;" onclick="retrieve()">
-              RETRIEVE
-            </button>
-          </div>
-        </div>
-
-        <!-- Depth Data -->
-        <div>
-          <div class="ab-section-label collapsible" onclick="togglePanel('depth-panel','depth-chevron')">
-            <span>DEPTH DATA</span>
-            <span id="depth-chevron" style="font-size:10px;color:var(--text-muted);">▶</span>
-          </div>
-          <div id="depth-panel" class="collapsible-content" style="display:none;flex-direction:column;">
-            <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(30,45,71,.5);">
-              <span style="font-size:10px;color:var(--text-muted);">Valid</span>
-              <span style="font-size:10px;color:var(--text-primary);font-family:monospace;">{{ depth.valid }}</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(30,45,71,.5);">
-              <span style="font-size:10px;color:var(--text-muted);">Range</span>
-              <span style="font-size:10px;color:var(--text-primary);font-family:monospace;">{{ depth.min }} – {{ depth.max }}</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(30,45,71,.5);">
-              <span style="font-size:10px;color:var(--text-muted);">Mean</span>
-              <span style="font-size:10px;color:var(--text-primary);font-family:monospace;">{{ depth.mean }}</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;padding:3px 0;">
-              <span style="font-size:10px;color:var(--text-muted);">σ (Std Dev)</span>
-              <span style="font-size:10px;color:var(--text-primary);font-family:monospace;">{{ depth.stddev }}</span>
-            </div>
-          </div>
-        </div>
 
       </div><!-- /sidebar-content -->
 
-      <!-- Sticky emergency stop -->
-      <div id="sidebar-bottom">
-        <button class="ab-stop" onclick="emergencyStop()">
-          ■ EMERGENCY STOP
-        </button>
-      </div>
     </aside>
   </main>
 
   <!-- ── Bottom bar ──────────────────────────────────── -->
   <footer>
     <!-- Depth stats (left) -->
-    <div class="left-col" style="width:210px;">
-      <div class="ab-section-label" style="margin-bottom:8px;">DEPTH STATS</div>
-      <div style="display:flex;flex-direction:column;gap:3px;">
-        <div style="display:flex;justify-content:space-between;">
-          <span style="font-size:10px;color:var(--text-muted);">Valid</span>
-          <span style="font-size:10px;font-family:monospace;color:var(--cyan);">{{ depth.valid }}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;">
-          <span style="font-size:10px;color:var(--text-muted);">Range</span>
-          <span style="font-size:10px;font-family:monospace;color:var(--text-secondary);">{{ depth.min }}–{{ depth.max }}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;">
-          <span style="font-size:10px;color:var(--text-muted);">Mean / σ</span>
-          <span style="font-size:10px;font-family:monospace;color:var(--text-secondary);">{{ depth.mean }} / {{ depth.stddev }}</span>
+    <div class="left-col" style="width:210px;display:flex;flex-direction:column;justify-content:space-between;">
+      <div>
+        <div class="ab-section-label" style="margin-bottom:8px;">DEPTH STATS</div>
+        <div style="display:flex;flex-direction:column;gap:3px;">
+          <div style="display:flex;justify-content:space-between;">
+            <span style="font-size:10px;color:var(--text-muted);">Valid</span>
+            <span style="font-size:10px;font-family:monospace;color:var(--cyan);">{{ depth.valid }}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="font-size:10px;color:var(--text-muted);">Range</span>
+            <span style="font-size:10px;font-family:monospace;color:var(--text-secondary);">{{ depth.min }}–{{ depth.max }}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="font-size:10px;color:var(--text-muted);">Mean / σ</span>
+            <span style="font-size:10px;font-family:monospace;color:var(--text-secondary);">{{ depth.mean }} / {{ depth.stddev }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -601,55 +523,185 @@
         <span style="font-size:9px;color:var(--text-muted);font-family:monospace;">{{ depth.range_max_mm }}mm</span>
       </div>
     </div>
-    <!-- Detection status (right) -->
-    <div class="right-col" style="width:224px;display:flex;flex-direction:column;justify-content:space-between;">
-      <div>
-        <div class="ab-section-label" style="margin-bottom:8px;">DETECTION STATUS</div>
-        <div id="detection-hint" style="border-radius:6px;padding:8px 10px;
-          background:{{ 'rgba(34,197,94,.08)' if hint.hint_type=='success' else 'rgba(234,179,8,.08)' if hint.hint_type=='warning' else 'rgba(248,113,113,.08)' }};
-          border:1px solid {{ 'rgba(34,197,94,.25)' if hint.hint_type=='success' else 'rgba(234,179,8,.2)' if hint.hint_type=='warning' else 'rgba(248,113,113,.25)' }};
-          color:{{ '#22c55e' if hint.hint_type=='success' else '#eab308' if hint.hint_type=='warning' else '#f87171' }};">
-          <div style="display:flex;align-items:center;gap:5px;margin-bottom:4px;">
-            {{ '✓' if hint.hint_type=='success' else '⚠' if hint.hint_type=='warning' else '✕' }}
-            <span style="font-weight:700;font-size:10px;">{{ hint.title }}</span>
+    <!-- Right area: Grasp Plan + Manual Controls (two equal columns) -->
+    <div class="right-col" style="display:flex;gap:10px;flex:1;">
+      <!-- Grasp Plan (left column) -->
+      {% if grasp.available %}
+      <div style="flex:1;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.2);
+        border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;min-width:0;">
+        <div style="display:flex;align-items:center;gap:4px;margin-bottom:6px;">
+          <span style="color:#22c55e;font-weight:700;font-size:9px;letter-spacing:.06em;">✛ GRASP</span>
+          <span style="margin-left:auto;font-size:8px;font-family:monospace;font-weight:600;
+            color:{{ '#22c55e' if grasp.conf>=75 else '#eab308' if grasp.conf>=50 else '#f87171' }};">
+            {{ grasp.conf }}%
+          </span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5px;flex:1;">
+          <div>
+            <div style="font-size:8px;color:#4a5c75;margin-bottom:1px;">Approach</div>
+            <div style="font-size:12px;color:#ffffff;font-weight:600;font-family:monospace;">{{ grasp.approach }}</div>
           </div>
-          <span style="color:#7a90b0;font-size:10px;line-height:1.55;">{{ hint.body }}</span>
+          <div>
+            <div style="font-size:8px;color:#4a5c75;margin-bottom:1px;">Grip</div>
+            <div style="font-size:12px;color:#ffffff;font-weight:600;font-family:monospace;">{{ grasp.grip_style }}</div>
+          </div>
+          <div>
+            <div style="font-size:8px;color:#4a5c75;margin-bottom:1px;">Point</div>
+            <div style="font-size:12px;color:#ffffff;font-weight:600;font-family:monospace;">({{ grasp.point_x }}, {{ grasp.point_y }})</div>
+          </div>
+          <div>
+            <div style="font-size:8px;color:#4a5c75;margin-bottom:1px;">Depth</div>
+            <div style="font-size:12px;color:#ffffff;font-weight:600;font-family:monospace;">{{ grasp.depth_mm }}mm</div>
+          </div>
         </div>
       </div>
-      <span style="font-size:9px;color:var(--text-muted);">● Powered by AI2 · AccessBot v2.1</span>
+      {% endif %}
+
+      <!-- Manual Controls (right column) -->
+      <div style="flex:1;display:flex;flex-direction:column;min-width:0;">
+        <div class="ab-section-label collapsible" onclick="togglePanel('manual-panel','manual-chevron')" style="margin-bottom:4px;">
+          <span style="font-size:9px;">MANUAL</span>
+          <span id="manual-chevron" style="font-size:9px;color:var(--text-muted);">▼</span>
+        </div>
+        <div id="manual-panel" class="collapsible-content" style="display:flex;flex-direction:column;gap:4px;flex:1;">
+          <!-- Movement -->
+          <div>
+            <div style="font-size:8px;color:var(--text-muted);font-weight:700;letter-spacing:.08em;margin-bottom:4px;">MOVEMENT</div>
+            <div class="d-pad" style="width:fit-content;margin:0 auto;">
+              <div></div>
+              <button class="ab-ctrl" onclick="move('up')" style="font-weight:700;padding:4px 6px;font-size:9px;">▲</button>
+              <div></div>
+              <button class="ab-ctrl" onclick="move('left')" style="font-weight:700;padding:4px 6px;font-size:9px;">◀</button>
+              <button style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#dc2626,#b91c1c);border:1px solid #f87171;color:#fff;font-weight:800;font-size:8px;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0;" onclick="emergencyStop()">■</button>
+              <button class="ab-ctrl" onclick="move('right')" style="font-weight:700;padding:4px 6px;font-size:9px;">▶</button>
+              <div></div>
+              <button class="ab-ctrl" onclick="move('down')" style="font-weight:700;padding:4px 6px;font-size:9px;">▼</button>
+              <div></div>
+            </div>
+          </div>
+          <!-- Gripper -->
+          <div>
+            <div style="font-size:8px;color:var(--text-muted);font-weight:700;letter-spacing:.08em;margin-bottom:3px;">GRIPPER</div>
+            <div class="gripper-grid" style="gap:5px;justify-content:center;">
+              <button class="ab-ctrl" style="background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.3);color:var(--green);padding:4px 6px;font-size:8px;" onclick="gripper('open')">OPEN</button>
+              <button class="ab-ctrl" style="padding:4px 6px;font-size:8px;" onclick="gripper('neutral')">NEU</button>
+              <button class="ab-ctrl" style="background:rgba(248,113,113,.08);border-color:rgba(248,113,113,.3);color:var(--red-soft);padding:4px 6px;font-size:8px;" onclick="gripper('close')">CLOSE</button>
+            </div>
+          </div>
+          <button class="ab-ctrl" style="width:100%;min-height:28px;font-size:8px;font-weight:700;letter-spacing:.06em;background:rgba(59,130,246,.08);border-color:rgba(59,130,246,.3);color:#60a5fa;padding:4px;" onclick="runRetrieve()">RETRIEVE</button>
+        </div>
+      </div>
     </div>
+    <span style="font-size:8px;color:var(--text-muted);position:absolute;bottom:4px;right:8px;">● AI2 · AccessBot v2.1</span>
   </footer>
 
   <script>
     // ── Grasp Overlay SVG Function ──
-    function updateGraspOverlay(cx, cy, conf) {
-      const color = conf >= 75 ? '#22c55e' : conf >= 50 ? '#eab308' : '#f87171';
-      const arcLen = (conf / 100) * 56.55;
+    function updateGraspOverlay(cxPct, cyPct, conf, objectName) {
+      const svg = document.getElementById('grasp-svg');
+      const W = svg.clientWidth;
+      const H = svg.clientHeight;
+      const cx = (cxPct / 100) * W;
+      const cy = (cyPct / 100) * H;
 
-      document.getElementById('grasp-svg').innerHTML = `
+      const R_OUTER  = 48;
+      const R_MID    = 34;
+      const R_DOT    = 8;
+      const TICK     = 20;
+      const GAP      = 12;
+      const ARROW_H  = 80;
+      const circumference = 2 * Math.PI * R_OUTER;
+      const arcLen = (conf / 100) * circumference;
+      const color = conf >= 75 ? '#22c55e' : conf >= 50 ? '#eab308' : '#f87171';
+
+      svg.setAttribute('width', W);
+      svg.setAttribute('height', H);
+
+      svg.innerHTML = `
         <defs>
-          <marker id="ag" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" orient="auto">
-            <polygon points="0 0, 5 2.5, 0 5" fill="${color}"/>
+          <marker id="ag" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+            <polygon points="0 0, 8 4, 0 8" fill="${color}"/>
           </marker>
-          <filter id="glow">
-            <feGaussianBlur stdDeviation="0.5" result="b"/>
+          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2" result="b"/>
             <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
           </filter>
         </defs>
-        <circle cx="${cx}" cy="${cy}" r="9" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="0.8"/>
-        <circle cx="${cx}" cy="${cy}" r="9" fill="none" stroke="${color}" stroke-width="0.8"
-          stroke-dasharray="${arcLen} 56.55" stroke-dashoffset="14.1" opacity="0.85" filter="url(#glow)"
-          style="transform:rotate(-90deg);transform-origin:${cx}% ${cy}%"/>
-        <circle cx="${cx}" cy="${cy}" r="2.4" fill="${color}" opacity="0.95" filter="url(#glow)"/>
-        <line x1="${cx}" y1="${cy-14}" x2="${cx}" y2="${cy-7}" stroke="${color}" stroke-width="0.45" opacity="0.7"/>
-        <line x1="${cx}" y1="${cy+7}"  x2="${cx}" y2="${cy+14}" stroke="${color}" stroke-width="0.45" opacity="0.7"/>
-        <line x1="${cx-14}" y1="${cy}" x2="${cx-7}" y2="${cy}" stroke="${color}" stroke-width="0.45" opacity="0.7"/>
-        <line x1="${cx+7}"  y1="${cy}" x2="${cx+14}" y2="${cy}" stroke="${color}" stroke-width="0.45" opacity="0.7"/>
-        <line x1="${cx}" y1="${cy-28}" x2="${cx}" y2="${cy-10}" stroke="${color}" stroke-width="0.6" marker-end="url(#ag)" opacity="0.9" filter="url(#glow)"/>
-        <rect x="${cx+6}" y="${cy-4}" width="19" height="8" rx="1.8" fill="rgba(0,0,0,.72)"/>
-        <text x="${cx+7.5}" y="${cy+1.5}" font-size="3.8" fill="${color}" font-family="monospace" font-weight="bold">${conf}% conf</text>
+
+        <!-- Confidence arc -->
+        <circle cx="${cx}" cy="${cy}" r="${R_OUTER}" fill="none"
+          stroke="rgba(255,255,255,.08)" stroke-width="2.5"/>
+        <circle cx="${cx}" cy="${cy}" r="${R_OUTER}" fill="none"
+          stroke="${color}" stroke-width="2.5" opacity="0.85"
+          stroke-dasharray="${arcLen} ${circumference}"
+          stroke-dashoffset="${circumference * 0.25}"
+          filter="url(#glow)"/>
+
+        <!-- Dashed inner ring -->
+        <circle cx="${cx}" cy="${cy}" r="${R_MID}" fill="none"
+          stroke="${color}" stroke-width="1.2" opacity="0.35"
+          stroke-dasharray="6 4"/>
+
+        <!-- Crosshair ticks -->
+        <line x1="${cx}" y1="${cy - GAP - TICK}" x2="${cx}" y2="${cy - GAP}"
+          stroke="${color}" stroke-width="1.5" opacity="0.7"/>
+        <line x1="${cx}" y1="${cy + GAP}" x2="${cx}" y2="${cy + GAP + TICK}"
+          stroke="${color}" stroke-width="1.5" opacity="0.7"/>
+        <line x1="${cx - GAP - TICK}" y1="${cy}" x2="${cx - GAP}" y2="${cy}"
+          stroke="${color}" stroke-width="1.5" opacity="0.7"/>
+        <line x1="${cx + GAP}" y1="${cy}" x2="${cx + GAP + TICK}" y2="${cy}"
+          stroke="${color}" stroke-width="1.5" opacity="0.7"/>
+
+        <!-- Center dot -->
+        <circle cx="${cx}" cy="${cy}" r="${R_DOT}" fill="${color}"
+          opacity="0.95" filter="url(#glow)"/>
+
+        <!-- Approach arrow -->
+        <line x1="${cx}" y1="${cy - R_OUTER - ARROW_H}" x2="${cx}" y2="${cy - R_OUTER - 6}"
+          stroke="${color}" stroke-width="2" marker-end="url(#ag)"
+          opacity="0.9" filter="url(#glow)"/>
+
+        <!-- Object name label -->
+        <rect x="${cx + R_DOT + 6}" y="${cy - 12}" width="auto" height="22"
+          rx="4" fill="rgba(0,0,0,.72)"/>
+        <text x="${cx + R_DOT + 12}" y="${cy + 4}" font-size="13"
+          fill="${color}" font-family="monospace" font-weight="bold">
+          ${objectName || 'Searching...'}
+          ${!objectName ? '<animate attributeName="opacity" values="1;0.3;1" dur="1.5s" repeatCount="indefinite"/>' : ''}
+        </text>
+
+        <!-- Corner brackets -->
+        <path d="M${cx-52} ${cy-28} L${cx-52} ${cy-52} L${cx-28} ${cy-52}"
+          fill="none" stroke="${color}" stroke-width="1.5" opacity="0.4"/>
+        <path d="M${cx+28} ${cy-52} L${cx+52} ${cy-52} L${cx+52} ${cy-28}"
+          fill="none" stroke="${color}" stroke-width="1.5" opacity="0.4"/>
+        <path d="M${cx-52} ${cy+28} L${cx-52} ${cy+52} L${cx-28} ${cy+52}"
+          fill="none" stroke="${color}" stroke-width="1.5" opacity="0.4"/>
+        <path d="M${cx+28} ${cy+52} L${cx+52} ${cy+52} L${cx+52} ${cy+28}"
+          fill="none" stroke="${color}" stroke-width="1.5" opacity="0.4"/>
       `;
     }
+
+    // Update confidence badge
+    function updateConfidenceBadge(conf) {
+      const badge = document.getElementById('confidence-badge');
+      if (conf < 75) {
+        badge.style.display = 'block';
+      } else {
+        badge.style.display = 'none';
+      }
+    }
+
+    // Re-draw on window resize
+    window.addEventListener('resize', () => {
+      updateGraspOverlay({{ grasp.overlay_cx }}, {{ grasp.overlay_cy }}, {{ grasp.conf }}, "{{ grasp.object_name }}");
+    });
+
+    // Initialize confidence badge on page load
+    updateConfidenceBadge({{ grasp.conf }});
+
+    // Initialize grasp overlay on page load
+    updateGraspOverlay({{ grasp.overlay_cx }}, {{ grasp.overlay_cy }}, {{ grasp.conf }}, "{{ grasp.object_name }}");
 
     // ── Collapsible Panels ──
     function togglePanel(panelId, chevronId) {
