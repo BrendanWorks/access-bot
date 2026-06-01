@@ -604,12 +604,6 @@
         </span>
         <span>{{ system.wifi_strength }}%</span>
       </div>
-      <!-- Battery status indicator -->
-      <div style="font-size:8px;color:var(--text-muted);display:flex;align-items:center;gap:2px;">
-        <span>🔋</span>
-        <!-- TODO: wire to real battery source from Jetson power interface -->
-        <span>{{ system.battery if system.battery else '--' }}%</span>
-      </div>
       <!-- Footer text -->
       <span style="font-size:8px;color:var(--text-muted);margin-top:2px;">● AI2 · AccessBot v2.1</span>
     </div>
