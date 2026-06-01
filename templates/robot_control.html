@@ -596,7 +596,23 @@
         </div>
       </div>
     </div>
-    <span style="font-size:8px;color:var(--text-muted);position:absolute;bottom:4px;right:8px;">● AI2 · AccessBot v2.1</span>
+    <div style="position:absolute;bottom:4px;right:8px;display:flex;flex-direction:column;align-items:flex-end;gap:3px;">
+      <!-- WiFi status indicator -->
+      <div style="font-size:8px;color:var(--text-muted);display:flex;align-items:center;gap:2px;">
+        <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};">
+          {% if system.wifi_strength >= 75 %}◜◝◜{% elif system.wifi_strength >= 50 %}◜◝{% elif system.wifi_strength >= 25 %}◜{% else %}·{% endif %}
+        </span>
+        <span>{{ system.wifi_strength }}%</span>
+      </div>
+      <!-- Battery status indicator -->
+      <div style="font-size:8px;color:var(--text-muted);display:flex;align-items:center;gap:2px;">
+        <span>🔋</span>
+        <!-- TODO: wire to real battery source from Jetson power interface -->
+        <span>{{ system.battery if system.battery else '--' }}%</span>
+      </div>
+      <!-- Footer text -->
+      <span style="font-size:8px;color:var(--text-muted);margin-top:2px;">● AI2 · AccessBot v2.1</span>
+    </div>
   </footer>
 
   <script>
