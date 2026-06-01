@@ -305,18 +305,6 @@
         ◑ CONTRAST
       </button>
       <div style="width:1px;height:20px;background:var(--border);"></div>
-      <div style="display:flex;align-items:center;gap:4px;font-size:10px;">
-        <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};letter-spacing:-2px;">
-          {% if system.wifi_strength >= 75 %}◜◝◜{% elif system.wifi_strength >= 50 %}◜◝{% elif system.wifi_strength >= 25 %}◜{% else %}·{% endif %}
-        </span>
-        <span style="color:var(--text-secondary);">{{ system.wifi_ssid }}</span>
-        <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};font-weight:600;font-size:9px;">
-          {{ system.wifi_strength }}%
-        </span>
-      </div>
-      <span style="font-size:11px;color:{{ '#22c55e' if system.battery > 40 else '#eab308' if system.battery > 15 else '#f87171' }};font-weight:600;">
-        {{ system.battery }}%
-      </span>
       <div style="width:1px;height:20px;background:var(--border);"></div>
       <button class="ab-stop" style="width:44px;height:44px;border-radius:50%;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:9px;font-weight:800;letter-spacing:0.1em;cursor:pointer;flex-shrink:0;border:none;" onclick="emergencyStop()">
         ■
@@ -596,16 +584,16 @@
         </div>
       </div>
     </div>
-    <div style="position:absolute;bottom:4px;right:8px;display:flex;flex-direction:column;align-items:flex-end;gap:3px;">
+    <div style="position:absolute;bottom:4px;right:8px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
       <!-- WiFi status indicator -->
-      <div style="font-size:8px;color:var(--text-muted);display:flex;align-items:center;gap:2px;">
-        <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};">
-          {% if system.wifi_strength >= 75 %}◜◝◜{% elif system.wifi_strength >= 50 %}◜◝{% elif system.wifi_strength >= 25 %}◜{% else %}·{% endif %}
+      <div style="font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:3px;">
+        <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};font-size:14px;">
+          {% if system.wifi_strength >= 75 %}◯◜◝◜{% elif system.wifi_strength >= 50 %}◯◜◝{% elif system.wifi_strength >= 25 %}◯◜{% else %}◯{% endif %}
         </span>
-        <span>{{ system.wifi_strength }}%</span>
+        <span style="font-weight:600;">{{ system.wifi_strength }}%</span>
       </div>
       <!-- Footer text -->
-      <span style="font-size:8px;color:var(--text-muted);margin-top:2px;">● AI2 · AccessBot v2.1</span>
+      <span style="font-size:8px;color:var(--text-muted);">● AI2 · AccessBot v2.1</span>
     </div>
   </footer>
 
