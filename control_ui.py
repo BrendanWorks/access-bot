@@ -763,6 +763,7 @@ def inference_search():
         inference_state["current_step"] = "molmo2er"
         inference_state["steps"]["molmo2er"]["state"] = "running"
         molmo2er_start = time.time()
+        grasp_planning_failed = False
 
         molmo2er_url = "https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run"
         molmo2er_payload = {
@@ -776,7 +777,7 @@ def inference_search():
             job_resp = requests.post(
                 f"{molmo2er_url}/api/grasp-reason",
                 json=molmo2er_payload,
-                timeout=120
+                timeout=30
             )
             job_resp.raise_for_status()
             job_data = job_resp.json()
@@ -787,8 +788,8 @@ def inference_search():
 
             print(f"[INFERENCE] Molmo2-ER job started: {job_id}", flush=True)
 
-            # Poll for completion (max 120 seconds)
-            max_poll_time = 120
+            # Poll for completion (max 90 seconds hard cutoff)
+            max_poll_time = 90
             poll_interval = 2
             elapsed = 0
 
@@ -830,14 +831,22 @@ def inference_search():
                 raise RuntimeError(f"Molmo2-ER job timed out after {max_poll_time}s")
 
         except Exception as e:
-            print(f"[INFERENCE] ⚠ Molmo2-ER error (non-fatal): {e}", flush=True)
-            # Molmo2-ER failure is non-fatal; continue with MolmoPoint results only
-            inference_state["steps"]["molmo2er"]["state"] = "done"
-            approach_angle = "unknown"
-            surface_type = "unknown"
-            obstacles = "unknown"
-            reasoning = ""
+            print(f"[INFERENCE] ✗ Molmo2-ER failed: {e}", flush=True)
+            grasp_planning_failed = True
+            inference_state["steps"]["molmo2er"]["state"] = "failed"
             molmo2er_latency = (time.time() - molmo2er_start) * 1000
+
+        # If grasp planning failed, return error response
+        if grasp_planning_failed:
+            print(f"[INFERENCE] Grasp planning failed for {object_type}", flush=True)
+            inference_state["active"] = False
+            return jsonify({
+                "status": "grasp_planning_failed",
+                "object_type": object_type,
+                "grasp_pixel_x": grasp_point[0],
+                "grasp_pixel_y": grasp_point[1],
+                "message": "Grasp planning failed"
+            })
 
         total_latency = molmopoint_latency + molmo2er_latency
 

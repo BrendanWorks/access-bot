@@ -524,7 +524,7 @@
   {% raw %}
   <script>
     // ── Grasp Overlay SVG Function ──
-    function updateGraspOverlay(cxPct, cyPct, objectName, isNotFound = false) {
+    function updateGraspOverlay(cxPct, cyPct, objectName, isNotFound = false, failureMode = null) {
       const svg = document.getElementById('grasp-svg');
       const W = svg.clientWidth;
       const H = svg.clientHeight;
@@ -539,6 +539,21 @@
           <text x="${cx}" y="${cy}" font-size="48" font-weight="bold" fill="#f87171"
             text-anchor="middle" dominant-baseline="middle" font-family="monospace">
             ✗ Not found
+          </text>
+        `;
+        return;
+      }
+
+      // If grasp planning failed, show centered "✗ Grasp planning failed" text
+      if (failureMode === 'planning_failed') {
+        const cx = W / 2;
+        const cy = H / 2;
+        svg.setAttribute('width', W);
+        svg.setAttribute('height', H);
+        svg.innerHTML = `
+          <text x="${cx}" y="${cy}" font-size="36" font-weight="bold" fill="#f87171"
+            text-anchor="middle" dominant-baseline="middle" font-family="monospace">
+            ✗ Grasp planning failed
           </text>
         `;
         return;
@@ -947,6 +962,18 @@
               inferencePollingInterval = null;
             }
           }
+        } else if (data.status === 'grasp_planning_failed') {
+          // Grasp planning failed - show "✗ Grasp planning failed" overlay
+          console.log('[API] Grasp planning failed - stopping pipeline');
+          updateGraspOverlay(null, null, data.object_type, false, 'planning_failed');
+
+          // Stop polling and clear inference display
+          if (inferencePollingInterval) {
+            clearInterval(inferencePollingInterval);
+            inferencePollingInterval = null;
+          }
+          updateHeaderSteps({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: null }, molmo2er: { state: 'failed', elapsed_ms: 0, latency_ms: null } } });
+          updateAIStepsPanel({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: null, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y] }, molmo2er: { state: 'failed', elapsed_ms: 0, latency_ms: null } } });
         } else {
           console.error('[API] Search failed:', data.message);
         }
@@ -996,6 +1023,8 @@
             } else {
               updateGraspOverlay(null, null, data.object_type, true);
             }
+          } else if (data.status === 'grasp_planning_failed') {
+            updateGraspOverlay(null, null, data.object_type, false, 'planning_failed');
           }
         })
         .catch(err => console.error('[API] Retrieve error:', err));
