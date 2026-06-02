@@ -203,6 +203,75 @@ inference_state = {
     "error": None
 }
 
+# =============================================================================
+# Model Warm-up (Pre-load Molmo2-ER on startup)
+# =============================================================================
+
+def warm_up_molmo2er():
+    """Pre-load Molmo2-ER model on GPU to avoid cold-start delay on first inference."""
+    import requests
+
+    if not test_images or not current_test_image:
+        print("⚠ Molmo2-ER warm-up skipped: no test images available")
+        return
+
+    try:
+        print("[WARM-UP] Starting Molmo2-ER model pre-load...")
+        molmo2er_url = "https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run"
+        payload = {
+            "image_base64": current_test_image["base64"],
+            "object_type": "shoe",
+            "grasp_point": [320, 240]
+        }
+
+        # Start job
+        job_resp = requests.post(
+            f"{molmo2er_url}/api/grasp-reason",
+            json=payload,
+            timeout=30
+        )
+        job_resp.raise_for_status()
+        job_id = job_resp.json().get("job_id")
+
+        if not job_id:
+            print("⚠ Molmo2-ER warm-up: no job_id returned")
+            return
+
+        # Poll for completion (max 100s to cover cold start)
+        max_time = 100
+        poll_interval = 3
+        elapsed = 0
+        start = time.time()
+
+        while elapsed < max_time:
+            time.sleep(poll_interval)
+            elapsed = time.time() - start
+
+            poll_resp = requests.get(
+                f"{molmo2er_url}/api/grasp-reason/{job_id}",
+                timeout=10
+            )
+            poll_resp.raise_for_status()
+            status = poll_resp.json().get("status")
+
+            if status == "complete":
+                print(f"✓ Molmo2-ER warm-up complete in {elapsed:.1f}s (model loaded on GPU)")
+                return
+            elif status in ["error", "failed"]:
+                print(f"⚠ Molmo2-ER warm-up failed: {status}")
+                return
+
+        print(f"⚠ Molmo2-ER warm-up timeout after {elapsed:.1f}s")
+
+    except Exception as e:
+        print(f"⚠ Molmo2-ER warm-up error: {e}")
+
+# Run warm-up in background thread on startup
+def run_warmup_thread():
+    """Run model warm-up in background so Flask starts immediately."""
+    warmup_thread = threading.Thread(target=warm_up_molmo2er, daemon=True)
+    warmup_thread.start()
+
 # Status message progression (legacy)
 STATUS_MESSAGES = [
     "Ready to locate your item...",
@@ -1219,5 +1288,8 @@ if __name__ == "__main__":
     ║  Press Ctrl+C to stop                                    ║
     ╚═══════════════════════════════════════════════════════════╝
     """)
+
+    # Start model warm-up in background (loads Molmo2-ER on GPU)
+    run_warmup_thread()
 
     app.run(host="0.0.0.0", port=5002, debug=False)
