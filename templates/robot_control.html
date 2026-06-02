@@ -252,41 +252,17 @@
   <!-- ── Top bar ─────────────────────────────────────── -->
   <header id="status-bar">
     <div style="display:flex;align-items:center;gap:16px;flex:1;min-width:0;">
-      <!-- Live dot & label -->
-      <span class="ab-live" style="width:7px;height:7px;border-radius:50%;
-        background:{{ '#22d3ee' if system.connected else '#f87171' }};display:inline-block;"></span>
-      <span style="font-size:10px;font-weight:700;letter-spacing:.1em;color:#7a90b0;">LIVE</span>
-
-      <!-- Stage message -->
-      <div style="display:flex;align-items:center;gap:6px;">
-        {% if stage_model %}<div class="ab-spinner"></div>{% endif %}
-        <span style="font-size:12px;color:#7a90b0;">
-          {% if stage_model %}<span style="color:#22d3ee;font-weight:600;">{{ stage_model }}</span> {% endif %}
-          {{ stage_msg }}
-        </span>
-      </div>
+      <!-- Ready indicator (wifi-based) -->
+      <span id="ready-dot" style="width:7px;height:7px;border-radius:50%;
+        background:{{ '#22d3ee' if system.wifi_strength > 0 else '#f87171' }};display:inline-block;"></span>
+      <span style="font-size:10px;font-weight:700;letter-spacing:.1em;color:#7a90b0;">READY</span>
 
       <div style="width:1px;height:20px;background:var(--border);flex-shrink:0;"></div>
 
-      <!-- Pipeline steps -->
-      {% for step in pipeline_steps %}
-      <div class="ab-step {{ step.state }}">
-        <span style="width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0;
-          background:{{ '#22c55e' if step.state=='done' else '#22d3ee' if step.state=='running' else '#4a5c75' }};
-          {{ 'box-shadow:0 0 6px #22d3ee;' if step.state=='running' else '' }}"></span>
-        {% if step.state == 'running' %}<div class="ab-spinner"></div>{% endif %}
-        {{ step.label }}
-        {% if step.latency %}<span style="font-size:9px;opacity:.7;">{{ step.latency }}</span>{% endif %}
-        {% if step.state == 'running' %}<span style="font-size:9px;opacity:.7;">~18s</span>{% endif %}
+      <!-- Dynamic Pipeline steps (updated by polling) -->
+      <div id="header-steps" style="display:flex;align-items:center;gap:8px;">
+        <!-- Populated by JavaScript polling -->
       </div>
-      {% if not loop.last %}
-      <svg width="14" height="8" viewBox="0 0 14 8" fill="none">
-        <path d="M0 4h10M7 1l3 3-3 3"
-              stroke="{{ '#22c55e' if step.state=='done' else '#2a3f60' }}"
-              stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      {% endif %}
-      {% endfor %}
     </div>
 
     <!-- Robot State Machine Display -->
@@ -363,15 +339,27 @@
     <aside>
       <div id="sidebar-content">
 
+        <!-- TEST IMAGE SELECTOR -->
+        <div style="margin-bottom:14px;">
+          <div class="ab-section-label">
+            <span>TEST IMAGE</span>
+          </div>
+          <select id="image-selector" onchange="selectTestImage(this.value)" style="width:100%;padding:8px 10px;border:1px solid rgba(34,211,238,.3);border-radius:6px;background:rgba(34,211,238,.05);color:var(--text-primary);font-size:11px;margin-bottom:8px;">
+            <option value="">Loading images...</option>
+          </select>
+        </div>
+
         <!-- DETECT button -->
         <div style="margin-bottom:14px;">
           <div class="ab-section-label">
             <span>INFERENCE</span>
           </div>
-          <input type="text" id="search-instruction" placeholder="What to look for..." style="width:100%;padding:8px 10px;border:1px solid rgba(34,211,238,.3);border-radius:6px;background:rgba(34,211,238,.05);color:var(--text-primary);font-size:11px;margin-bottom:8px;" />
-          <button class="ab-detect" onclick="runDetect()" style="margin-bottom:10px;">
-            ⌕ SEARCH
-          </button>
+          <div style="display:flex;gap:6px;margin-bottom:10px;">
+            <input type="text" id="search-instruction" placeholder="What to look for..." style="flex:1;padding:8px 10px;border:1px solid rgba(34,211,238,.3);border-radius:6px;background:rgba(34,211,238,.05);color:var(--text-primary);font-size:11px;" onkeypress="if(event.key==='Enter') runDetect()" />
+            <button id="search-btn" class="ab-detect" onclick="runDetect()" style="flex:0;padding:8px 12px;width:auto;" disabled>
+              ⌕ SEARCH
+            </button>
+          </div>
           <!-- RETRIEVE — triggers robot retrieval sequence -->
           <button onclick="runRetrieve()" style="
             width:100%; padding:11px; border-radius:9px; cursor:pointer;
@@ -397,74 +385,8 @@
             <span id="pipeline-status" style="font-size:9px;color:var(--cyan);font-weight:600;letter-spacing:.06em;">PIPELINE ACTIVE</span>
           </div>
 
-          <!-- AI steps -->
-          <div id="ai-steps">
-            {% for step in pipeline_steps %}
-            <div style="border-radius:7px;padding:8px 10px;margin-bottom:6px;
-              background:{{ 'rgba(34,197,94,.05)' if step.state=='done' else 'rgba(34,211,238,.06)' if step.state=='running' else 'rgba(255,255,255,.02)' }};
-              border:1px solid {{ 'rgba(34,197,94,.2)' if step.state=='done' else 'rgba(34,211,238,.2)' if step.state=='running' else '#1e2d47' }};">
-
-              <!-- Header -->
-              <div style="display:flex;align-items:center;justify-content:space-between;">
-                <div style="display:flex;align-items:center;gap:6px;">
-                  {% if step.state == 'done' %}
-                    <svg width="11" height="11" viewBox="0 0 12 12">
-                      <circle cx="6" cy="6" r="5" fill="none" stroke="#22c55e" stroke-width="1.5"/>
-                      <path d="M3.5 6l2 2 3-3" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round"/>
-                    </svg>
-                  {% elif step.state == 'running' %}
-                    <div class="ab-spinner"></div>
-                  {% else %}
-                    <span style="width:11px;height:11px;border-radius:50%;border:1.5px solid #4a5c75;display:inline-block;flex-shrink:0;"></span>
-                  {% endif %}
-                  <span style="font-size:10px;font-weight:700;letter-spacing:.06em;
-                    color:{{ '#22c55e' if step.state=='done' else '#22d3ee' if step.state=='running' else '#4a5c75' }};">
-                    {{ step.label }}
-                  </span>
-                  <span style="font-size:9px;color:#4a5c75;">{{ step.role }}</span>
-                </div>
-                {% if step.latency %}
-                  <span style="font-size:9px;color:#4a5c75;font-family:monospace;">{{ step.latency }}</span>
-                {% elif step.state == 'running' %}
-                  <span style="font-size:9px;color:#22d3ee;font-family:monospace;">~18s</span>
-                {% endif %}
-              </div>
-
-              <!-- Output -->
-              {% if step.output %}
-              <div style="font-family:'SF Mono','Fira Code',monospace;font-size:11px;line-height:1.6;
-                padding-left:17px;margin-top:5px;
-                color:#ffffff;">
-                "{{ step.output }}"
-              </div>
-              {% endif %}
-
-              <!-- Confidence bar -->
-              {% if step.conf %}
-              <div style="padding-left:17px;margin-top:6px;">
-                <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
-                  <span style="font-size:9px;color:#4a5c75;">Confidence</span>
-                  <span style="font-size:9px;font-weight:700;font-family:monospace;
-                    color:{{ '#22c55e' if step.conf>=75 else '#eab308' if step.conf>=50 else '#f87171' }};">
-                    {{ step.conf }}%
-                  </span>
-                </div>
-                <div style="height:3px;background:#1e2d47;border-radius:2px;overflow:hidden;">
-                  <div style="width:{{ step.conf }}%;height:100%;border-radius:2px;
-                    background:{{ '#22c55e' if step.conf>=75 else '#eab308' if step.conf>=50 else '#f87171' }};"></div>
-                </div>
-              </div>
-              {% endif %}
-
-              <!-- Pending state -->
-              {% if step.state == 'pending' %}
-              <div style="padding-left:17px;margin-top:3px;font-size:10px;color:#4a5c75;font-style:italic;">
-                Waiting for upstream…
-              </div>
-              {% endif %}
-            </div>
-            {% endfor %}
-          </div>
+          <!-- AI steps (disabled - rendered dynamically via updateAIStepsPanel) -->
+          <div id="ai-steps"></div>
 
           <!-- Progress bar -->
           <div style="margin-top:8px;">
@@ -601,6 +523,14 @@
   </footer>
 
   <script>
+    const FLASK_CONFIG = {
+      inferenceStateUrl: "{{ url_for('get_inference_state') }}",
+      detectUrl: "{{ url_for('inference_search') }}"
+    };
+  </script>
+
+  {% raw %}
+  <script>
     // ── Grasp Overlay SVG Function ──
     function updateGraspOverlay(cxPct, cyPct, conf, objectName) {
       const svg = document.getElementById('grasp-svg');
@@ -697,16 +627,52 @@
       }
     }
 
-    // Re-draw on window resize
-    window.addEventListener('resize', () => {
-      updateGraspOverlay({{ grasp.overlay_cx }}, {{ grasp.overlay_cy }}, {{ grasp.conf }}, "{{ grasp.object_name }}");
-    });
+    // Re-draw on window resize (will be handled by inference state updates)
+    // window.addEventListener('resize', () => {
+    //   updateGraspOverlay({{ grasp.overlay_cx | default(50) }}, {{ grasp.overlay_cy | default(50) }}, {{ grasp.conf | default(85) }}, "{{ grasp.object_name | default('') }}");
+    // });
 
     // Initialize confidence badge on page load
-    updateConfidenceBadge({{ grasp.conf }});
+    // (Disabled - will be updated by real inference via polling)
+    // updateConfidenceBadge({{ grasp.conf | default(85) }});
 
     // Initialize grasp overlay on page load
-    updateGraspOverlay({{ grasp.overlay_cx }}, {{ grasp.overlay_cy }}, {{ grasp.conf }}, "{{ grasp.object_name }}");
+    // (Disabled - will be updated by real inference via polling)
+    // updateGraspOverlay({{ grasp.overlay_cx | default(50) }}, {{ grasp.overlay_cy | default(50) }}, {{ grasp.conf | default(85) }}, "{{ grasp.object_name | default('') }}");
+
+    // ── Test Image Selector ──
+    async function loadTestImages() {
+      try {
+        const resp = await fetch('/api/test-image/list');
+        const data = await resp.json();
+        const selector = document.getElementById('image-selector');
+        selector.innerHTML = '';
+        data.images.forEach(img => {
+          const opt = document.createElement('option');
+          opt.value = img.index;
+          opt.textContent = img.name;
+          opt.selected = img.current;
+          selector.appendChild(opt);
+        });
+        console.log(`[UI] Loaded ${data.total} test images`);
+      } catch (err) {
+        console.error('[UI] Failed to load test images:', err);
+      }
+    }
+
+    async function selectTestImage(idx) {
+      if (!idx) return;
+      try {
+        const resp = await fetch(`/api/test-image/select/${idx}`, { method: 'POST' });
+        const data = await resp.json();
+        console.log('[UI] Selected image:', data.image);
+      } catch (err) {
+        console.error('[UI] Failed to select image:', err);
+      }
+    }
+
+    // Load test images immediately
+    loadTestImages();
 
     // ── Collapsible Panels ──
     function togglePanel(panelId, chevronId) {
@@ -734,20 +700,369 @@
       if (e.code === 'Escape') emergencyStop();
     });
 
-    // ── Flask API Calls (TODO: wire to actual endpoints) ──
-    function runDetect()    { console.log('[DEMO] Detect clicked'); }
-    function runSearch()    { console.log('[DEMO] Search clicked'); }
-    function resetPipeline() { console.log('[DEMO] Reset clicked'); }
-    function retrieve()     { console.log('[DEMO] Retrieve clicked'); }
-    function emergencyStop(){ console.log('[DEMO] Emergency stop'); }
-    function move(dir)      { console.log('[DEMO] Move:', dir); }
-    function gripper(pos)   { console.log('[DEMO] Gripper:', pos); }
+    // ── Input Validation ──
+    function updateSearchButton() {
+      const input = document.getElementById('search-instruction');
+      const btn = document.getElementById('search-btn');
+      btn.disabled = !input.value.trim();
+    }
+
+    // Listen for input changes
+    document.addEventListener('DOMContentLoaded', () => {
+      const input = document.getElementById('search-instruction');
+      if (input) {
+        input.addEventListener('input', updateSearchButton);
+        input.addEventListener('change', updateSearchButton);
+      }
+    });
+
+    // ── Inference State Polling ──
+    let inferencePollingInterval = null;
+    let inferenceStartTime = null;
+
+    function formatLatency(ms) {
+      if (ms === null) return null;
+      if (ms < 1000) return `${Math.round(ms)}ms`;
+      return `${(ms / 1000).toFixed(1)}s`;
+    }
+
+    function updateHeaderSteps(inferenceState) {
+      const container = document.getElementById('header-steps');
+      if (!inferenceState || !inferenceState.steps) {
+        container.innerHTML = '';
+        return;
+      }
+
+      const steps = inferenceState.steps;
+      let html = '';
+
+      // MolmoPoint step
+      if (steps.molmopoint) {
+        const s = steps.molmopoint;
+        const color = s.state === 'done' ? '#22c55e' : s.state === 'running' ? '#22d3ee' : '#4a5c75';
+        const dotColor = s.state === 'done' ? '#22c55e' : s.state === 'running' ? '#22d3ee' : '#4a5c75';
+        const latency = s.latency_ms !== null ? formatLatency(s.latency_ms) : (s.state === 'running' ? formatLatency(s.elapsed_ms) : null);
+
+        html += `
+          <div class="ab-step ${s.state}">
+            <span style="width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0;
+              background:${dotColor};${s.state === 'running' ? 'box-shadow:0 0 6px #22d3ee;' : ''}"></span>
+            ${s.state === 'running' ? '<div class="ab-spinner"></div>' : ''}
+            <span>MolmoPoint</span>
+            ${latency ? `<span style="font-size:9px;opacity:.7;">${latency}</span>` : ''}
+          </div>
+        `;
+      }
+
+      // Arrow between steps
+      if (steps.molmopoint && steps.molmo2er) {
+        const molmoPointDone = steps.molmopoint.state === 'done';
+        const arrowColor = molmoPointDone ? '#22c55e' : '#2a3f60';
+        html += `
+          <svg width="14" height="8" viewBox="0 0 14 8" fill="none">
+            <path d="M0 4h10M7 1l3 3-3 3" stroke="${arrowColor}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        `;
+      }
+
+      // Molmo2-ER step
+      if (steps.molmo2er) {
+        const s = steps.molmo2er;
+        const color = s.state === 'done' ? '#22c55e' : s.state === 'running' ? '#22d3ee' : '#4a5c75';
+        const dotColor = s.state === 'done' ? '#22c55e' : s.state === 'running' ? '#22d3ee' : '#4a5c75';
+        const latency = s.latency_ms !== null ? formatLatency(s.latency_ms) : (s.state === 'running' ? formatLatency(s.elapsed_ms) : null);
+
+        html += `
+          <div class="ab-step ${s.state}">
+            <span style="width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0;
+              background:${dotColor};${s.state === 'running' ? 'box-shadow:0 0 6px #22d3ee;' : ''}"></span>
+            ${s.state === 'running' ? '<div class="ab-spinner"></div>' : ''}
+            <span>Molmo2-ER</span>
+            ${latency ? `<span style="font-size:9px;opacity:.7;">${latency}</span>` : ''}
+          </div>
+        `;
+      }
+
+      container.innerHTML = html;
+    }
+
+    function updateAIStepsPanel(inferenceState) {
+      const panel = document.getElementById('ai-steps');
+      if (!inferenceState || !inferenceState.steps) return;
+
+      const steps = inferenceState.steps;
+      const molmoPointStep = steps.molmopoint;
+      const molmo2erStep = steps.molmo2er;
+
+      let html = '';
+
+      // MolmoPoint step
+      if (molmoPointStep) {
+        const s = molmoPointStep;
+        const bgColor = s.state === 'done' ? 'rgba(34,197,94,.05)' : s.state === 'running' ? 'rgba(34,211,238,.06)' : 'rgba(255,255,255,.02)';
+        const borderColor = s.state === 'done' ? 'rgba(34,197,94,.2)' : s.state === 'running' ? 'rgba(34,211,238,.2)' : '#1e2d47';
+        const textColor = s.state === 'done' ? '#22c55e' : s.state === 'running' ? '#22d3ee' : '#4a5c75';
+
+        const latency = s.latency_ms !== null ? formatLatency(s.latency_ms) : (s.state === 'running' ? formatLatency(s.elapsed_ms) : null);
+
+        html += `
+          <div style="border-radius:7px;padding:8px 10px;margin-bottom:6px;
+            background:${bgColor};
+            border:1px solid ${borderColor};">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                ${s.state === 'done' ? `
+                  <svg width="11" height="11" viewBox="0 0 12 12">
+                    <circle cx="6" cy="6" r="5" fill="none" stroke="#22c55e" stroke-width="1.5"/>
+                    <path d="M3.5 6l2 2 3-3" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round"/>
+                  </svg>
+                ` : s.state === 'running' ? `<div class="ab-spinner"></div>` : `<span style="width:11px;height:11px;border-radius:50%;border:1.5px solid #4a5c75;display:inline-block;flex-shrink:0;"></span>`}
+                <span style="font-size:10px;font-weight:700;letter-spacing:.06em;color:${textColor};">
+                  MolmoPoint
+                </span>
+                <span style="font-size:9px;color:#4a5c75;">Grasp Detection</span>
+              </div>
+              ${latency ? `<span style="font-size:9px;color:#4a5c75;font-family:monospace;">${latency}</span>` : ''}
+            </div>
+            ${s.confidence !== null ? `
+              <div style="padding-left:17px;margin-top:6px;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
+                  <span style="font-size:9px;color:#4a5c75;">Confidence</span>
+                  <span style="font-size:9px;font-weight:700;font-family:monospace;
+                    color:${s.confidence >= 0.75 ? '#22c55e' : s.confidence >= 0.5 ? '#eab308' : '#f87171'};">
+                    ${Math.round(s.confidence * 100)}%
+                  </span>
+                </div>
+                <div style="height:3px;background:#1e2d47;border-radius:2px;overflow:hidden;">
+                  <div style="width:${s.confidence * 100}%;height:100%;border-radius:2px;
+                    background:${s.confidence >= 0.75 ? '#22c55e' : s.confidence >= 0.5 ? '#eab308' : '#f87171'};"></div>
+                </div>
+              </div>
+            ` : ''}
+            ${s.state === 'pending' ? `
+              <div style="padding-left:17px;margin-top:3px;font-size:10px;color:#4a5c75;font-style:italic;">
+                Waiting for inference to start...
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      // Molmo2-ER step
+      if (molmo2erStep) {
+        const s = molmo2erStep;
+        const bgColor = s.state === 'done' ? 'rgba(34,197,94,.05)' : s.state === 'running' ? 'rgba(34,211,238,.06)' : 'rgba(255,255,255,.02)';
+        const borderColor = s.state === 'done' ? 'rgba(34,197,94,.2)' : s.state === 'running' ? 'rgba(34,211,238,.2)' : '#1e2d47';
+        const textColor = s.state === 'done' ? '#22c55e' : s.state === 'running' ? '#22d3ee' : '#4a5c75';
+
+        const latency = s.latency_ms !== null ? formatLatency(s.latency_ms) : (s.state === 'running' ? formatLatency(s.elapsed_ms) : null);
+
+        html += `
+          <div style="border-radius:7px;padding:8px 10px;margin-bottom:6px;
+            background:${bgColor};
+            border:1px solid ${borderColor};">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                ${s.state === 'done' ? `
+                  <svg width="11" height="11" viewBox="0 0 12 12">
+                    <circle cx="6" cy="6" r="5" fill="none" stroke="#22c55e" stroke-width="1.5"/>
+                    <path d="M3.5 6l2 2 3-3" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round"/>
+                  </svg>
+                ` : s.state === 'running' ? `<div class="ab-spinner"></div>` : `<span style="width:11px;height:11px;border-radius:50%;border:1.5px solid #4a5c75;display:inline-block;flex-shrink:0;"></span>`}
+                <span style="font-size:10px;font-weight:700;letter-spacing:.06em;color:${textColor};">
+                  Molmo2-ER
+                </span>
+                <span style="font-size:9px;color:#4a5c75;">Grasp Planning</span>
+              </div>
+              ${latency ? `<span style="font-size:9px;color:#4a5c75;font-family:monospace;">${latency}</span>` : ''}
+            </div>
+            ${s.confidence !== null ? `
+              <div style="padding-left:17px;margin-top:6px;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
+                  <span style="font-size:9px;color:#4a5c75;">Confidence</span>
+                  <span style="font-size:9px;font-weight:700;font-family:monospace;
+                    color:${s.confidence >= 0.75 ? '#22c55e' : s.confidence >= 0.5 ? '#eab308' : '#f87171'};">
+                    ${Math.round(s.confidence * 100)}%
+                  </span>
+                </div>
+                <div style="height:3px;background:#1e2d47;border-radius:2px;overflow:hidden;">
+                  <div style="width:${s.confidence * 100}%;height:100%;border-radius:2px;
+                    background:${s.confidence >= 0.75 ? '#22c55e' : s.confidence >= 0.5 ? '#eab308' : '#f87171'};"></div>
+                </div>
+              </div>
+            ` : ''}
+            ${s.state === 'pending' ? `
+              <div style="padding-left:17px;margin-top:3px;font-size:10px;color:#4a5c75;font-style:italic;">
+                Waiting for MolmoPoint...
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      panel.innerHTML = html;
+    }
+
+    async function pollInferenceState() {
+      try {
+        const resp = await fetch(FLASK_CONFIG.inferenceStateUrl);
+        const state = await resp.json();
+
+        // Update UI only if inference is active
+        if (state.active) {
+          updateHeaderSteps(state);
+          updateAIStepsPanel(state);
+
+          // Keep polling
+          if (!inferencePollingInterval) {
+            inferencePollingInterval = setInterval(pollInferenceState, 500);
+          }
+        } else {
+          // Inference complete, stop polling
+          if (inferencePollingInterval) {
+            clearInterval(inferencePollingInterval);
+            inferencePollingInterval = null;
+          }
+          // Final update
+          updateHeaderSteps(state);
+          updateAIStepsPanel(state);
+        }
+      } catch (err) {
+        console.error('[Polling] Error fetching inference state:', err);
+      }
+    }
+
+    // ── Flask API Calls ──
+    async function runDetect() {
+      const input = document.getElementById('search-instruction');
+      const objectType = input.value.trim();
+
+      if (!objectType) {
+        console.warn('[API] Search requires object type');
+        return;
+      }
+
+      console.log('[API] Calling /api/inference/search with:', objectType);
+
+      // Start polling immediately
+      if (inferencePollingInterval) clearInterval(inferencePollingInterval);
+      inferencePollingInterval = setInterval(pollInferenceState, 500);
+
+      try {
+        const resp = await fetch(FLASK_CONFIG.detectUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ object_type: objectType })
+        });
+        const data = await resp.json();
+        console.log('[API] Search result:', data);
+
+        if (data.status === 'success') {
+          // Get image dimensions from the camera feed
+          const img = document.getElementById('camera-feed');
+          const imgWidth = img.naturalWidth || 1280;
+          const imgHeight = img.naturalHeight || 960;
+
+          // Convert pixel coords to percentages for overlay
+          const cx = (data.grasp_pixel_x / imgWidth) * 100;
+          const cy = (data.grasp_pixel_y / imgHeight) * 100;
+          const conf = Math.round((data.confidence || 0) * 100);
+
+          console.log(`[API] Overlay: ${cx.toFixed(1)}%, ${cy.toFixed(1)}%, conf=${conf}%`);
+
+          updateGraspOverlay(cx, cy, conf, data.object_type);
+          updateConfidenceBadge(conf);
+
+          // Stop polling
+          if (inferencePollingInterval) {
+            clearInterval(inferencePollingInterval);
+            inferencePollingInterval = null;
+          }
+        } else {
+          console.error('[API] Search failed:', data.message);
+        }
+      } catch (err) {
+        console.error('[API] Search error:', err);
+      }
+    }
+
+    function runSearch() { runDetect(); }
+
+    async function resetPipeline() {
+      console.log('[API] Calling /api/inference/reset...');
+      try {
+        const resp = await fetch('/api/inference/reset', { method: 'POST' });
+        const data = await resp.json();
+        console.log('[API] Reset result:', data);
+      } catch (err) {
+        console.error('[API] Reset error:', err);
+      }
+    }
+
+    function retrieve() {
+      console.log('[API] Calling /api/inference/retrieve...');
+      fetch('/api/inference/retrieve', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+          console.log('[API] Retrieve result:', data);
+          if (data.status === 'success') {
+            updateGraspOverlay(
+              (data.grasp_pixel_x / 1280) * 100,
+              (data.grasp_pixel_y / 960) * 100,
+              Math.round(data.confidence * 100),
+              data.object_type
+            );
+          }
+        })
+        .catch(err => console.error('[API] Retrieve error:', err));
+    }
+
+    async function emergencyStop() {
+      console.log('[API] Calling /api/command/emergency-stop...');
+      try {
+        const resp = await fetch('/api/command/emergency-stop', { method: 'POST' });
+        const data = await resp.json();
+        console.log('[API] Emergency stop result:', data);
+      } catch (err) {
+        console.error('[API] Emergency stop error:', err);
+      }
+    }
+
+    async function move(dir) {
+      console.log('[API] Calling /api/command/move:', dir);
+      try {
+        const resp = await fetch('/api/command/move', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ direction: dir })
+        });
+        const data = await resp.json();
+        console.log('[API] Move result:', data);
+      } catch (err) {
+        console.error('[API] Move error:', err);
+      }
+    }
+
+    async function gripper(pos) {
+      console.log('[API] Calling /api/command/claw:', pos);
+      try {
+        const resp = await fetch('/api/command/claw', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: pos })
+        });
+        const data = await resp.json();
+        console.log('[API] Claw result:', data);
+      } catch (err) {
+        console.error('[API] Claw error:', err);
+      }
+    }
 
     // ── Pre-populate grasp overlay on page load ──
-    // TODO: remove this block when wiring to real inference results
-    window.addEventListener('load', () => {
-      updateGraspOverlay({{ grasp.overlay_cx }}, {{ grasp.overlay_cy }}, {{ grasp.conf }});
-    });
+    // (Disabled - will be updated by real inference via polling)
+    // window.addEventListener('load', () => {
+    //   updateGraspOverlay({{ grasp.overlay_cx | default(50) }}, {{ grasp.overlay_cy | default(50) }}, {{ grasp.conf | default(85) }});
+    // });
 
     // TODO: when SocketIO is available, replace above with:
     // socket.on('grasp_result', data => {
@@ -757,5 +1072,6 @@
     //   updateGraspOverlay(cx, cy, data.confidence);
     // });
   </script>
+  {% endraw %}
 </body>
 </html>
