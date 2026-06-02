@@ -695,7 +695,16 @@
 
     // ── Keyboard Shortcuts ──
     document.addEventListener('keydown', e => {
-      if (e.code === 'Space')  { e.preventDefault(); runDetect(); }
+      const searchInput = document.getElementById('search-instruction');
+      const isInSearchInput = document.activeElement === searchInput;
+
+      if (e.code === 'Space') {
+        if (!isInSearchInput) {
+          e.preventDefault();
+          runDetect();
+        }
+        // If in search input, allow space to be typed normally
+      }
       if (e.code === 'KeyR')   retrieve();
       if (e.code === 'Escape') emergencyStop();
     });
