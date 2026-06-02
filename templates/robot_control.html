@@ -309,10 +309,6 @@
       <svg id="grasp-svg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;">
       </svg>
 
-      <!-- Low confidence overlay badge -->
-      <div id="confidence-badge" style="display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(234,179,8,.92);color:#1a1a1a;padding:6px 11px;border-radius:6px;font-size:11px;font-weight:700;letter-spacing:.05em;white-space:nowrap;z-index:5;box-shadow:0 4px 12px rgba(234,179,8,.4);border:1px solid rgba(234,179,8,.8);">
-        ⚠ LOW CONFIDENCE
-      </div>
 
       <!-- Camera badges (top-left) -->
       <div style="position:absolute;top:12px;left:14px;display:flex;gap:7px;">
@@ -452,10 +448,6 @@
         border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;min-width:0;">
         <div style="display:flex;align-items:center;gap:4px;margin-bottom:6px;">
           <span style="color:#22c55e;font-weight:700;font-size:9px;letter-spacing:.06em;">✛ GRASP</span>
-          <span style="margin-left:auto;font-size:8px;font-family:monospace;font-weight:600;
-            color:{{ '#22c55e' if grasp.conf>=75 else '#eab308' if grasp.conf>=50 else '#f87171' }};">
-            {{ grasp.conf }}%
-          </span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5px;flex:1;">
           <div style="margin-bottom:4px;">
@@ -532,10 +524,27 @@
   {% raw %}
   <script>
     // ── Grasp Overlay SVG Function ──
-    function updateGraspOverlay(cxPct, cyPct, conf, objectName) {
+    function updateGraspOverlay(cxPct, cyPct, objectName, isNotFound = false) {
       const svg = document.getElementById('grasp-svg');
       const W = svg.clientWidth;
       const H = svg.clientHeight;
+
+      // If not found, show centered "✗ Not found" text
+      if (isNotFound) {
+        const cx = W / 2;
+        const cy = H / 2;
+        svg.setAttribute('width', W);
+        svg.setAttribute('height', H);
+        svg.innerHTML = `
+          <text x="${cx}" y="${cy}" font-size="48" font-weight="bold" fill="#f87171"
+            text-anchor="middle" dominant-baseline="middle" font-family="monospace">
+            ✗ Not found
+          </text>
+        `;
+        return;
+      }
+
+      // Normal reticle (object found)
       const cx = (cxPct / 100) * W;
       const cy = (cyPct / 100) * H;
 
@@ -545,9 +554,7 @@
       const TICK     = 20;
       const GAP      = 12;
       const ARROW_H  = 80;
-      const circumference = 2 * Math.PI * R_OUTER;
-      const arcLen = (conf / 100) * circumference;
-      const color = conf >= 75 ? '#22c55e' : conf >= 50 ? '#eab308' : '#f87171';
+      const color = '#22c55e';
 
       svg.setAttribute('width', W);
       svg.setAttribute('height', H);
@@ -563,13 +570,11 @@
           </filter>
         </defs>
 
-        <!-- Confidence arc -->
+        <!-- Outer ring -->
         <circle cx="${cx}" cy="${cy}" r="${R_OUTER}" fill="none"
           stroke="rgba(255,255,255,.08)" stroke-width="2.5"/>
         <circle cx="${cx}" cy="${cy}" r="${R_OUTER}" fill="none"
           stroke="${color}" stroke-width="2.5" opacity="0.85"
-          stroke-dasharray="${arcLen} ${circumference}"
-          stroke-dashoffset="${circumference * 0.25}"
           filter="url(#glow)"/>
 
         <!-- Dashed inner ring -->
@@ -617,15 +622,6 @@
       `;
     }
 
-    // Update confidence badge
-    function updateConfidenceBadge(conf) {
-      const badge = document.getElementById('confidence-badge');
-      if (conf < 75) {
-        badge.style.display = 'block';
-      } else {
-        badge.style.display = 'none';
-      }
-    }
 
     // Re-draw on window resize (will be handled by inference state updates)
     // window.addEventListener('resize', () => {
@@ -915,20 +911,23 @@
         console.log('[API] Search result:', data);
 
         if (data.status === 'success') {
-          // Get image dimensions from the camera feed
-          const img = document.getElementById('camera-feed');
-          const imgWidth = img.naturalWidth || 1280;
-          const imgHeight = img.naturalHeight || 960;
+          // Check if object was found (grasp_point is not null)
+          if (data.grasp_pixel_x !== null && data.grasp_pixel_y !== null) {
+            // Object found - show reticle
+            const img = document.getElementById('camera-feed');
+            const imgWidth = img.naturalWidth || 1280;
+            const imgHeight = img.naturalHeight || 960;
 
-          // Convert pixel coords to percentages for overlay
-          const cx = (data.grasp_pixel_x / imgWidth) * 100;
-          const cy = (data.grasp_pixel_y / imgHeight) * 100;
-          const conf = Math.round((data.confidence || 0) * 100);
+            const cx = (data.grasp_pixel_x / imgWidth) * 100;
+            const cy = (data.grasp_pixel_y / imgHeight) * 100;
 
-          console.log(`[API] Overlay: ${cx.toFixed(1)}%, ${cy.toFixed(1)}%, conf=${conf}%`);
-
-          updateGraspOverlay(cx, cy, conf, data.object_type);
-          updateConfidenceBadge(conf);
+            console.log(`[API] Found at ${cx.toFixed(1)}%, ${cy.toFixed(1)}%`);
+            updateGraspOverlay(cx, cy, data.object_type, false);
+          } else {
+            // Object not found - show "✗ Not found"
+            console.log('[API] Object not found');
+            updateGraspOverlay(null, null, data.object_type, true);
+          }
 
           // Stop polling
           if (inferencePollingInterval) {
@@ -973,12 +972,16 @@
         .then(data => {
           console.log('[API] Retrieve result:', data);
           if (data.status === 'success') {
-            updateGraspOverlay(
-              (data.grasp_pixel_x / 1280) * 100,
-              (data.grasp_pixel_y / 960) * 100,
-              Math.round(data.confidence * 100),
-              data.object_type
-            );
+            if (data.grasp_pixel_x !== null && data.grasp_pixel_y !== null) {
+              updateGraspOverlay(
+                (data.grasp_pixel_x / 1280) * 100,
+                (data.grasp_pixel_y / 960) * 100,
+                data.object_type,
+                false
+              );
+            } else {
+              updateGraspOverlay(null, null, data.object_type, true);
+            }
           }
         })
         .catch(err => console.error('[API] Retrieve error:', err));

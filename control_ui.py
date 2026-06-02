@@ -188,14 +188,12 @@ inference_state = {
             "state": "pending",  # pending, running, done, error
             "elapsed_ms": 0,
             "latency_ms": None,
-            "confidence": None,
             "grasp_point": None
         },
         "molmo2er": {
             "state": "pending",
             "elapsed_ms": 0,
             "latency_ms": None,
-            "confidence": None,
             "approach_angle": None,
             "surface_type": None,
             "obstacles": None,
@@ -677,15 +675,13 @@ def inference_search():
                 "state": "pending",
                 "elapsed_ms": 0,
                 "latency_ms": None,
-                "confidence": None,
-                "grasp_point": None
+                    "grasp_point": None
             },
             "molmo2er": {
                 "state": "pending",
                 "elapsed_ms": 0,
                 "latency_ms": None,
-                "confidence": None,
-                "approach_angle": None,
+                    "approach_angle": None,
                 "surface_type": None,
                 "obstacles": None,
                 "reasoning": None
@@ -732,11 +728,9 @@ def inference_search():
         # Update state with MolmoPoint results
         inference_state["steps"]["molmopoint"]["state"] = "done"
         inference_state["steps"]["molmopoint"]["latency_ms"] = molmopoint_latency
-        inference_state["steps"]["molmopoint"]["confidence"] = molmopoint_result.get("confidence", 0.0)
         inference_state["steps"]["molmopoint"]["grasp_point"] = molmopoint_result.get("grasp_point")
 
         grasp_point = molmopoint_result.get("grasp_point")
-        molmopoint_confidence = molmopoint_result.get("confidence", 0.0)
 
         if not grasp_point or len(grasp_point) < 2:
             raise RuntimeError(f"Invalid grasp_point from MolmoPoint: {grasp_point}")
@@ -799,13 +793,11 @@ def inference_search():
                     approach_angle = grasp_reasoning.get("approach_angle", "unknown")
                     surface_type = grasp_reasoning.get("surface_type", "unknown")
                     obstacles = grasp_reasoning.get("obstacles", "none")
-                    molmo2er_confidence = grasp_reasoning.get("confidence", 0.0)
                     reasoning = grasp_reasoning.get("reasoning", "")
 
                     # Update state with Molmo2-ER results
                     inference_state["steps"]["molmo2er"]["state"] = "done"
                     inference_state["steps"]["molmo2er"]["latency_ms"] = molmo2er_latency
-                    inference_state["steps"]["molmo2er"]["confidence"] = molmo2er_confidence
                     inference_state["steps"]["molmo2er"]["approach_angle"] = approach_angle
                     inference_state["steps"]["molmo2er"]["surface_type"] = surface_type
                     inference_state["steps"]["molmo2er"]["obstacles"] = obstacles
@@ -823,7 +815,6 @@ def inference_search():
             approach_angle = "unknown"
             surface_type = "unknown"
             obstacles = "unknown"
-            molmo2er_confidence = 0.0
             reasoning = ""
             molmo2er_latency = (time.time() - molmo2er_start) * 1000
 
@@ -840,9 +831,6 @@ def inference_search():
             "grasp_pixel_x": grasp_point[0],
             "grasp_pixel_y": grasp_point[1],
             "bounding_box": molmopoint_result.get("bounding_box"),
-            "molmopoint_confidence": molmopoint_confidence,
-            "molmo2er_confidence": molmo2er_confidence,
-            "confidence": max(molmopoint_confidence, molmo2er_confidence),
             "approach_angle": approach_angle,
             "surface_type": surface_type,
             "obstacles": obstacles,
@@ -886,12 +874,10 @@ def inference_reset():
     inference_state["steps"]["molmopoint"]["state"] = "pending"
     inference_state["steps"]["molmopoint"]["elapsed_ms"] = 0
     inference_state["steps"]["molmopoint"]["latency_ms"] = None
-    inference_state["steps"]["molmopoint"]["confidence"] = None
     inference_state["steps"]["molmopoint"]["grasp_point"] = None
     inference_state["steps"]["molmo2er"]["state"] = "pending"
     inference_state["steps"]["molmo2er"]["elapsed_ms"] = 0
     inference_state["steps"]["molmo2er"]["latency_ms"] = None
-    inference_state["steps"]["molmo2er"]["confidence"] = None
     inference_state["steps"]["molmo2er"]["approach_angle"] = None
     inference_state["steps"]["molmo2er"]["surface_type"] = None
     inference_state["steps"]["molmo2er"]["obstacles"] = None
