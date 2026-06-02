@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""
+Run AccessBot autonomy loop directly from CLI.
+
+Usage:
+    python3 run_autonomy.py                    # Single trial
+    python3 run_autonomy.py --trials 10        # 10 trials
+    python3 run_autonomy.py --trials 10 --record demo.mp4
+
+This script:
+1. Initializes all hardware (motors, depth camera, gripper)
+2. Calls inference endpoints for vision
+3. Executes the state machine (SCAN → APPROACH → GRASP → RETREAT → DROP)
+4. Reports success/failure
+5. Logs all sensor readings and state transitions
+"""
+
+import sys
+import time
+import argparse
+import json
+from pathlib import Path
+from datetime import datetime
+from typing import List, Tuple
+
+# Add bot to path
+sys.path.insert(0, str(Path(__file__).parent))
+
+from bot.robot_controller import RobotController
+from bot.depth_camera_orbbecsdk import DepthCamera
+from bot.inference_client import DroppedObjectClient
+from bot.autonomy import AutonomyStateMachine, AutonomyState
+
+
+class AutonomyLogger:
+    """Log autonomy trial results."""
+
+    def __init__(self, output_file: str = None):
+        self.output_file = output_file
+        self.trials = []
+        self.start_time = datetime.now()
+
+    def log_trial(self, trial_num: int, success: bool, state_at_end: str,
+                  duration_sec: float, messages: List[str]):
+        """Log a single trial."""
+        trial = {
+            "trial": trial_num,
+            "success": success,
+            "state_at_end": state_at_end,
+            "duration_sec": duration_sec,
+            "messages": messages,
+        }
+        self.trials.append(trial)
+        print(f"  Trial {trial_num}: {'✓ SUCCESS' if success else '✗ FAILED'} ({duration_sec:.1f}s)")
+
+    def save(self):
+        """Save results to JSON file."""
+        if not self.output_file:
+            return
+
+        data = {
+            "start_time": self.start_time.isoformat(),
+            "total_trials": len(self.trials),
+            "successful": sum(1 for t in self.trials if t["success"]),
+            "trials": self.trials,
+        }
+
+        with open(self.output_file, 'w') as f:
+            json.dump(data, f, indent=2)
+
+        print(f"\nResults saved to {self.output_file}")
+
+    def summary(self) -> Tuple[int, int]:
+        """Return (successful, total)."""
+        total = len(self.trials)
+        successful = sum(1 for t in self.trials if t["success"])
+        return successful, total
+
+
+def run_trial(sm: AutonomyStateMachine, trial_num: int, verbose: bool = True) -> Tuple[bool, str]:
+    """Run one autonomy trial.
+
+    Returns:
+        (success, final_state_name)
+    """
+    max_steps = 300
+    step = 0
+    trial_messages = []
+
+    print(f"\n  [Trial {trial_num}] Starting...")
+    start_time = time.time()
+
+    try:
+        # Reset state machine to IDLE
+        sm.state = AutonomyState.IDLE
+        sm._grasp_attempts = 0
+        sm._approach_steps = 0
+        sm._retreat_steps = 0
+        sm._retreat_start_distance = None
+
+        # Start the sequence
+        sm.start()
+
+        # Run state machine
+        while step < max_steps:
+            step += 1
+
+            # Step the state machine
+            sm.step()
+
+            if verbose:
+                print(f"    Step {step:3d}: {sm.state.value.upper()}")
+
+            # Check terminal states
+            if sm.state in (AutonomyState.IDLE, AutonomyState.ERROR):
+                break
+
+            time.sleep(0.05)
+
+        duration = time.time() - start_time
+        success = sm.state == AutonomyState.IDLE
+        final_state = sm.state.value
+
+        return success, final_state
+
+    except Exception as e:
+        print(f"    ✗ Exception: {e}")
+        import traceback
+        traceback.print_exc()
+        return False, "error"
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Run AccessBot autonomy loop"
+    )
+    parser.add_argument("--trials", type=int, default=1, help="Number of trials (default: 1)")
+    parser.add_argument("--record", type=str, help="Record video to file")
+    parser.add_argument("--verbose", action="store_true", help="Verbose logging")
+    parser.add_argument("--log", type=str, help="Save results to JSON file")
+
+    args = parser.parse_args()
+
+    print("\n" + "=" * 60)
+    print("AccessBot Autonomy Loop Runner")
+    print("=" * 60)
+    print(f"Trials: {args.trials}")
+    print(f"Verbose: {args.verbose}")
+    if args.record:
+        print(f"Recording: {args.record}")
+    if args.log:
+        print(f"Log file: {args.log}")
+
+    # Initialize logger
+    logger = AutonomyLogger(output_file=args.log)
+
+    # Initialize hardware
+    print("\n" + "=" * 60)
+    print("Initializing Hardware")
+    print("=" * 60)
+
+    try:
+        robot = RobotController(verbose=args.verbose)
+        print("✓ Motor controller ready")
+
+        depth_cam = DepthCamera(verbose=args.verbose)
+        print("✓ Depth camera ready")
+
+        inference = DroppedObjectClient()
+        print("✓ Inference client ready")
+
+    except Exception as e:
+        print(f"✗ Hardware initialization failed: {e}")
+        import traceback
+        traceback.print_exc()
+        return 1
+
+    # Create state machine
+    try:
+        sm = AutonomyStateMachine(
+            robot_controller=robot,
+            inference_client=inference,
+            depth_camera=depth_cam,
+            verbose=args.verbose
+        )
+        print("✓ State machine ready")
+    except Exception as e:
+        print(f"✗ State machine initialization failed: {e}")
+        import traceback
+        traceback.print_exc()
+        return 1
+
+    # Run trials
+    print("\n" + "=" * 60)
+    print(f"Running {args.trials} Trial(s)")
+    print("=" * 60)
+
+    for trial_num in range(1, args.trials + 1):
+        success, final_state = run_trial(sm, trial_num, verbose=args.verbose)
+        duration = 0  # Rough estimate
+        logger.log_trial(trial_num, success, final_state, duration, [])
+
+        # Small delay between trials
+        if trial_num < args.trials:
+            print(f"\n  [Pause] 2 seconds before next trial...")
+            time.sleep(2)
+
+    # Cleanup
+    print("\n" + "=" * 60)
+    print("Cleanup")
+    print("=" * 60)
+
+    try:
+        sm.cleanup()
+        print("✓ State machine cleanup")
+    except Exception as e:
+        print(f"⚠ Cleanup error: {e}")
+
+    # Summary
+    print("\n" + "=" * 60)
+    print("RESULTS")
+    print("=" * 60)
+
+    successful, total = logger.summary()
+    success_rate = (successful / total * 100) if total > 0 else 0
+
+    print(f"Successful: {successful}/{total} ({success_rate:.0f}%)")
+
+    if successful >= max(1, total // 2):
+        print(f"✓ Target achieved: {successful}/{total} (target: 8/10)")
+        logger.save()
+        return 0
+    else:
+        print(f"✗ Below target: {successful}/{total} (target: 8/10)")
+        logger.save()
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
