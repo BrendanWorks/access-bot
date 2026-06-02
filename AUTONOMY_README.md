@@ -24,6 +24,121 @@ IDLE (done)
 Any state → ERROR (sensor/motor failure)
 ```
 
+## Endpoints Reference
+
+### Flask Web UI Endpoints (localhost:5002)
+
+**GET /** — Main control interface
+- Serves `templates/robot_control.html`
+- Browser connects to polling endpoint below
+
+**GET /api/inference/state** — Real-time inference state
+- Returns current `inference_state` dictionary
+- Polled by browser every 500ms during inference
+- Response:
+  ```json
+  {
+    "molmopoint": {
+      "state": "pending|running|done",
+      "grasp_point": [x, y],
+      "latency_ms": 1800
+    },
+    "molmo2_er": {
+      "state": "pending|running|done",
+      "approach_angle": "front-angled-30-degrees",
+      "confidence": 0.85,
+      "latency_ms": 88020
+    }
+  }
+  ```
+
+**POST /api/test-image** — Load test image (development only)
+- Loads a test image from `TEST_IMAGE_DIR` for inference testing
+- Does not control the actual robot
+
+### Modal Inference Endpoints (Cloud)
+
+**MolmoPoint Grasp Detection**
+- **URL**: `https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run`
+- **Method**: POST `/dropped_object`
+- **Timeout**: 120 seconds
+- **Request**:
+  ```json
+  {
+    "image_b64": "base64_encoded_jpeg_or_png",
+    "object_type": "prescription_bottle"
+  }
+  ```
+- **Response**:
+  ```json
+  {
+    "grasp_point": [x_pixel, y_pixel],
+    "bounding_box": [x0, y0, x1, y1],
+    "confidence": 0.92,
+    "latency_ms": 1800
+  }
+  ```
+- **Constraints**: Images up to 5712×4284 pixels (tested on 960×664 recommended for speed)
+
+**Molmo2-ER Grasp Reasoning**
+- **URL**: `https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run`
+- **Method**: POST `/api/grasp-reason`
+- **Timeout**: 120 seconds
+- **Request**:
+  ```json
+  {
+    "image_base64": "base64_encoded_jpeg_or_png",
+    "object_type": "prescription_bottle",
+    "grasp_point": [200, 300]
+  }
+  ```
+- **Response** (async job):
+  ```json
+  {
+    "job_id": "de1ee211-aae8-431a-bc8b-78d3abac0153",
+    "status": "queued"
+  }
+  ```
+- **Polling** (GET `/api/grasp-reason/{job_id}`):
+  - While running: `{"status": "running", "elapsed_seconds": 45.2}`
+  - On completion: 
+    ```json
+    {
+      "status": "complete",
+      "result": {
+        "approach_angle": "front-angled-30-degrees",
+        "surface_type": "hardwood",
+        "obstacles": "none",
+        "confidence": 0.85,
+        "reasoning": "The prescription bottle is on a hardwood floor..."
+      },
+      "latency_seconds": 88.02
+    }
+    ```
+- **Constraints**: Images up to 4096×4096 pixels (larger images rejected with clear error)
+
+### Integration Flow
+
+```
+Browser (localhost:5002)
+  ↓ polls every 500ms
+GET /api/inference/state
+  ↓ returns current inference_state
+JavaScript updateAIStepsPanel()
+  ↓ displays status text
+
+Autonomy Loop (bot/autonomy.py)
+  ↓ SCAN state triggers
+POST to MolmoPoint Modal endpoint
+  ↓ returns grasp_point
+Updates inference_state['molmopoint']
+  ↓ optionally triggers
+POST to Molmo2-ER Modal endpoint (async job)
+  ↓ polling until complete
+Updates inference_state['molmo2_er']
+  ↓ browser displays updated status
+```
+
 ## Implementation Files
 
 ### `bot/autonomy.py` — State Machine
