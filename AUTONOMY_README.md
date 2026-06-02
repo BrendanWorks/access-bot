@@ -117,6 +117,67 @@ Any state → ERROR (sensor/motor failure)
     ```
 - **Constraints**: Images up to 4096×4096 pixels (larger images rejected with clear error)
 
+### Fallback Classifiers (Object Type Detection)
+
+When primary inference pipeline is unavailable or fails, the system falls back to one of two alternative vision classifiers to determine object type before proceeding to grasp planning.
+
+**Molmo-7B-D Classifier** (Lightweight on-device fallback)
+- **URL**: `https://brendanworks--molmo-7b-d-api-api.modal.run`
+- **Method**: POST (async job pattern, similar to Molmo2-ER)
+- **Timeout**: 60 seconds
+- **Request**:
+  ```json
+  {
+    "image_b64": "base64_encoded_jpeg_or_png"
+  }
+  ```
+- **Response**:
+  ```json
+  {
+    "job_id": "uuid-string",
+    "status": "queued"
+  }
+  ```
+- **Polling** (GET `/classify/{job_id}`):
+  - Returns classification result and latency when complete
+- **Use case**: Faster alternative to Molmo2-ER for object type classification only (no grasp reasoning)
+- **Constraints**: 7B parameters, ~5-10s inference time
+
+**Claude Vision (Anthropic API)** (Highest reliability fallback)
+- **API**: Anthropic client library (direct API, not Modal endpoint)
+- **Model**: `claude-opus-4-1`
+- **Method**: Direct Anthropic SDK call (not HTTP)
+- **Timeout**: 30 seconds
+- **Request** (via `anthropic.Anthropic()` client):
+  ```python
+  response = client.messages.create(
+      model="claude-opus-4-1",
+      max_tokens=50,
+      messages=[{
+          "role": "user",
+          "content": [{
+              "type": "image",
+              "source": {"type": "base64", "media_type": "image/jpeg", "data": image_b64}
+          }, {
+              "type": "text",
+              "text": "What object is this? Reply with only the object name."
+          }]
+      }]
+  )
+  object_type = response.content[0].text.strip()
+  ```
+- **Use case**: Last-resort fallback when both primary (MolmoPoint) and Molmo-7B fail; guarantees a classification
+- **Trade-off**: Requires ANTHROPIC_API_KEY; incurs API cost; slightly slower but highest accuracy
+- **Constraints**: Requires internet, API key, and active Anthropic account
+
+### Fallback Chain Priority
+
+1. **Primary**: MolmoPoint (Modal) — fastest, specialized for porch objects
+2. **Secondary**: Molmo-7B (Modal) — medium speed, all-purpose vision classifier
+3. **Tertiary**: Claude Vision (Anthropic API) — slowest but most reliable
+
+All three return object type string; autonomy picks the first successful result.
+
 ### Integration Flow
 
 ```
