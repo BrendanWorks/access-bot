@@ -14,6 +14,7 @@ def get_system_status():
         "wifi_ssid": "Impala64",  # TODO: wifi_manager.ssid
         "wifi_strength": 78,     # TODO: wifi_manager.signal_strength (0-100)
         "jetson_ok": True,       # TODO: jetson_health_check()
+        "robot_state": "IDLE",   # TODO: autonomy.current_state (IDLE|SCAN|APPROACH|ALIGN|GRASP|RETREAT|DROP|ERROR)
     }
 
 
@@ -26,20 +27,12 @@ def get_pipeline_state():
 
 
 def get_pipeline_steps():
-    """Three-stage inference pipeline with status.
+    """Two-stage inference pipeline with status.
     TODO: derive from pipeline_manager.steps instead of hardcoding
     Each step: label, role, state ("done"|"running"|"pending"), latency (str|None),
                output (str|None), conf (int|None)
     """
     return [
-        {
-            "label":   "MOLMO-7B",
-            "role":    "Object Detection",
-            "state":   "done",
-            "latency": "1.2s",
-            "output":  "Detected: Pill bottle on table, near center",
-            "conf":    None,
-        },
         {
             "label":   "MOLMO2-ER",
             "role":    "Grasp Planning",

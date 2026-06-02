@@ -289,6 +289,12 @@
       {% endfor %}
     </div>
 
+    <!-- Robot State Machine Display -->
+    <div style="display:flex;flex-direction:column;align-items:center;gap:4px;margin:0 16px;">
+      <span style="font-size:9px;color:#7a90b0;font-weight:700;letter-spacing:.1em;">STATE</span>
+      <span style="font-size:24px;font-weight:800;font-family:monospace;color:#22d3ee;letter-spacing:.05em;">{{ system.robot_state }}</span>
+    </div>
+
     <!-- Centered logo -->
     <img src="/static/AccessBot_Dark_Logo_Transparent.png" style="height:30px;object-fit:contain;flex-shrink:0;margin:0 8px;">
 
