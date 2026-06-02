@@ -895,6 +895,9 @@
         return;
       }
 
+      // Clear previous overlay when starting new search
+      document.getElementById('grasp-svg').innerHTML = '';
+
       console.log('[API] Calling /api/inference/search with:', objectType);
 
       // Start polling immediately
@@ -924,15 +927,25 @@
             console.log(`[API] Found at ${cx.toFixed(1)}%, ${cy.toFixed(1)}%`);
             updateGraspOverlay(cx, cy, data.object_type, false);
           } else {
-            // Object not found - show "✗ Not found"
-            console.log('[API] Object not found');
+            // Object not found - show "✗ Not found" and stop inference pipeline
+            console.log('[API] Object not found - stopping inference pipeline');
             updateGraspOverlay(null, null, data.object_type, true);
+
+            // Stop polling and clear inference display
+            if (inferencePollingInterval) {
+              clearInterval(inferencePollingInterval);
+              inferencePollingInterval = null;
+            }
+            updateHeaderSteps({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: null }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
+            updateAIStepsPanel({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: null, grasp_point: null }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
           }
 
-          // Stop polling
-          if (inferencePollingInterval) {
-            clearInterval(inferencePollingInterval);
-            inferencePollingInterval = null;
+          // Stop polling if object was found
+          if (data.grasp_pixel_x !== null && data.grasp_pixel_y !== null) {
+            if (inferencePollingInterval) {
+              clearInterval(inferencePollingInterval);
+              inferencePollingInterval = null;
+            }
           }
         } else {
           console.error('[API] Search failed:', data.message);
@@ -955,6 +968,7 @@
 
         // Clear UI elements
         document.getElementById('ai-steps').innerHTML = '';
+        document.getElementById('grasp-svg').innerHTML = '';
         updateHeaderSteps({ active: false, steps: { molmopoint: { state: 'pending', elapsed_ms: 0, latency_ms: null }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
 
         const resp = await fetch('/api/inference/reset', { method: 'POST' });

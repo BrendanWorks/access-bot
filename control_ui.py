@@ -732,8 +732,29 @@ def inference_search():
 
         grasp_point = molmopoint_result.get("grasp_point")
 
-        if not grasp_point or len(grasp_point) < 2:
-            raise RuntimeError(f"Invalid grasp_point from MolmoPoint: {grasp_point}")
+        # If object not found, return early with null grasp_point
+        if grasp_point is None:
+            print(f"[INFERENCE] ✗ Object not found: {object_type}", flush=True)
+            inference_state["active"] = False
+            return jsonify({
+                "status": "success",
+                "object_type": object_type,
+                "grasp_pixel_x": None,
+                "grasp_pixel_y": None,
+                "bounding_box": molmopoint_result.get("bounding_box"),
+                "approach_angle": None,
+                "surface_type": None,
+                "obstacles": None,
+                "reasoning": None,
+                "latency_molmopoint_ms": int(molmopoint_latency),
+                "latency_molmo2er_ms": 0,
+                "latency_ms": int(molmopoint_latency),
+                "message": f"Object not found: {object_type}"
+            })
+
+        # Validate grasp_point format
+        if len(grasp_point) < 2:
+            raise RuntimeError(f"Invalid grasp_point format from MolmoPoint: {grasp_point}")
 
         print(f"[INFERENCE] ✓ MolmoPoint: {object_type} at ({grasp_point[0]:.0f}, {grasp_point[1]:.0f}) in {molmopoint_latency:.0f}ms", flush=True)
 
