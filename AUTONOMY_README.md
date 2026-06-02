@@ -337,6 +337,100 @@ Tested on Modal A10G GPU with RX_Large image (3072×4096, 2.5MB base64):
 - Integrate confidence threshold validation before gripper execution
 - Add fallback logic: if confidence < 0.5, request human operator confirmation
 
+## Web UI: Flask Control Interface
+
+The Flask web UI (`control_ui.py` + `templates/robot_control.html`) provides real-time visualization of the autonomy state machine and inference pipeline. Runs on `localhost:5002`.
+
+### Architecture
+
+**Real-time State Tracking:**
+- Module-level `inference_state` dictionary in `control_ui.py` tracks current inference progress
+- Updated by inference endpoints (MolmoPoint, Molmo2-ER) as each stage completes
+- Polled by browser via `/api/inference/state` endpoint (500ms interval)
+- Separate from autonomy state machine; exists purely for UI visualization
+
+**State Structure:**
+```python
+inference_state = {
+    'molmopoint': {
+        'state': 'pending' | 'running' | 'done',
+        'grasp_point': [x, y] or None,  # pixel coordinates from MolmoPoint
+        'latency_ms': milliseconds or None,
+    },
+    'molmo2_er': {
+        'state': 'pending' | 'running' | 'done',
+        'approach_angle': string or None,
+        'confidence': float or None,
+        'latency_ms': milliseconds or None,
+    }
+}
+```
+
+### AI Reasoning Panel
+
+**Design Philosophy:** Minimal, clean status text (no animations) showing inference progress. Focus is on clarity and readability, not visual polish.
+
+**Status Display:**
+
+| Stage | State | Display |
+|-------|-------|---------|
+| MolmoPoint | pending | (empty) |
+| MolmoPoint | running | `MolmoPoint: Searching` (cyan) |
+| MolmoPoint | done | `MolmoPoint: Located (xxxx, yyyy)` (green) |
+| Molmo2-ER | pending | (empty) |
+| Molmo2-ER | running | `Molmo2-ER: Planning` (cyan) |
+| Molmo2-ER | done | `Molmo2-ER: Complete` (green) |
+
+**Implementation:**
+- Monospace font (Monaco, `courier new`)
+- Dynamic color: cyan (#22d3ee) during execution, green (#22c55e) on completion
+- Coordinates displayed as padded 4-digit decimal values
+- Empty (no content) when state is 'pending' to avoid clutter
+
+### Coordinate Normalization
+
+Pixel coordinates from MolmoPoint are converted to a normalized grid scale for human readability:
+
+**Formula:**
+```
+normalized_x = (pixel_x / image_width) * 200 - 100
+normalized_y = (pixel_y / image_height) * 200 - 100
+```
+
+**Range:**
+- Square images: -100 to +100 (center at 0,0)
+- Wider images: -100 to >100 on x-axis
+- Taller images: -100 to >100 on y-axis
+- Example: 960×664 image with grasp point at (480, 332) normalizes to approximately (0, 0) — center of frame
+
+**Rationale:** Grid-normalized coordinates are easier to read and reason about than raw pixel values, which vary by image size and don't have a consistent semantic meaning.
+
+### Integration with Autonomy State Machine
+
+The web UI is **observational only** — it mirrors inference state but does not control the autonomy state machine:
+
+1. **Autonomy cycle:** `bot/autonomy.py::AutonomyStateMachine.step()` executes independently
+2. **Inference trigger:** SCAN state calls MolmoPoint endpoint → updates `inference_state['molmopoint']`
+3. **Grasp planning:** After SCAN, optionally calls Molmo2-ER → updates `inference_state['molmo2_er']`
+4. **Browser poll:** `/api/inference/state` returns current `inference_state` dict
+5. **UI render:** Browser's `updateAIStepsPanel()` function formats and displays status text
+
+**Separation of Concerns:**
+- **Autonomy:** Executes the state machine logic (motor control, sensor feedback, state transitions)
+- **Inference:** Queries Modal endpoints, parses responses, updates module-level dictionary
+- **Web UI:** Reads inference dictionary, displays progress to operator via browser
+
+### Cache Invalidation
+
+Flask caches templates by default. When modifying `templates/robot_control.html`:
+
+1. Set environment: `FLASK_ENV=development FLASK_DEBUG=1`
+2. Kill Flask process: `pkill -9 -f "control_ui.py"`
+3. Clear bytecode: `find . -type d -name __pycache__ -exec rm -rf {} +` (or `python3 -B`)
+4. Restart Flask
+
+Verify template reload: `curl -s http://localhost:5002/ | grep -c "target_text"` should reflect changes.
+
 ## Parameters (Tunable)
 
 Edit `bot/autonomy.py` for scenario-specific tuning:

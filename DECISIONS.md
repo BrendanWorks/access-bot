@@ -521,3 +521,48 @@ Root cause: Model was built for a specific transformers API. Later versions refa
 **Status:** Complete. Production-ready for integration into autonomy state machine.
 
 ---
+
+## 2026-06-02 — Web UI: Simplify AI Reasoning panel to clean status text (not animated cards)
+
+**Decision:** Replace complex animated AI Reasoning panel with simple monospace status text showing inference progress and results.
+
+**Context:** Initial Flask web UI for AccessBot displayed inference progress via animated card components with spinners, progress bars, and confidence metrics. User feedback: "no animation in the AI panel, just load empty panels during inference. For MolmoPoint, show just 'MolmoPoint: Searching'. Then when complete 'MolmoPoint: Located [x,y coordinates.]' Coordinate display should be normalized to -100 to 100+ grid scale."
+
+**Rationale:**
+- Reduce visual clutter and complexity; attention should focus on top nav animations (which track model execution time)
+- Simpler status text is easier to understand at a glance and aligns with AI2 lab audience expectations (no cute animations, clear technical data)
+- Coordinate normalization to a consistent -100 to +100 grid (with dimensions extending beyond 100 for non-square images) makes grasp points human-readable
+- Removes ~90 lines of complex HTML/CSS styling, making the template more maintainable
+- Cleaner separation of concerns: top nav shows timers + animations, AI panel shows plain status updates
+
+**Implementation:**
+- Removed all SVG checkmarks, spinners, progress bars, confidence displays from step cards
+- Rewrote `updateAIStepsPanel()` to render simple monospace text divs with minimal styling
+- Added `normalizeCoordinates()` helper: converts pixel coords (x, y) to grid scale: `x = (pixelX / imageWidth) * 200 - 100`
+- Status text displays only when step is not pending: cyan (#22d3ee) while running, green (#22c55e) when done
+- Output format:
+  - MolmoPoint running: `MolmoPoint: Searching`
+  - MolmoPoint done: `MolmoPoint: Located (xxxx, yyyy)` with padded 4-digit coordinates
+  - Molmo2-ER running: `Molmo2-ER: Planning`
+  - Molmo2-ER done: `Molmo2-ER: Complete`
+
+**Testing & Verification:**
+- Tested with Classroom.jpg (960×664, within all model limits) showing MolmoPoint completion with normalized coordinates
+- Confirmed Flask cache invalidation issue: restarted Flask with `FLASK_ENV=development FLASK_DEBUG=1` and cleared `__pycache__` to force template reload
+- UI now correctly displays simplified status text in cyan during inference, green on completion
+- Top nav timers (MolmoPoint 42.7s, Molmo2-ER 0ms) maintain their animating state independently
+
+**Alternatives considered & rejected:**
+- *Keep animated cards + add text labels:* Violates user feedback; adds more clutter, not less
+- *Use progress bars with labels:* Still animation-heavy; doesn't match user's "clean static text" request
+- *Implement 30-second pulse animation on panel:* User mentioned as "optional"; deferred to v2 (not blocking)
+
+**Trade-offs:**
+- Lost visual "confidence" readout in AI panel (still available in API response, can be added to Retrieve results or a separate status bar if needed later)
+- No progress bar % display (inference progress bar remains at bottom of panel showing overall remaining time)
+
+**Status:** Complete. Committed to main; pushed to GitHub. Verified working in browser with real inference.
+
+**Files changed:**
+- `templates/robot_control.html`: updateAIStepsPanel() rewrite (~38 insertions, ~90 deletions)
+
