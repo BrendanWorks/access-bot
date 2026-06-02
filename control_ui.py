@@ -14,6 +14,8 @@ Then: Open http://localhost:5002 in your browser
 """
 
 import os
+import glob
+from pathlib import Path
 
 # Set Modal endpoints if not already set
 if not os.environ.get("DROPPED_OBJECT_ENDPOINT"):
@@ -25,6 +27,7 @@ import threading
 from dataclasses import dataclass
 from typing import Optional
 import cv2
+import base64
 
 from bot.motor_controller import MotorController, CommandStatus
 from bot.video_recorder import VideoRecorder
@@ -40,6 +43,56 @@ from dummy_data import (
 )
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
+
+# =============================================================================
+# Test Image Management (for dev without camera hardware)
+# =============================================================================
+
+TEST_IMAGE_DIR = Path("/Users/brendanworks/Documents/Documents - Brendan's MacBook Pro/PorchGuard/Images -Testing")
+test_images = []
+current_test_image_idx = 0
+current_test_image = None
+
+def load_test_images():
+    """Load all test images from the PorchGuard directory."""
+    global test_images
+    if TEST_IMAGE_DIR.exists():
+        test_images = sorted(list(TEST_IMAGE_DIR.glob("*.jpg")) + list(TEST_IMAGE_DIR.glob("*.jpeg")) + list(TEST_IMAGE_DIR.glob("*.png")))
+        print(f"✓ Loaded {len(test_images)} test images from {TEST_IMAGE_DIR}")
+        return test_images
+    else:
+        print(f"⚠ Test image directory not found: {TEST_IMAGE_DIR}")
+        return []
+
+def get_current_test_image():
+    """Get the current test image as base64."""
+    global current_test_image_idx, current_test_image, test_images
+    if not test_images:
+        return None
+
+    img_path = test_images[current_test_image_idx]
+    with open(img_path, "rb") as f:
+        img_data = f.read()
+    current_test_image = {
+        "path": str(img_path),
+        "name": img_path.name,
+        "base64": base64.b64encode(img_data).decode('utf-8'),
+        "index": current_test_image_idx
+    }
+    return current_test_image
+
+def next_test_image():
+    """Cycle to next test image."""
+    global current_test_image_idx, test_images
+    if test_images:
+        current_test_image_idx = (current_test_image_idx + 1) % len(test_images)
+        return get_current_test_image()
+    return None
+
+# Load test images at startup
+load_test_images()
+if test_images:
+    get_current_test_image()
 
 # =============================================================================
 # Motor Controller Initialization
@@ -126,7 +179,33 @@ control_state = ControlState(
     timestamp=time.time()
 )
 
-# Status message progression
+# Inference state tracking for real-time UI updates
+inference_state = {
+    "active": False,
+    "current_step": None,  # "molmopoint" or "molmo2er"
+    "steps": {
+        "molmopoint": {
+            "state": "pending",  # pending, running, done, error
+            "elapsed_ms": 0,
+            "latency_ms": None,
+            "confidence": None,
+            "grasp_point": None
+        },
+        "molmo2er": {
+            "state": "pending",
+            "elapsed_ms": 0,
+            "latency_ms": None,
+            "confidence": None,
+            "approach_angle": None,
+            "surface_type": None,
+            "obstacles": None,
+            "reasoning": None
+        }
+    },
+    "error": None
+}
+
+# Status message progression (legacy)
 STATUS_MESSAGES = [
     "Ready to locate your item...",
     "I'm looking for your item...",
@@ -155,9 +234,79 @@ def index():
         depth         = get_depth_stats(),
         hint          = get_detection_hint(),
         progress      = get_inference_progress(),
-        camera_url    = get_camera_feed_url(),
-        depth_url     = get_depth_feed_url(),
+        camera_url    = "/api/camera/frame",
+        depth_url     = "/api/depth/frame",
     )
+
+# =============================================================================
+# Test Image Routes
+# =============================================================================
+
+@app.route("/api/camera/frame", methods=["GET"])
+def camera_frame():
+    """Serve camera frame (from test image in dev mode)."""
+    if current_test_image:
+        img_path = current_test_image["path"]
+        with open(img_path, "rb") as f:
+            return Response(f.read(), mimetype="image/jpeg")
+    else:
+        return jsonify({"error": "No test image loaded"}), 404
+
+@app.route("/api/depth/frame", methods=["GET"])
+def depth_frame():
+    """Serve depth frame (from test image in dev mode, with CSS filter effect)."""
+    if current_test_image:
+        img_path = current_test_image["path"]
+        with open(img_path, "rb") as f:
+            return Response(f.read(), mimetype="image/jpeg")
+    else:
+        return jsonify({"error": "No test image loaded"}), 404
+
+@app.route("/api/test-image/list", methods=["GET"])
+def list_test_images():
+    """List all available test images."""
+    global test_images, current_test_image_idx
+    return jsonify({
+        "images": [
+            {
+                "index": i,
+                "name": img.name,
+                "path": str(img),
+                "current": i == current_test_image_idx
+            }
+            for i, img in enumerate(test_images)
+        ],
+        "current": current_test_image_idx,
+        "total": len(test_images)
+    })
+
+@app.route("/api/test-image/select/<int:idx>", methods=["POST"])
+def select_test_image(idx):
+    """Select a specific test image by index."""
+    global current_test_image_idx, test_images
+    if 0 <= idx < len(test_images):
+        current_test_image_idx = idx
+        get_current_test_image()
+        return jsonify({
+            "status": "ok",
+            "image": current_test_image["name"],
+            "index": idx
+        })
+    else:
+        return jsonify({"error": f"Invalid index: {idx}"}), 400
+
+@app.route("/api/test-image/next", methods=["POST"])
+def next_image():
+    """Cycle to next test image."""
+    img = next_test_image()
+    if img:
+        return jsonify({
+            "status": "ok",
+            "image": img["name"],
+            "index": current_test_image_idx
+        })
+    else:
+        return jsonify({"error": "No test images loaded"}), 404
 
 @app.route("/api/status", methods=["GET"])
 def get_status():
@@ -170,6 +319,12 @@ def get_status():
         "last_command": control_state.last_command,
         "timestamp": control_state.timestamp
     })
+
+@app.route("/api/inference/state", methods=["GET"])
+def get_inference_state():
+    """Return current inference progress for real-time UI updates."""
+    global inference_state
+    return jsonify(inference_state)
 
 # =============================================================================
 # Video Recording Routes
@@ -510,132 +665,204 @@ def start_autonomy():
 
 @app.route("/api/inference/search", methods=["POST"])
 def inference_search():
-    """Run SCAN state only to detect object without full retrieval."""
-    global motor_controller, motor_controller_available
+    """Run MolmoPoint + Molmo2-ER inference on current test image."""
+    global current_test_image, inference_state
+
+    # Reset state
+    inference_state = {
+        "active": True,
+        "current_step": "molmopoint",
+        "steps": {
+            "molmopoint": {
+                "state": "pending",
+                "elapsed_ms": 0,
+                "latency_ms": None,
+                "confidence": None,
+                "grasp_point": None
+            },
+            "molmo2er": {
+                "state": "pending",
+                "elapsed_ms": 0,
+                "latency_ms": None,
+                "confidence": None,
+                "approach_angle": None,
+                "surface_type": None,
+                "obstacles": None,
+                "reasoning": None
+            }
+        },
+        "error": None
+    }
 
     try:
-        import sys
-        print("\n[INFERENCE] Starting SCAN-only search...", flush=True)
-        sys.stderr.flush()
+        print("\n[INFERENCE] Starting inference...", flush=True)
 
-        # Check what classifiers are available
-        molmo_endpoint = os.environ.get("MOLMO_CLASSIFIER_ENDPOINT", "")
-        anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "")
-        use_molmo = bool(molmo_endpoint)
-        use_claude = bool(anthropic_key)
+        if not current_test_image:
+            raise RuntimeError("No test image loaded")
 
-        print(f"[INFERENCE] Available classifiers:", flush=True)
-        print(f"  Molmo-7B-D: {'✓' if use_molmo else '✗'} ({molmo_endpoint or 'not configured'})", flush=True)
-        print(f"  Claude (fallback): {'✓' if use_claude else '✗'}", flush=True)
+        # Get object_type from request
+        data = request.get_json() or {}
+        object_type = data.get("object_type", "object")
 
-        if not use_molmo and not use_claude:
-            raise RuntimeError(
-                "No classifiers available. Set either MOLMO_CLASSIFIER_ENDPOINT or ANTHROPIC_API_KEY."
+        if not object_type or object_type.strip() == "":
+            raise RuntimeError("object_type is required")
+
+        print(f"[INFERENCE] Image: {current_test_image['name']}, Object: {object_type}", flush=True)
+
+        # Call MolmoPoint endpoint
+        import requests
+
+        inference_state["steps"]["molmopoint"]["state"] = "running"
+        overall_start = time.time()
+        molmopoint_start = time.time()
+
+        molmopoint_url = "https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run"
+        payload = {
+            "image_b64": current_test_image["base64"],
+            "object_type": object_type
+        }
+
+        print(f"[INFERENCE] Calling MolmoPoint...", flush=True)
+        resp = requests.post(molmopoint_url, json=payload, timeout=120)
+        resp.raise_for_status()
+
+        molmopoint_result = resp.json()
+        molmopoint_latency = (time.time() - molmopoint_start) * 1000
+
+        # Update state with MolmoPoint results
+        inference_state["steps"]["molmopoint"]["state"] = "done"
+        inference_state["steps"]["molmopoint"]["latency_ms"] = molmopoint_latency
+        inference_state["steps"]["molmopoint"]["confidence"] = molmopoint_result.get("confidence", 0.0)
+        inference_state["steps"]["molmopoint"]["grasp_point"] = molmopoint_result.get("grasp_point")
+
+        grasp_point = molmopoint_result.get("grasp_point")
+        molmopoint_confidence = molmopoint_result.get("confidence", 0.0)
+
+        if not grasp_point or len(grasp_point) < 2:
+            raise RuntimeError(f"Invalid grasp_point from MolmoPoint: {grasp_point}")
+
+        print(f"[INFERENCE] ✓ MolmoPoint: {object_type} at ({grasp_point[0]:.0f}, {grasp_point[1]:.0f}) in {molmopoint_latency:.0f}ms", flush=True)
+
+        # Now call Molmo2-ER for grasp planning (async with polling)
+        print("[INFERENCE] Calling Molmo2-ER...", flush=True)
+        inference_state["current_step"] = "molmo2er"
+        inference_state["steps"]["molmo2er"]["state"] = "running"
+        molmo2er_start = time.time()
+
+        molmo2er_url = "https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run"
+        molmo2er_payload = {
+            "image_base64": current_test_image["base64"],
+            "object_type": object_type,
+            "grasp_point": grasp_point
+        }
+
+        try:
+            # Start the job
+            job_resp = requests.post(
+                f"{molmo2er_url}/api/grasp-reason",
+                json=molmo2er_payload,
+                timeout=120
             )
+            job_resp.raise_for_status()
+            job_data = job_resp.json()
+            job_id = job_data.get("job_id")
 
-        # Initialize hardware
-        print("[INFERENCE] Initializing RobotController...", flush=True)
-        robot = RobotController(verbose=True) if motor_controller_available else None
-        print("[INFERENCE] ✓ RobotController initialized", flush=True)
+            if not job_id:
+                raise RuntimeError(f"No job_id in Molmo2-ER response: {job_data}")
 
-        print("[INFERENCE] Initializing DroppedObjectClient...", flush=True)
-        inference = DroppedObjectClient()
-        print("[INFERENCE] ✓ DroppedObjectClient initialized", flush=True)
+            print(f"[INFERENCE] Molmo2-ER job started: {job_id}", flush=True)
 
-        print("[INFERENCE] Using existing ConcurrentCapture...", flush=True)
-        depth_cam = concurrent_capture
-        print("[INFERENCE] ✓ ConcurrentCapture retrieved", flush=True)
+            # Poll for completion (max 120 seconds)
+            max_poll_time = 120
+            poll_interval = 2
+            elapsed = 0
 
-        # Create state machine
-        print("[INFERENCE] Creating AutonomyStateMachine...", flush=True)
-        sm = AutonomyStateMachine(
-            robot_controller=robot,
-            inference_client=inference,
-            depth_camera=depth_cam,
-            verbose=True,
-        )
-        print("[INFERENCE] ✓ AutonomyStateMachine created", flush=True)
+            while elapsed < max_poll_time:
+                time.sleep(poll_interval)
+                elapsed += poll_interval
 
-        # Update UI state
-        control_state.status = "SCAN"
-        control_state.status_message = "Searching for object..."
-        control_state.timestamp = time.time()
+                poll_resp = requests.get(f"{molmo2er_url}/api/grasp-reason/{job_id}", timeout=30)
+                poll_resp.raise_for_status()
+                poll_data = poll_resp.json()
+                status = poll_data.get("status")
 
-        # Start sequence
-        print("[INFERENCE] Starting state machine...", flush=True)
-        sm.start()
-        print("[INFERENCE] ✓ State machine started", flush=True)
+                print(f"[INFERENCE] Molmo2-ER job status: {status} (elapsed: {elapsed}s)", flush=True)
 
-        # Run SCAN state only
-        max_steps = 50
-        step = 0
+                if status == "complete":
+                    molmo2er_result = poll_data
+                    molmo2er_latency = (time.time() - molmo2er_start) * 1000
 
-        print("[INFERENCE] Starting SCAN loop (max 50 steps)...", flush=True)
-        while step < max_steps:
-            step += 1
-            print(f"[INFERENCE] Step {step}: state={sm.state.value}", flush=True)
-            sm.step()
+                    print(f"[INFERENCE] ✓ Molmo2-ER complete in {molmo2er_latency:.0f}ms", flush=True)
 
-            if sm.state == AutonomyState.SCAN:
-                control_state.status_message = "Scanning for objects..."
+                    # Extract grasp planning data
+                    grasp_reasoning = molmo2er_result.get("result", {})
+                    approach_angle = grasp_reasoning.get("approach_angle", "unknown")
+                    surface_type = grasp_reasoning.get("surface_type", "unknown")
+                    obstacles = grasp_reasoning.get("obstacles", "none")
+                    molmo2er_confidence = grasp_reasoning.get("confidence", 0.0)
+                    reasoning = grasp_reasoning.get("reasoning", "")
+
+                    # Update state with Molmo2-ER results
+                    inference_state["steps"]["molmo2er"]["state"] = "done"
+                    inference_state["steps"]["molmo2er"]["latency_ms"] = molmo2er_latency
+                    inference_state["steps"]["molmo2er"]["confidence"] = molmo2er_confidence
+                    inference_state["steps"]["molmo2er"]["approach_angle"] = approach_angle
+                    inference_state["steps"]["molmo2er"]["surface_type"] = surface_type
+                    inference_state["steps"]["molmo2er"]["obstacles"] = obstacles
+                    inference_state["steps"]["molmo2er"]["reasoning"] = reasoning
+                    break
+                elif status == "error":
+                    raise RuntimeError(f"Molmo2-ER job error: {poll_data.get('message')}")
             else:
-                # SCAN complete, stop stepping
-                print(f"[INFERENCE] SCAN state exited: {sm.state.value}")
-                break
+                raise RuntimeError(f"Molmo2-ER job timed out after {max_poll_time}s")
 
-            time.sleep(0.05)
+        except Exception as e:
+            print(f"[INFERENCE] ⚠ Molmo2-ER error (non-fatal): {e}", flush=True)
+            # Molmo2-ER failure is non-fatal; continue with MolmoPoint results only
+            approach_angle = "unknown"
+            surface_type = "unknown"
+            obstacles = "unknown"
+            molmo2er_confidence = 0.0
+            reasoning = ""
+            molmo2er_latency = (time.time() - molmo2er_start) * 1000
 
-        print(f"[INFERENCE] Completed {step} steps, final state: {sm.state.value}")
-        print(f"[INFERENCE] Scan result: {sm.scan_result}")
+        total_latency = molmopoint_latency + molmo2er_latency
 
-        # Cleanup
-        sm.cleanup()
+        # Mark inference as complete
+        inference_state["active"] = False
 
-        # Return scan result
-        if sm.scan_result:
-            print(f"[INFERENCE] ✓ Search complete: {sm.scan_result.object_type}")
-            control_state.status = "READY"
-            control_state.status_message = f"Found: {sm.scan_result.object_type}"
-            control_state.timestamp = time.time()
-
-            return jsonify({
-                "status": "success",
-                "state": sm.state.value,
-                "object_type": sm.scan_result.object_type,
-                "confidence": sm.scan_result.confidence,
-                "source": sm.scan_result.source,
-                "apriltag_detected": sm.scan_result.source == "apriltag",
-                "grasp_pixel_x": sm.scan_result.grasp_pixel_x,
-                "grasp_pixel_y": sm.scan_result.grasp_pixel_y,
-                "approach_angle_degrees": sm.scan_result.approach_angle_degrees,
-                "message": f"Detected {sm.scan_result.object_type}"
-            })
-        else:
-            print(f"[INFERENCE] ✗ Search failed: no inference result")
-            control_state.status = "IDLE"
-            control_state.status_message = "Search failed - no object detected"
-            control_state.timestamp = time.time()
-
-            return jsonify({
-                "status": "failed",
-                "state": sm.state.value,
-                "message": "No object detected"
-            }), 404
+        return jsonify({
+            "status": "success",
+            "stage": "SCAN",
+            "image": current_test_image["name"],
+            "object_type": object_type,
+            "grasp_pixel_x": grasp_point[0],
+            "grasp_pixel_y": grasp_point[1],
+            "bounding_box": molmopoint_result.get("bounding_box"),
+            "molmopoint_confidence": molmopoint_confidence,
+            "molmo2er_confidence": molmo2er_confidence,
+            "confidence": max(molmopoint_confidence, molmo2er_confidence),
+            "approach_angle": approach_angle,
+            "surface_type": surface_type,
+            "obstacles": obstacles,
+            "reasoning": reasoning,
+            "latency_molmopoint_ms": int(molmopoint_latency),
+            "latency_molmo2er_ms": int(molmo2er_latency),
+            "latency_ms": int(total_latency),
+            "message": f"Detected {object_type}"
+        })
 
     except Exception as e:
-        print(f"[INFERENCE] ✗ Search error: {e}")
+        print(f"[INFERENCE] ✗ Error: {e}", flush=True)
         import traceback
-        tb = traceback.format_exc()
-        print(f"[INFERENCE] Full traceback:\n{tb}")
+        traceback.print_exc()
 
-        control_state.status = "ERROR"
-        control_state.status_message = f"Search error: {str(e)}"
-        control_state.timestamp = time.time()
+        inference_state["active"] = False
+        inference_state["error"] = str(e)
 
         return jsonify({
             "status": "error",
-            "message": str(e),
-            "traceback": tb
+            "message": str(e)
         }), 500
 
 @app.route("/api/inference/retrieve", methods=["POST"])
@@ -667,17 +894,6 @@ def inference_reset():
     return jsonify({
         "status": "reset",
         "message": "State reset to IDLE"
-    })
-
-@app.route("/api/inference/state", methods=["GET"])
-def inference_state():
-    """Get current inference/control state for UI polling."""
-    return jsonify({
-        "status": control_state.status,
-        "status_message": control_state.status_message,
-        "emergency_stopped": control_state.emergency_stopped,
-        "last_command": control_state.last_command,
-        "timestamp": control_state.timestamp
     })
 
 @app.route("/api/state", methods=["GET"])
