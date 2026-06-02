@@ -991,6 +991,16 @@
     async function resetPipeline() {
       console.log('[API] Calling /api/inference/reset...');
       try {
+        // Stop any ongoing polling
+        if (inferencePollingInterval) {
+          clearInterval(inferencePollingInterval);
+          inferencePollingInterval = null;
+        }
+
+        // Clear UI elements
+        document.getElementById('ai-steps').innerHTML = '';
+        updateHeaderSteps({ active: false, steps: { molmopoint: { state: 'pending', elapsed_ms: 0, latency_ms: null }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
+
         const resp = await fetch('/api/inference/reset', { method: 'POST' });
         const data = await resp.json();
         console.log('[API] Reset result:', data);

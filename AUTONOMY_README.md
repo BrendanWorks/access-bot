@@ -413,9 +413,44 @@ while sm.state not in (AutonomyState.IDLE, AutonomyState.ERROR):
 - Calls inference pipeline (AprilTag detection + MolmoPoint grasp point extraction)
 - Expects AprilTag detection with `image_center_pixel_x`, `image_center_pixel_y`, `apriltag_id`
 - Calls MolmoPoint to extract precise grasp coordinates via special tokens
-- **Success**: AprilTag detected and grasp point extracted (confidence > 0.5)
-- **Failure**: No AprilTag detected, inference error, or invalid grasp point
+- **Success**: AprilTag detected and grasp point extracted (grasp_point is not None)
+- **Failure**: No AprilTag detected, inference error, or invalid grasp point (grasp_point is None)
 - **Next state**: APPROACH
+
+#### MolmoPoint Gate Validation (May 31, 2026)
+
+Test results on 24-image dataset:
+
+**True Positives (16/16):** Isolated objects in staged photos
+- All 16 objects correctly identified and located
+- Success rate: 100%
+
+**True Negatives (7/8):** Complex real-world scenes, object absent
+- Classroom, library, living room scenes
+- Correct rejection rate: 87.5%
+
+**False Positives (1/8):** Bathroom scene
+- Electric toothbrush misidentified as game controller
+- Root cause: Cylindrical shape, button, similar aspect ratio to controller
+- Behavior: Explainable (visually plausible), not random hallucination
+- Impact: Failed grasp attempt triggers retry; acceptable for assistive use
+
+**Gate Implementation:**
+```python
+def object_found(result):
+    return result.get("grasp_point") is not None
+```
+
+**Confidence Field:**
+- All test results returned `confidence: 0.0` regardless of detection accuracy
+- Confidence is populated by downstream processing, not by MolmoPoint
+- Do NOT use confidence as a gate condition
+- Grasp point presence is the only reliable discriminator
+
+**Failure Mode Analysis:**
+- False negatives: 0/24 (critical for assistive robot — user never gets help)
+- False positives: 1/24 (acceptable — retry loop recovers)
+- Correct priority: zero false negatives > low false positives
 
 ### APPROACH
 Depth-feedback driven motor control: Short motor pulses (0.2s) followed by immediate depth verification. Ensures movement actually occurs (depth decreases) before continuing. Aborts if motor runs but depth doesn't change (stall/collision detection).

@@ -819,6 +819,7 @@ def inference_search():
         except Exception as e:
             print(f"[INFERENCE] ⚠ Molmo2-ER error (non-fatal): {e}", flush=True)
             # Molmo2-ER failure is non-fatal; continue with MolmoPoint results only
+            inference_state["steps"]["molmo2er"]["state"] = "done"
             approach_angle = "unknown"
             surface_type = "unknown"
             obstacles = "unknown"
@@ -874,9 +875,27 @@ def inference_retrieve():
 @app.route("/api/inference/reset", methods=["POST"])
 def inference_reset():
     """Reset inference state machine and control state."""
-    global global_sm
+    global global_sm, inference_state
 
     print("[INFERENCE] Resetting state...")
+
+    # Clear any running inference
+    inference_state["active"] = False
+    inference_state["current_step"] = None
+    inference_state["error"] = None
+    inference_state["steps"]["molmopoint"]["state"] = "pending"
+    inference_state["steps"]["molmopoint"]["elapsed_ms"] = 0
+    inference_state["steps"]["molmopoint"]["latency_ms"] = None
+    inference_state["steps"]["molmopoint"]["confidence"] = None
+    inference_state["steps"]["molmopoint"]["grasp_point"] = None
+    inference_state["steps"]["molmo2er"]["state"] = "pending"
+    inference_state["steps"]["molmo2er"]["elapsed_ms"] = 0
+    inference_state["steps"]["molmo2er"]["latency_ms"] = None
+    inference_state["steps"]["molmo2er"]["confidence"] = None
+    inference_state["steps"]["molmo2er"]["approach_angle"] = None
+    inference_state["steps"]["molmo2er"]["surface_type"] = None
+    inference_state["steps"]["molmo2er"]["obstacles"] = None
+    inference_state["steps"]["molmo2er"]["reasoning"] = None
 
     # Clear any running state machine
     with global_sm_lock:

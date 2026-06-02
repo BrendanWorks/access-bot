@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "porch-patrol",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["control_ui.py"],
+      "port": 5002
+    }
+  ]
+}
