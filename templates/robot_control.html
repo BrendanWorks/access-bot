@@ -786,6 +786,12 @@
       container.innerHTML = html;
     }
 
+    function normalizeCoordinates(pixelX, pixelY, imageWidth, imageHeight) {
+      const normX = Math.round((pixelX / imageWidth) * 200 - 100);
+      const normY = Math.round((pixelY / imageHeight) * 200 - 100);
+      return { x: normX, y: normY };
+    }
+
     function updateAIStepsPanel(inferenceState) {
       const panel = document.getElementById('ai-steps');
       if (!inferenceState || !inferenceState.steps) return;
@@ -797,107 +803,49 @@
       let html = '';
 
       // MolmoPoint step
-      if (molmoPointStep) {
+      if (molmoPointStep && molmoPointStep.state !== 'pending') {
         const s = molmoPointStep;
-        const bgColor = s.state === 'done' ? 'rgba(34,197,94,.05)' : s.state === 'running' ? 'rgba(34,211,238,.06)' : 'rgba(255,255,255,.02)';
-        const borderColor = s.state === 'done' ? 'rgba(34,197,94,.2)' : s.state === 'running' ? 'rgba(34,211,238,.2)' : '#1e2d47';
-        const textColor = s.state === 'done' ? '#22c55e' : s.state === 'running' ? '#22d3ee' : '#4a5c75';
+        const textColor = s.state === 'done' ? '#22c55e' : '#22d3ee';
 
-        const latency = s.latency_ms !== null ? formatLatency(s.latency_ms) : (s.state === 'running' ? formatLatency(s.elapsed_ms) : null);
+        let statusText = '';
+        if (s.state === 'running') {
+          statusText = 'MolmoPoint: Searching';
+        } else if (s.state === 'done' && s.grasp_point) {
+          const img = document.getElementById('camera-feed');
+          const imgWidth = img?.naturalWidth || 1280;
+          const imgHeight = img?.naturalHeight || 960;
+          const coords = normalizeCoordinates(s.grasp_point[0], s.grasp_point[1], imgWidth, imgHeight);
+          statusText = `MolmoPoint: Located (${String(coords.x).padStart(4, ' ')}, ${String(coords.y).padStart(4, ' ')})`;
+        }
 
-        html += `
-          <div style="border-radius:7px;padding:8px 10px;margin-bottom:6px;
-            background:${bgColor};
-            border:1px solid ${borderColor};">
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <div style="display:flex;align-items:center;gap:6px;">
-                ${s.state === 'done' ? `
-                  <svg width="11" height="11" viewBox="0 0 12 12">
-                    <circle cx="6" cy="6" r="5" fill="none" stroke="#22c55e" stroke-width="1.5"/>
-                    <path d="M3.5 6l2 2 3-3" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round"/>
-                  </svg>
-                ` : s.state === 'running' ? `<div class="ab-spinner"></div>` : `<span style="width:11px;height:11px;border-radius:50%;border:1.5px solid #4a5c75;display:inline-block;flex-shrink:0;"></span>`}
-                <span style="font-size:10px;font-weight:700;letter-spacing:.06em;color:${textColor};">
-                  MolmoPoint
-                </span>
-                <span style="font-size:9px;color:#4a5c75;">Grasp Detection</span>
-              </div>
-              ${latency ? `<span style="font-size:9px;color:#4a5c75;font-family:monospace;">${latency}</span>` : ''}
+        if (statusText) {
+          html += `
+            <div style="padding:8px 10px;margin-bottom:6px;font-size:10px;color:${textColor};font-family:monospace;">
+              ${statusText}
             </div>
-            ${s.confidence !== null ? `
-              <div style="padding-left:17px;margin-top:6px;">
-                <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
-                  <span style="font-size:9px;color:#4a5c75;">Confidence</span>
-                  <span style="font-size:9px;font-weight:700;font-family:monospace;
-                    color:${s.confidence >= 0.75 ? '#22c55e' : s.confidence >= 0.5 ? '#eab308' : '#f87171'};">
-                    ${Math.round(s.confidence * 100)}%
-                  </span>
-                </div>
-                <div style="height:3px;background:#1e2d47;border-radius:2px;overflow:hidden;">
-                  <div style="width:${s.confidence * 100}%;height:100%;border-radius:2px;
-                    background:${s.confidence >= 0.75 ? '#22c55e' : s.confidence >= 0.5 ? '#eab308' : '#f87171'};"></div>
-                </div>
-              </div>
-            ` : ''}
-            ${s.state === 'pending' ? `
-              <div style="padding-left:17px;margin-top:3px;font-size:10px;color:#4a5c75;font-style:italic;">
-                Waiting for inference to start...
-              </div>
-            ` : ''}
-          </div>
-        `;
+          `;
+        }
       }
 
       // Molmo2-ER step
-      if (molmo2erStep) {
+      if (molmo2erStep && molmo2erStep.state !== 'pending') {
         const s = molmo2erStep;
-        const bgColor = s.state === 'done' ? 'rgba(34,197,94,.05)' : s.state === 'running' ? 'rgba(34,211,238,.06)' : 'rgba(255,255,255,.02)';
-        const borderColor = s.state === 'done' ? 'rgba(34,197,94,.2)' : s.state === 'running' ? 'rgba(34,211,238,.2)' : '#1e2d47';
-        const textColor = s.state === 'done' ? '#22c55e' : s.state === 'running' ? '#22d3ee' : '#4a5c75';
+        const textColor = s.state === 'done' ? '#22c55e' : '#22d3ee';
 
-        const latency = s.latency_ms !== null ? formatLatency(s.latency_ms) : (s.state === 'running' ? formatLatency(s.elapsed_ms) : null);
+        let statusText = '';
+        if (s.state === 'running') {
+          statusText = 'Molmo2-ER: Planning';
+        } else if (s.state === 'done') {
+          statusText = 'Molmo2-ER: Complete';
+        }
 
-        html += `
-          <div style="border-radius:7px;padding:8px 10px;margin-bottom:6px;
-            background:${bgColor};
-            border:1px solid ${borderColor};">
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <div style="display:flex;align-items:center;gap:6px;">
-                ${s.state === 'done' ? `
-                  <svg width="11" height="11" viewBox="0 0 12 12">
-                    <circle cx="6" cy="6" r="5" fill="none" stroke="#22c55e" stroke-width="1.5"/>
-                    <path d="M3.5 6l2 2 3-3" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round"/>
-                  </svg>
-                ` : s.state === 'running' ? `<div class="ab-spinner"></div>` : `<span style="width:11px;height:11px;border-radius:50%;border:1.5px solid #4a5c75;display:inline-block;flex-shrink:0;"></span>`}
-                <span style="font-size:10px;font-weight:700;letter-spacing:.06em;color:${textColor};">
-                  Molmo2-ER
-                </span>
-                <span style="font-size:9px;color:#4a5c75;">Grasp Planning</span>
-              </div>
-              ${latency ? `<span style="font-size:9px;color:#4a5c75;font-family:monospace;">${latency}</span>` : ''}
+        if (statusText) {
+          html += `
+            <div style="padding:8px 10px;margin-bottom:6px;font-size:10px;color:${textColor};font-family:monospace;">
+              ${statusText}
             </div>
-            ${s.confidence !== null ? `
-              <div style="padding-left:17px;margin-top:6px;">
-                <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
-                  <span style="font-size:9px;color:#4a5c75;">Confidence</span>
-                  <span style="font-size:9px;font-weight:700;font-family:monospace;
-                    color:${s.confidence >= 0.75 ? '#22c55e' : s.confidence >= 0.5 ? '#eab308' : '#f87171'};">
-                    ${Math.round(s.confidence * 100)}%
-                  </span>
-                </div>
-                <div style="height:3px;background:#1e2d47;border-radius:2px;overflow:hidden;">
-                  <div style="width:${s.confidence * 100}%;height:100%;border-radius:2px;
-                    background:${s.confidence >= 0.75 ? '#22c55e' : s.confidence >= 0.5 ? '#eab308' : '#f87171'};"></div>
-                </div>
-              </div>
-            ` : ''}
-            ${s.state === 'pending' ? `
-              <div style="padding-left:17px;margin-top:3px;font-size:10px;color:#4a5c75;font-style:italic;">
-                Waiting for MolmoPoint...
-              </div>
-            ` : ''}
-          </div>
-        `;
+          `;
+        }
       }
 
       panel.innerHTML = html;
