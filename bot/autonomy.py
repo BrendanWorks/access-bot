@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 import time
 import logging
+import threading
 
 from .robot_controller import RobotController
 from .inference_client import DroppedObjectClient, DroppedObjectResult
@@ -37,6 +38,7 @@ class AutonomyState(Enum):
     ALIGN = "align"
     GRASP = "grasp"
     RETREAT = "retreat"
+    DELIVER = "deliver"
     DROP = "drop"
     ERROR = "error"
 
@@ -133,6 +135,20 @@ class AutonomyStateMachine:
         # Grasp tracking
         self.depth_at_approach = None  # Depth before grasping
 
+        # Voice command handling
+        self._stop_requested = threading.Event()
+        self.last_object_query = None
+        self.last_status_request = False
+        self.deliver_requested = False
+
+    def request_stop(self):
+        """Request an immediate stop. Can be called from any thread."""
+        self._stop_requested.set()
+
+    def is_stop_requested(self) -> bool:
+        """Check if stop has been requested."""
+        return self._stop_requested.is_set()
+
     def _log(self, msg: str):
         """Log message with state prefix."""
         if self.verbose:
@@ -187,13 +203,89 @@ class AutonomyStateMachine:
         self.last_reading = reading
         return reading
 
-    def start(self):
+    def start(self, object_query: Optional[str] = None):
         """Start the sequence (transition IDLE → SCAN)."""
         if self.state != AutonomyState.IDLE:
             self._log("❌ Can only start from IDLE state")
             return
 
+        if object_query:
+            self.last_object_query = object_query
+            self._log(f"🎯 Starting search for: {object_query}")
+
         self._enter_state(AutonomyState.SCAN)
+
+    def handle_voice_command(self, command_dict: dict) -> bool:
+        """Process a voice command from VoiceCommandParser.
+
+        Args:
+            command_dict: Dict with keys: intent, object_query, raw
+
+        Returns:
+            True if command was accepted, False if ignored
+        """
+        intent = command_dict.get("intent", "unknown")
+        object_query = command_dict.get("object_query")
+
+        if intent == "search":
+            # Only valid in IDLE
+            if self.state == AutonomyState.IDLE:
+                if object_query:
+                    self._log(f"🎤 Voice command: search for {object_query}")
+                    self.start(object_query=object_query)
+                    return True
+                else:
+                    self._log(f"⚠️  Search command with no object, ignoring")
+                    return False
+            else:
+                self._log(f"⚠️  Search command ignored (not in IDLE state)")
+                return False
+
+        elif intent == "stop":
+            # Valid in SCAN, APPROACH, ALIGN, GRASP, RETREAT
+            if self.state in (AutonomyState.SCAN, AutonomyState.APPROACH, AutonomyState.ALIGN, AutonomyState.GRASP, AutonomyState.RETREAT):
+                self._log(f"🎤 Voice command: stop")
+                self.request_stop()
+                return True
+            else:
+                self._log(f"⚠️  Stop command ignored (invalid state {self.state.value})")
+                return False
+
+        elif intent == "status":
+            # Valid in all states
+            self._log(f"🎤 Voice command: status request")
+            self.last_status_request = True
+            return True
+
+        elif intent == "retry":
+            # Only valid in IDLE, and only if we have a previous object query
+            if self.state == AutonomyState.IDLE:
+                if self.last_object_query:
+                    self._log(f"🎤 Voice command: retry with {self.last_object_query}")
+                    self.start(object_query=self.last_object_query)
+                    return True
+                else:
+                    self._log(f"⚠️  Retry command ignored (no previous object query)")
+                    return False
+            else:
+                self._log(f"⚠️  Retry command ignored (not in IDLE state)")
+                return False
+
+        elif intent == "deliver":
+            # Only valid in RETREAT
+            if self.state == AutonomyState.RETREAT:
+                self._log(f"🎤 Voice command: deliver to home")
+                self.deliver_requested = True
+                return True
+            else:
+                self._log(f"⚠️  Deliver command ignored (not in RETREAT state)")
+                return False
+
+        elif intent == "unknown":
+            # Always ignored
+            return False
+
+        return False
 
     def step(self) -> AutonomyState:
         """Execute one step of the state machine.
@@ -207,6 +299,25 @@ class AutonomyStateMachine:
             return self.state
 
         if self.state == AutonomyState.ERROR:
+            return self.state
+
+        # Check for stop request (voice command or emergency stop)
+        if self.is_stop_requested() and self.state not in (AutonomyState.IDLE, AutonomyState.DROP, AutonomyState.ERROR):
+            if self.state == AutonomyState.GRASP:
+                self._log("🛑 Stop requested in GRASP, opening gripper...")
+                try:
+                    self.robot.open_gripper()
+                except Exception as e:
+                    self._log(f"⚠️  Failed to open gripper during stop: {e}")
+
+            self._log("🛑 Stop requested, stopping motors and returning to IDLE")
+            try:
+                self.robot.stop()
+            except Exception as e:
+                self._log(f"⚠️  Failed to stop motors: {e}")
+
+            self._stop_requested.clear()
+            self._enter_state(AutonomyState.IDLE)
             return self.state
 
         # Check for timeout (prevents infinite loops)
@@ -227,6 +338,8 @@ class AutonomyStateMachine:
             self._step_grasp(reading)
         elif self.state == AutonomyState.RETREAT:
             self._step_retreat(reading)
+        elif self.state == AutonomyState.DELIVER:
+            self._step_deliver(reading)
         elif self.state == AutonomyState.DROP:
             self._step_drop(reading)
 
@@ -566,7 +679,13 @@ class AutonomyStateMachine:
                 f"✓ Retreat complete: backed up {distance_backed_up:.0f}cm "
                 f"(target: {RETREAT_DISTANCE_CM}cm)"
             )
-            self._enter_state(AutonomyState.DROP)
+            # Check if deliver was requested via voice command
+            if self.deliver_requested:
+                self._log(f"📍 Deliver requested, transitioning to DELIVER state")
+                self.deliver_requested = False
+                self._enter_state(AutonomyState.DELIVER)
+            else:
+                self._enter_state(AutonomyState.DROP)
             return
 
         # Track retreat steps to prevent infinite loops
@@ -616,6 +735,24 @@ class AutonomyStateMachine:
         except Exception as e:
             self._log(f"  ❌ Re-detection failed: {e}")
             self._enter_state(AutonomyState.ERROR)
+
+    def _step_deliver(self, reading: SensorReading):
+        """DELIVER: Navigate to home position and prepare to drop.
+
+        Currently a stub for AprilTag-based home navigation.
+
+        TODO: Implement AprilTag-based localization to return to home position.
+        """
+        # Stop motors
+        try:
+            self.robot.stop()
+        except Exception as e:
+            self._log(f"⚠️  Stop motors failed: {e}")
+
+        self._log(f"📍 Navigating to home position...")
+        # TODO: AprilTag-based home navigation to be implemented
+        self._log(f"📍 Reached home position, transitioning to DROP")
+        self._enter_state(AutonomyState.DROP)
 
     def _step_drop(self, reading: SensorReading):
         """DROP: Open gripper and release object.

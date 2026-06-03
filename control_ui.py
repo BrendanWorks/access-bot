@@ -24,6 +24,7 @@ if not os.environ.get("DROPPED_OBJECT_ENDPOINT"):
 from flask import Flask, render_template, jsonify, request, Response
 import time
 import threading
+import queue
 from dataclasses import dataclass
 from typing import Optional
 import cv2
@@ -93,6 +94,14 @@ def next_test_image():
 load_test_images()
 if test_images:
     get_current_test_image()
+
+# =============================================================================
+# Voice Command Queue
+# =============================================================================
+
+voice_queue = queue.Queue()
+voice_listener = None
+last_voice_command = None
 
 # =============================================================================
 # Motor Controller Initialization
@@ -568,8 +577,8 @@ def claw_command():
 
 @app.route("/api/command/emergency-stop", methods=["POST"])
 def emergency_stop():
-    """Emergency stop - cuts all power to motors"""
-    global motor_controller, motor_controller_available
+    """Emergency stop - cuts all power to motors and interrupts state machine"""
+    global motor_controller, motor_controller_available, global_sm, global_sm_lock
 
     control_state.emergency_stopped = True
     control_state.status = "STOPPED"
@@ -577,7 +586,13 @@ def emergency_stop():
     control_state.last_command = "stop"
     control_state.timestamp = time.time()
 
-    # Send emergency stop signal to motor controller
+    # Request state machine stop (software flow control)
+    with global_sm_lock:
+        if global_sm:
+            print("[EMERGENCY] Requesting state machine stop")
+            global_sm.request_stop()
+
+    # Send emergency stop signal to motor controller (hardware control)
     if motor_controller_available:
         try:
             result = motor_controller.stop()
@@ -624,7 +639,7 @@ global_sm_lock = threading.Lock()
 @app.route("/api/autonomy/start", methods=["POST"])
 def start_autonomy():
     """Start autonomous retrieval sequence"""
-    global motor_controller, motor_controller_available
+    global motor_controller, motor_controller_available, global_sm, global_sm_lock
 
     try:
         # Initialize hardware
@@ -642,6 +657,10 @@ def start_autonomy():
             verbose=True,
         )
 
+        # Store reference for external control (emergency stop, voice commands)
+        with global_sm_lock:
+            global_sm = sm
+
         # Update UI state
         control_state.status = "SCAN"
         control_state.status_message = "Starting autonomous sequence..."
@@ -656,6 +675,14 @@ def start_autonomy():
 
         while step < max_steps:
             step += 1
+
+            # Check for voice commands (non-blocking)
+            try:
+                voice_command = voice_queue.get_nowait()
+                print(f"[AUTONOMY] Received voice command: {voice_command['intent']}")
+                sm.handle_voice_command(voice_command)
+            except queue.Empty:
+                pass
 
             # Step the state machine
             sm.step()
@@ -672,6 +699,8 @@ def start_autonomy():
                 control_state.status_message = "Grasping object..."
             elif sm.state == AutonomyState.RETREAT:
                 control_state.status_message = "Retreating with object..."
+            elif sm.state == AutonomyState.DELIVER:
+                control_state.status_message = "Delivering to home..."
             elif sm.state == AutonomyState.DROP:
                 control_state.status_message = "Dropping object..."
             elif sm.state == AutonomyState.IDLE:
@@ -900,20 +929,26 @@ def inference_search():
                 raise RuntimeError(f"Molmo2-ER job timed out after {max_poll_time}s")
 
         except Exception as e:
-            print(f"[INFERENCE] ✗ Molmo2-ER failed: {e}", flush=True)
+            error_msg = str(e)
+            print(f"[INFERENCE] ✗ Molmo2-ER failed: {error_msg}", flush=True)
             grasp_planning_failed = True
             inference_state["steps"]["molmo2er"]["state"] = "failed"
             molmo2er_latency = (time.time() - molmo2er_start) * 1000
+            inference_state["steps"]["molmo2er"]["latency_ms"] = molmo2er_latency
 
         # If grasp planning failed, return error response
         if grasp_planning_failed:
-            print(f"[INFERENCE] Grasp planning failed for {object_type}", flush=True)
+            error_msg = str(list(inference_state["steps"]["molmo2er"].values())[-1]) if "molmo2er" in inference_state["steps"] else "Unknown error"
+            print(f"[INFERENCE] Grasp planning failed for {object_type} (elapsed: {molmo2er_latency:.0f}ms)", flush=True)
             inference_state["active"] = False
             return jsonify({
                 "status": "grasp_planning_failed",
                 "object_type": object_type,
                 "grasp_pixel_x": grasp_point[0],
                 "grasp_pixel_y": grasp_point[1],
+                "latency_molmopoint_ms": int(molmopoint_latency),
+                "latency_molmo2er_ms": int(molmo2er_latency),
+                "latency_ms": int(molmopoint_latency + molmo2er_latency),
                 "message": "Grasp planning failed"
             })
 
@@ -1219,6 +1254,16 @@ def get_logs():
         ]
     })
 
+@app.route("/api/voice/status", methods=["GET"])
+def voice_status():
+    """Return voice command system status"""
+    global voice_listener, last_voice_command
+    return jsonify({
+        "listener_active": voice_listener is not None,
+        "last_command": last_voice_command,
+        "last_object_query": global_sm.last_object_query if global_sm else None
+    })
+
 @app.route("/api/camera/stream")
 def camera_stream():
     """
@@ -1268,6 +1313,44 @@ import atexit
 atexit.register(shutdown_handler)
 
 # =============================================================================
+# Voice Command Listener
+# =============================================================================
+
+def start_voice_listener():
+    """Start the voice command listener in a background thread."""
+    global voice_listener, last_voice_command
+
+    try:
+        from bot.voice_commands import VoiceCommandListener
+
+        print("[VOICE] Initializing voice listener (tiny model)...")
+        voice_listener = VoiceCommandListener(model_size="tiny", device="cpu")
+        print("[VOICE] ✓ Voice listener initialized")
+
+        def voice_callback(command_dict):
+            """Callback that queues voice commands."""
+            global last_voice_command
+            last_voice_command = command_dict
+            print(f"[VOICE] Command received: {command_dict['intent']} - {command_dict.get('object_query', '')}")
+            voice_queue.put(command_dict)
+            return True
+
+        # Start listener in daemon thread
+        listener_thread = threading.Thread(
+            target=voice_listener.listen_loop,
+            args=(voice_callback,),
+            daemon=True,
+            name="VoiceListenerThread"
+        )
+        listener_thread.start()
+        print("[VOICE] ✓ Listener thread started")
+
+    except ImportError:
+        print("[VOICE] ⚠ faster-whisper not installed, voice commands disabled")
+        print("[VOICE]    Install with: pip install faster-whisper sounddevice numpy")
+        voice_listener = None
+
+# =============================================================================
 # Main
 # =============================================================================
 
@@ -1292,4 +1375,7 @@ if __name__ == "__main__":
     # Start model warm-up in background (loads Molmo2-ER on GPU)
     run_warmup_thread()
 
-    app.run(host="0.0.0.0", port=5002, debug=False)
+    # Start voice command listener
+    start_voice_listener()
+
+    app.run(host="0.0.0.0", port=5002, debug=False, threaded=True)
