@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from bot.voice_commands import VoiceCommandParser, VoiceCommandListener
 
-MODE = "text"  # "text" or "mic"
+MODE = "mic"  # "text" or "mic"
 
 
 def test_text_mode():

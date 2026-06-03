@@ -50,7 +50,7 @@ class VoiceCommandParser:
 
     def parse(self, transcript: str) -> dict:
         """Parse a transcript into intent and object_query."""
-        raw = transcript.strip()
+        raw = transcript.strip().rstrip(".,!?")
         text = raw.lower()
 
         # Check stop (order 1)
@@ -85,6 +85,9 @@ class VoiceCommandParser:
                 words = after_trigger.split()
                 filtered = [w for w in words if w not in self.filler_words]
                 object_query = " ".join(filtered) if filtered else None
+
+                if object_query:
+                    object_query = object_query.strip().rstrip(".,!?;")
 
                 if object_query:
                     return {
