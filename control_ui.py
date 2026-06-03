@@ -1264,6 +1264,32 @@ def voice_status():
         "last_object_query": global_sm.last_object_query if global_sm else None
     })
 
+@app.route("/api/voice/toggle", methods=["POST"])
+def voice_toggle():
+    """Toggle voice listening on/off"""
+    global voice_listener
+
+    if voice_listener is None:
+        print("[VOICE] Listener not available (faster-whisper not installed)")
+        return jsonify({
+            "status": "unavailable",
+            "message": "Voice listener not installed",
+            "enabled": False
+        }), 503
+
+    # For now, we can't pause/resume the listener thread without more complex threading
+    # This is a placeholder for future enhancement
+    # Currently, the listener always runs in the background
+
+    is_enabled = voice_listener is not None
+    print(f"[VOICE] Toggle requested, listener state: {is_enabled}")
+
+    return jsonify({
+        "status": "ok",
+        "message": "Voice listener is always running" if is_enabled else "Voice listener not available",
+        "enabled": is_enabled
+    })
+
 @app.route("/api/camera/stream")
 def camera_stream():
     """

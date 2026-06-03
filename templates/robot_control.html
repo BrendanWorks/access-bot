@@ -700,9 +700,53 @@
 
     function toggleVoice() {
       const btn = document.getElementById('voice-toggle');
-      btn.classList.toggle('voice-enabled');
-      // Voice toggle state is now tracked via the class
+
+      // Show loading state
+      const originalText = btn.innerHTML;
+      btn.style.opacity = '0.6';
+
+      fetch('/api/voice/toggle', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+          btn.style.opacity = '1';
+
+          if (data.enabled) {
+            btn.classList.add('voice-enabled');
+            btn.style.background = 'rgba(34,211,238,.25)';
+            btn.style.boxShadow = '0 0 12px rgba(34,211,238,.4)';
+            btn.title = 'Voice control: ACTIVE';
+            console.log('[VOICE] Enabled');
+          } else {
+            btn.classList.remove('voice-enabled');
+            btn.style.background = 'rgba(34,211,238,.08)';
+            btn.style.boxShadow = 'none';
+            btn.title = 'Voice control: INACTIVE';
+            console.log('[VOICE] Disabled');
+          }
+        })
+        .catch(e => {
+          btn.style.opacity = '1';
+          console.error('[VOICE] Toggle failed:', e);
+          btn.title = 'Voice control: ERROR';
+        });
     }
+
+    // Check voice status on startup
+    fetch('/api/voice/status')
+      .then(r => r.json())
+      .then(data => {
+        const btn = document.getElementById('voice-toggle');
+        if (data.listener_active) {
+          btn.classList.add('voice-enabled');
+          btn.style.background = 'rgba(34,211,238,.25)';
+          btn.style.boxShadow = '0 0 12px rgba(34,211,238,.4)';
+          btn.title = 'Voice control: ACTIVE';
+        } else {
+          btn.classList.remove('voice-enabled');
+          btn.title = 'Voice control: INACTIVE (faster-whisper not installed)';
+        }
+      })
+      .catch(e => console.log('[VOICE] Status check failed:', e));
 
     // ── Keyboard Shortcuts ──
     document.addEventListener('keydown', e => {
@@ -941,6 +985,26 @@
 
             console.log(`[API] Found at ${cx.toFixed(1)}%, ${cy.toFixed(1)}%`);
             updateGraspOverlay(cx, cy, data.object_type, false);
+
+            // Stop polling and update header/panel to show completion
+            if (inferencePollingInterval) {
+              clearInterval(inferencePollingInterval);
+              inferencePollingInterval = null;
+            }
+            updateHeaderSteps({
+              active: false,
+              steps: {
+                molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms },
+                molmo2er: { state: 'done', elapsed_ms: data.latency_molmo2er_ms || 0, latency_ms: data.latency_molmo2er_ms }
+              }
+            });
+            updateAIStepsPanel({
+              active: false,
+              steps: {
+                molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y] },
+                molmo2er: { state: 'done', elapsed_ms: data.latency_molmo2er_ms || 0, latency_ms: data.latency_molmo2er_ms, result: `Grasp at (${data.grasp_pixel_x}, ${data.grasp_pixel_y})` }
+              }
+            });
           } else {
             // Object not found - show "✗ Not found" and stop inference pipeline
             console.log('[API] Object not found - stopping inference pipeline');
@@ -951,16 +1015,8 @@
               clearInterval(inferencePollingInterval);
               inferencePollingInterval = null;
             }
-            updateHeaderSteps({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: null }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
-            updateAIStepsPanel({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: null, grasp_point: null }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
-          }
-
-          // Stop polling if object was found
-          if (data.grasp_pixel_x !== null && data.grasp_pixel_y !== null) {
-            if (inferencePollingInterval) {
-              clearInterval(inferencePollingInterval);
-              inferencePollingInterval = null;
-            }
+            updateHeaderSteps({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
+            updateAIStepsPanel({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: null }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
           }
         } else if (data.status === 'grasp_planning_failed') {
           // Grasp planning failed - show "✗ Grasp planning failed" overlay
@@ -972,8 +1028,20 @@
             clearInterval(inferencePollingInterval);
             inferencePollingInterval = null;
           }
-          updateHeaderSteps({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: null }, molmo2er: { state: 'failed', elapsed_ms: 0, latency_ms: null } } });
-          updateAIStepsPanel({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: null, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y] }, molmo2er: { state: 'failed', elapsed_ms: 0, latency_ms: null } } });
+          updateHeaderSteps({
+            active: false,
+            steps: {
+              molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms },
+              molmo2er: { state: 'failed', elapsed_ms: data.latency_molmo2er_ms || 0, latency_ms: data.latency_molmo2er_ms }
+            }
+          });
+          updateAIStepsPanel({
+            active: false,
+            steps: {
+              molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y] },
+              molmo2er: { state: 'failed', elapsed_ms: data.latency_molmo2er_ms || 0, latency_ms: data.latency_molmo2er_ms, error: data.message }
+            }
+          });
         } else {
           console.error('[API] Search failed:', data.message);
         }
