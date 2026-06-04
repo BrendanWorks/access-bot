@@ -1072,6 +1072,27 @@
       return 0;
     }
 
+    // Normalize object type names with alias map
+    function normalizeObjectType(raw) {
+      const s = (raw || '').toLowerCase().trim();
+      const aliases = {
+        'phone': ['phone', 'smartphone', 'mobile phone', 'cell phone', 'iphone', 'android'],
+        'pill bottle': ['pill bottle', 'prescription bottle', 'medication bottle', 'medicine bottle', 'rx bottle', 'pill container', 'prescription medication bottle'],
+        'tv remote': ['tv remote', 'remote', 'remote control', 'television remote', 'controller'],
+        'keys': ['keys', 'key', 'house keys', 'car keys', 'keychain', 'key ring'],
+        'glasses': ['glasses', 'eyeglasses', 'spectacles', 'reading glasses', 'sunglasses', 'eyewear'],
+        'water bottle': ['water bottle', 'bottle', 'drink bottle', 'plastic bottle', 'water container'],
+        'mug': ['mug', 'cup', 'coffee mug', 'tea mug', 'coffee cup', 'tea cup'],
+        'book': ['book', 'paperback', 'hardcover', 'novel', 'textbook', 'magazine'],
+        'wallet': ['wallet', 'billfold', 'purse', 'card holder', 'money clip'],
+        'charging cable': ['charging cable', 'charger', 'usb cable', 'phone charger', 'power cable', 'lightning cable', 'usb-c cable'],
+      };
+      for (const [canonical, list] of Object.entries(aliases)) {
+        if (list.includes(s)) return canonical;
+      }
+      return s;
+    }
+
     // Object type glyphs (SVG elements) for approach diagram
     const OBJECT_GLYPHS = {
       'book': '<path d="M 16,16 H 58 C 61,16 63,18 63,21 V 61 C 63,64 61,66 58,66 H 16" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><path d="M 16,16 V 66" fill="none" stroke="#ffffff" stroke-width="2"/><path d="M 20,66 V 70 H 61 C 63,70 65,68 65,65 V 23 L 63,21" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><path d="M 30,28 H 50 M 30,36 H 46" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>',
@@ -1109,7 +1130,7 @@
       // Determine if we have a glyph for this object type
       let centerContent = '';
       if (objectType) {
-        const normalized = objectType.toLowerCase().trim();
+        const normalized = normalizeObjectType(objectType);
         if (OBJECT_GLYPHS[normalized]) {
           // Render object glyph (scaled to ~40x40px from 80x80 viewBox)
           // Scale factor 0.5 to shrink from 80x80 to 40x40, then translate to center
