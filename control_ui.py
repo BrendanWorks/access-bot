@@ -158,6 +158,24 @@ def poll_camera_frames():
     except Exception as e:
         print(f"⚠ Frame poll error: {e}")
 
+def get_depth_at_point(pixel_x, pixel_y):
+    """Get depth value (in mm) at specific pixel coordinates from latest depth frame."""
+    global latest_depth_frame
+
+    if latest_depth_frame is None:
+        return None
+
+    try:
+        depth_map = latest_depth_frame.depth_map  # uint16, values in mm
+        # Clamp to valid range
+        x = max(0, min(int(pixel_x), depth_map.shape[1] - 1))
+        y = max(0, min(int(pixel_y), depth_map.shape[0] - 1))
+        depth_mm = int(depth_map[y, x])
+        return depth_mm if depth_mm > 0 else None  # Return None for invalid/zero values
+    except Exception as e:
+        print(f"⚠ Depth read error at ({pixel_x}, {pixel_y}): {e}")
+        return None
+
 # =============================================================================
 # Video Recorder Initialization
 # =============================================================================
@@ -400,7 +418,16 @@ def get_status():
 def get_inference_state():
     """Return current inference progress for real-time UI updates."""
     global inference_state
-    return jsonify(inference_state)
+
+    # Update depth reading at grasp point if we have a valid grasp point
+    response_state = inference_state.copy()
+    if inference_state.get("steps", {}).get("molmopoint", {}).get("grasp_point") is not None:
+        grasp_point = inference_state["steps"]["molmopoint"]["grasp_point"]
+        depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
+        if depth_at_grasp is not None:
+            response_state["depth_at_grasp_mm"] = depth_at_grasp
+
+    return jsonify(response_state)
 
 # =============================================================================
 # Video Recording Routes
@@ -957,6 +984,11 @@ def inference_search():
         # Mark inference as complete
         inference_state["active"] = False
 
+        # Get depth at grasp point for distance indicator
+        depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
+        if depth_at_grasp is not None:
+            inference_state["depth_at_grasp_mm"] = depth_at_grasp
+
         return jsonify({
             "status": "success",
             "stage": "SCAN",
@@ -972,6 +1004,7 @@ def inference_search():
             "latency_molmopoint_ms": int(molmopoint_latency),
             "latency_molmo2er_ms": int(molmo2er_latency),
             "latency_ms": int(total_latency),
+            "depth_at_grasp_mm": depth_at_grasp,
             "message": f"Detected {object_type}"
         })
 

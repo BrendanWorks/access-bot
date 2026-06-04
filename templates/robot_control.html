@@ -251,28 +251,28 @@
 
   <!-- ── Top bar ─────────────────────────────────────── -->
   <header id="status-bar">
-    <div style="display:flex;align-items:center;gap:16px;flex:1;min-width:0;">
-      <!-- Ready indicator (wifi-based) -->
-      <span id="ready-dot" style="width:7px;height:7px;border-radius:50%;
-        background:{{ '#22d3ee' if system.wifi_strength > 0 else '#f87171' }};display:inline-block;"></span>
-      <span style="font-size:10px;font-weight:700;letter-spacing:.1em;color:#7a90b0;">READY</span>
+    <!-- Left: Logo + Ready/Offline status -->
+    <div style="display:flex;align-items:center;gap:12px;flex-shrink:0;padding:0 12px;">
+      <img src="/static/accessbot_logo.png" style="height:40px;object-fit:contain;flex-shrink:0;background:transparent;filter:drop-shadow(0 0 0.5px rgba(255,255,255,0.1));">
+      <div style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;">
+        <span id="wifi-status" style="font-size:10px;font-weight:700;letter-spacing:.1em;color:#7a90b0;">READY</span>
+        <span style="font-size:8px;color:var(--text-muted);">{{ system.wifi_ssid }}</span>
+      </div>
 
-      <div style="width:1px;height:20px;background:var(--border);flex-shrink:0;"></div>
+      <!-- Separator -->
+      <div style="width:1px;height:20px;background:var(--border);margin:0 8px;"></div>
 
-      <!-- Dynamic Pipeline steps (updated by polling) -->
-      <div id="header-steps" style="display:flex;align-items:center;gap:8px;">
+      <!-- Pipeline steps (updated by polling) -->
+      <div id="header-steps" style="display:flex;align-items:center;gap:8px;flex-shrink:0;min-width:0;">
         <!-- Populated by JavaScript polling -->
       </div>
     </div>
 
-    <!-- Robot State Machine Display -->
-    <div style="display:flex;flex-direction:column;align-items:center;gap:4px;margin:0 16px;">
+    <!-- Center: State Machine Display -->
+    <div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:1;">
       <span style="font-size:9px;color:#7a90b0;font-weight:700;letter-spacing:.1em;">STATE</span>
       <span style="font-size:24px;font-weight:800;font-family:monospace;color:#22d3ee;letter-spacing:.05em;">{{ system.robot_state }}</span>
     </div>
-
-    <!-- Centered logo -->
-    <img src="/static/AccessBot_Dark_Logo_Transparent.png" style="height:30px;object-fit:contain;flex-shrink:0;margin:0 8px;">
 
     <!-- Right side: toggles + system info + STOP -->
     <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
@@ -322,7 +322,7 @@
 
       <!-- Keyboard shortcuts (bottom-right) -->
       <div style="position:absolute;bottom:12px;right:14px;display:flex;gap:8px;align-items:center;z-index:10;">
-        {% for k, label in [('Space','Detect'),('R','Retrieve'),('Esc','Stop')] %}
+        {% for k, label in [('Enter','Search'),('R','Retrieve'),('Esc','Stop')] %}
         <div style="background:rgba(8,12,24,.78);border:1px solid #1e2d47;border-radius:5px;padding:3px 9px;display:flex;align-items:center;gap:5px;backdrop-filter:blur(6px);">
           <span style="font-size:9px;font-family:monospace;font-weight:700;color:#e8edf5;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:3px;padding:1px 5px;">{{ k }}</span>
           <span style="font-size:9px;color:#4a5c75;">{{ label }}</span>
@@ -351,8 +351,11 @@
             <span>INFERENCE</span>
           </div>
           <div style="display:flex;gap:6px;margin-bottom:10px;">
-            <input type="text" id="search-instruction" placeholder="What to look for..." style="flex:1;padding:8px 10px;border:1px solid rgba(34,211,238,.3);border-radius:6px;background:rgba(34,211,238,.05);color:var(--text-primary);font-size:11px;" onkeypress="if(event.key==='Enter') runDetect()" />
-            <button id="search-btn" class="ab-detect" onclick="runDetect()" style="flex:0;padding:8px 12px;width:auto;" disabled>
+            <div style="flex:1;position:relative;display:flex;">
+              <input type="text" id="search-instruction" placeholder="What to look for..." style="flex:1;padding:8px 10px;padding-right:28px;border:1px solid rgba(34,211,238,.3);border-radius:6px;background:rgba(34,211,238,.05);color:var(--text-primary);font-size:11px;box-sizing:border-box;" />
+              <button id="search-clear" onclick="document.getElementById('search-instruction').value=''; updateSearchButton(); document.getElementById('search-instruction').focus();" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:rgba(255,255,255,.4);cursor:pointer;font-size:14px;padding:0;line-height:1;display:none;width:16px;height:16px;">✕</button>
+            </div>
+            <button id="search-btn" class="ab-detect" onclick="runDetect()" style="flex:0;padding:8px 12px;width:auto;height:34px;display:flex;align-items:center;" disabled>
               ⌕ SEARCH
             </button>
           </div>
@@ -377,24 +380,12 @@
         <!-- AI Reasoning -->
         <div style="margin-bottom:14px;">
           <div class="ab-section-label">
-            <span>AI REASONING</span>
-            <span id="pipeline-status" style="font-size:9px;color:var(--cyan);font-weight:600;letter-spacing:.06em;">PIPELINE ACTIVE</span>
+            <span>AI2 REASONING</span>
+            <span id="pipeline-status" style="font-size:9px;color:var(--cyan);font-weight:600;letter-spacing:.06em;"></span>
           </div>
 
-          <!-- AI steps (disabled - rendered dynamically via updateAIStepsPanel) -->
+          <!-- AI steps (rendered dynamically via updateAIStepsPanel) -->
           <div id="ai-steps"></div>
-
-          <!-- Progress bar -->
-          <div style="margin-top:8px;">
-            <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
-              <span style="font-size:9px;color:#4a5c75;">Inference progress</span>
-              <span style="font-size:9px;color:#4a5c75;font-family:monospace;">~{{ progress.seconds_remaining }}s remaining</span>
-            </div>
-            <div style="height:3px;background:#1e2d47;border-radius:2px;overflow:hidden;">
-              <div id="infer-bar" style="width:{{ progress.progress_pct }}%;height:100%;
-                background:linear-gradient(90deg,#0891b2,#22d3ee);border-radius:2px;transition:width .5s;"></div>
-            </div>
-          </div>
         </div>
 
         <!-- Grasp plan -->
@@ -409,25 +400,26 @@
 
   <!-- ── Bottom bar ──────────────────────────────────── -->
   <footer>
-    <!-- Depth stats (left) -->
-    <div class="left-col" style="width:210px;display:flex;flex-direction:column;justify-content:space-between;">
-      <div>
-        <div class="ab-section-label" style="margin-bottom:8px;">DEPTH STATS</div>
-        <div style="display:flex;flex-direction:column;gap:3px;">
-          <div style="display:flex;justify-content:space-between;">
-            <span style="font-size:10px;color:var(--text-muted);">Valid</span>
-            <span style="font-size:10px;font-family:monospace;color:var(--cyan);">{{ depth.valid }}</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;">
-            <span style="font-size:10px;color:var(--text-muted);">Range</span>
-            <span style="font-size:10px;font-family:monospace;color:var(--text-secondary);">{{ depth.min }}–{{ depth.max }}</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;">
-            <span style="font-size:10px;color:var(--text-muted);">Mean / σ</span>
-            <span style="font-size:10px;font-family:monospace;color:var(--text-secondary);">{{ depth.mean }} / {{ depth.stddev }}</span>
-          </div>
+    <!-- Approach distance indicator (left) -->
+    <div class="left-col" style="width:160px;display:flex;flex-direction:column;padding:12px;gap:8px;">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <span style="font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);">TGT_RANGE</span>
+        <div style="display:flex;align-items:flex-start;gap:2px;line-height:1;">
+          <span id="tgt-readout" style="font-size:clamp(32px,8vw,60px);font-family:monospace;color:var(--text-primary);">—</span>
+          <span style="font-size:16px;font-family:monospace;color:var(--text-muted);margin-top:4px;">mm</span>
         </div>
       </div>
+      <div style="display:flex;align-items:center;justify-content:center;height:20px;">
+        <span id="tgt-status" style="font-size:9px;font-family:monospace;letter-spacing:.05em;color:#4a5c75;">NO SIGNAL</span>
+      </div>
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:140px;margin-bottom:8px;">
+        <canvas id="tape-gauge" width="120" height="160" style="display:block;"></canvas>
+      </div>
+      <div id="closure-rate" style="display:flex;flex-direction:column;align-items:center;gap:2px;">
+        <span style="font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);">CLOSURE RATE</span>
+        <span style="font-size:11px;font-family:monospace;color:var(--text-secondary);">0 mm/s</span>
+      </div>
+      <button id="sim-toggle" style="background:transparent;border:1px solid rgba(74,92,117,0.3);color:rgba(122,144,176,0.6);font-size:7px;font-weight:700;letter-spacing:.08em;padding:3px 5px;border-radius:3px;cursor:pointer;font-family:monospace;margin-top:auto;">SIM</button>
     </div>
     <!-- Depth visualization (center) -->
     <div class="center-col">
@@ -443,32 +435,27 @@
     <!-- Right area: Grasp Plan + Manual Controls (two equal columns) -->
     <div class="right-col" style="display:flex;gap:10px;flex:1;">
       <!-- Grasp Plan (left column) -->
-      {% if grasp.available %}
-      <div style="flex:1;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.2);
+      <div id="grasp-panel" style="flex:1;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.2);
         border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;min-width:0;">
         <div style="display:flex;align-items:center;gap:4px;margin-bottom:6px;">
           <span style="color:#22c55e;font-weight:700;font-size:9px;letter-spacing:.06em;">✛ GRASP</span>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5px;flex:1;">
-          <div style="margin-bottom:4px;">
-            <div style="font-size:8px;color:#4a5c75;margin-bottom:1px;">Approach</div>
-            <div style="font-size:12px;color:#ffffff;font-weight:600;font-family:monospace;">{{ grasp.approach }}</div>
-          </div>
-          <div style="margin-bottom:4px;">
-            <div style="font-size:8px;color:#4a5c75;margin-bottom:1px;">Grip</div>
-            <div style="font-size:12px;color:#ffffff;font-weight:600;font-family:monospace;">{{ grasp.grip_style }}</div>
-          </div>
-          <div>
-            <div style="font-size:8px;color:#4a5c75;margin-bottom:1px;">Point</div>
-            <div style="font-size:12px;color:#ffffff;font-weight:600;font-family:monospace;">({{ grasp.point_x }}, {{ grasp.point_y }})</div>
-          </div>
-          <div>
-            <div style="font-size:8px;color:#4a5c75;margin-bottom:1px;">Depth</div>
-            <div style="font-size:12px;color:#ffffff;font-weight:600;font-family:monospace;">{{ grasp.depth_mm }}mm</div>
-          </div>
+
+        <!-- Summary text -->
+        <div id="grasp-summary" style="font-size:9px;color:#a8b8d0;line-height:1.4;margin-bottom:8px;font-family:monospace;min-height:2.6em;">
+          Ready for grasp analysis...
+        </div>
+
+        <!-- Top-down approach diagram -->
+        <div style="display:flex;justify-content:center;align-items:center;width:100%;height:100%;">
+          <svg id="grasp-diagram" width="160" height="160" viewBox="-80 -80 160 160" style="background:rgba(0,0,0,.3);border:1px solid rgba(34,211,238,.2);border-radius:4px;">
+            <!-- Placeholder: will be generated by JavaScript -->
+            <text x="0" y="0" text-anchor="middle" dominant-baseline="middle" font-size="11" fill="#4a5c75" font-family="monospace">
+              Awaiting inference...
+            </text>
+          </svg>
         </div>
       </div>
-      {% endif %}
 
       <!-- Manual Controls (right column) -->
       <div style="flex:1;display:flex;flex-direction:column;min-width:0;">
@@ -519,17 +506,140 @@
       inferenceStateUrl: "{{ url_for('get_inference_state') }}",
       detectUrl: "{{ url_for('inference_search') }}"
     };
+
+    // Update wifi status display (before raw block to access {{ system.wifi_strength }})
+    function updateWifiStatus() {
+      const wifiStrength = {{ system.wifi_strength }};
+      const statusEl = document.getElementById('wifi-status');
+      if (wifiStrength > 0) {
+        statusEl.textContent = 'READY';
+        statusEl.style.color = '#7a90b0';
+      } else {
+        statusEl.textContent = 'OFFLINE';
+        statusEl.style.color = '#f87171';
+      }
+    }
+    window.addEventListener('load', updateWifiStatus);
   </script>
 
   {% raw %}
   <script>
+    // ── Target Range Indicator (Global) ──
+    let tgtLastValue = null;
+    let tgtLastTime = null;
+    let simInterval = null;
+
+    function updateTgtRange(value) {
+      const mm = Math.round(Number(value));
+      const now = Date.now();
+      document.getElementById('tgt-readout').textContent = mm;
+      drawTapeGauge(mm);
+      let statusText = 'NO SIGNAL';
+      let statusColor = '#4a5c75';
+      if (tgtLastValue !== null && tgtLastTime !== null) {
+        const timeDeltaMs = now - tgtLastTime;
+        if (timeDeltaMs > 0) {
+          const depthDeltaMm = mm - tgtLastValue;
+          const ratePerSec = (depthDeltaMm / timeDeltaMs) * 1000;
+          const rateEl = document.getElementById('closure-rate').querySelector('span:last-child');
+          if (rateEl) {
+            const sign = ratePerSec < -1 ? '−' : ratePerSec > 1 ? '+' : '';
+            const absRate = Math.abs(ratePerSec).toFixed(1);
+            rateEl.textContent = (Math.abs(ratePerSec) > 1) ? `${sign}${absRate} mm/s` : '0 mm/s';
+          }
+          if (ratePerSec < -5) {
+            statusText = 'CLOSING IN';
+            statusColor = '#22c55e';
+          } else if (ratePerSec > 5) {
+            statusText = 'BACKING OFF';
+            statusColor = '#eab308';
+          } else {
+            statusText = 'HOLDING';
+            statusColor = '#4a5c75';
+          }
+        }
+      }
+      const statusEl = document.getElementById('tgt-status');
+      if (statusEl) {
+        statusEl.textContent = statusText;
+        statusEl.style.color = statusColor;
+      }
+      tgtLastValue = mm;
+      tgtLastTime = now;
+    }
+
+    function drawTapeGauge(centerMm) {
+      const canvas = document.getElementById('tape-gauge');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const w = canvas.width;
+      const h = canvas.height;
+      const centerY = h / 2;
+      const pxPerMm = h / 400;
+      ctx.fillStyle = 'rgba(8, 12, 24, 0.8)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#2a3f60';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+      ctx.strokeStyle = '#22d3ee';
+      ctx.fillStyle = '#7a90b0';
+      ctx.font = '8px monospace';
+      ctx.textAlign = 'right';
+      for (let mm = 0; mm <= 800; mm += 25) {
+        const isMajor = mm % 100 === 0;
+        const yPos = centerY - (mm - centerMm) * pxPerMm;
+        if (yPos >= 0 && yPos <= h) {
+          const tickLen = isMajor ? 10 : 5;
+          ctx.beginPath();
+          ctx.moveTo(w - tickLen - 2, yPos);
+          ctx.lineTo(w - 2, yPos);
+          ctx.lineWidth = isMajor ? 1.5 : 0.8;
+          ctx.stroke();
+          if (isMajor) {
+            ctx.fillStyle = '#7a90b0';
+            ctx.fillText(Math.round(mm).toString(), w - 18, yPos + 3);
+          }
+        }
+      }
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(4, centerY);
+      ctx.lineTo(w - 4, centerY);
+      ctx.stroke();
+    }
+
+    function toggleSim() {
+      const btn = document.getElementById('sim-toggle');
+      if (simInterval) {
+        clearInterval(simInterval);
+        simInterval = null;
+        btn.style.opacity = '0.6';
+      } else {
+        let simVal = 800;
+        btn.style.opacity = '1.0';
+        simInterval = setInterval(function() {
+          if (simVal >= 80) {
+            updateTgtRange(simVal);
+            simVal -= 1;
+          } else {
+            clearInterval(simInterval);
+            simInterval = null;
+            simVal = 800;
+            btn.style.opacity = '0.6';
+          }
+        }, 25);
+      }
+    }
+
     // ── Grasp Overlay SVG Function ──
     function updateGraspOverlay(cxPct, cyPct, objectName, isNotFound = false, failureMode = null) {
       const svg = document.getElementById('grasp-svg');
       const W = svg.clientWidth;
       const H = svg.clientHeight;
 
-      // If not found, show centered "✗ Not found" text
+      // If not found, show centered "Not found" text
       if (isNotFound) {
         const cx = W / 2;
         const cy = H / 2;
@@ -538,13 +648,13 @@
         svg.innerHTML = `
           <text x="${cx}" y="${cy}" font-size="48" font-weight="bold" fill="#f87171"
             text-anchor="middle" dominant-baseline="middle" font-family="monospace">
-            ✗ Not found
+            Not found
           </text>
         `;
         return;
       }
 
-      // If grasp planning failed, show centered "✗ Grasp planning failed" text
+      // If grasp planning failed, show centered "Grasp planning failed" text
       if (failureMode === 'planning_failed') {
         const cx = W / 2;
         const cy = H / 2;
@@ -553,7 +663,7 @@
         svg.innerHTML = `
           <text x="${cx}" y="${cy}" font-size="36" font-weight="bold" fill="#f87171"
             text-anchor="middle" dominant-baseline="middle" font-family="monospace">
-            ✗ Grasp planning failed
+            Grasp planning failed
           </text>
         `;
         return;
@@ -563,12 +673,11 @@
       const cx = (cxPct / 100) * W;
       const cy = (cyPct / 100) * H;
 
-      const R_OUTER  = 48;
-      const R_MID    = 34;
-      const R_DOT    = 8;
-      const TICK     = 20;
-      const GAP      = 12;
-      const ARROW_H  = 80;
+      const R_OUTER  = 24;
+      const R_MID    = 17;
+      const R_DOT    = 4;
+      const TICK     = 10;
+      const GAP      = 6;
       const color = '#22c55e';
 
       svg.setAttribute('width', W);
@@ -577,63 +686,55 @@
       svg.innerHTML = `
         <defs>
           <marker id="ag" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
-            <polygon points="0 0, 8 4, 0 8" fill="${color}"/>
+            <polygon points="0 0, 8 4, 0 8" fill="#ffffff"/>
           </marker>
-          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="2" result="b"/>
-            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-          </filter>
         </defs>
 
-        <!-- Outer ring -->
-        <circle cx="${cx}" cy="${cy}" r="${R_OUTER}" fill="none"
-          stroke="rgba(255,255,255,.08)" stroke-width="2.5"/>
-        <circle cx="${cx}" cy="${cy}" r="${R_OUTER}" fill="none"
-          stroke="${color}" stroke-width="2.5" opacity="0.85"
-          filter="url(#glow)"/>
+        <!-- Outer ring (alternating quarters: black, white, black, white) -->
+        <circle cx="${cx}" cy="${cy}" r="${R_OUTER}" fill="none" stroke="#000000" stroke-width="2.5"/>
+        <path d="M${cx} ${cy-R_OUTER} A${R_OUTER} ${R_OUTER} 0 0 1 ${cx+R_OUTER} ${cy} L${cx} ${cy} Z"
+          fill="none" stroke="#ffffff" stroke-width="2.5"/>
+        <path d="M${cx+R_OUTER} ${cy} A${R_OUTER} ${R_OUTER} 0 0 1 ${cx} ${cy+R_OUTER} L${cx} ${cy} Z"
+          fill="none" stroke="#000000" stroke-width="2.5"/>
+        <path d="M${cx} ${cy+R_OUTER} A${R_OUTER} ${R_OUTER} 0 0 1 ${cx-R_OUTER} ${cy} L${cx} ${cy} Z"
+          fill="none" stroke="#ffffff" stroke-width="2.5"/>
+        <path d="M${cx-R_OUTER} ${cy} A${R_OUTER} ${R_OUTER} 0 0 1 ${cx} ${cy-R_OUTER} L${cx} ${cy} Z"
+          fill="none" stroke="#000000" stroke-width="2.5"/>
 
-        <!-- Dashed inner ring -->
-        <circle cx="${cx}" cy="${cy}" r="${R_MID}" fill="none"
-          stroke="${color}" stroke-width="1.2" opacity="0.35"
-          stroke-dasharray="6 4"/>
-
-        <!-- Crosshair ticks -->
+        <!-- Crosshair ticks: up/left black, down/right white (L-shape pairs) -->
         <line x1="${cx}" y1="${cy - GAP - TICK}" x2="${cx}" y2="${cy - GAP}"
-          stroke="${color}" stroke-width="1.5" opacity="0.7"/>
-        <line x1="${cx}" y1="${cy + GAP}" x2="${cx}" y2="${cy + GAP + TICK}"
-          stroke="${color}" stroke-width="1.5" opacity="0.7"/>
+          stroke="#000000" stroke-width="2"/>
         <line x1="${cx - GAP - TICK}" y1="${cy}" x2="${cx - GAP}" y2="${cy}"
-          stroke="${color}" stroke-width="1.5" opacity="0.7"/>
+          stroke="#000000" stroke-width="2"/>
+        <line x1="${cx}" y1="${cy + GAP}" x2="${cx}" y2="${cy + GAP + TICK}"
+          stroke="#ffffff" stroke-width="2"/>
         <line x1="${cx + GAP}" y1="${cy}" x2="${cx + GAP + TICK}" y2="${cy}"
-          stroke="${color}" stroke-width="1.5" opacity="0.7"/>
+          stroke="#ffffff" stroke-width="2"/>
 
-        <!-- Center dot -->
-        <circle cx="${cx}" cy="${cy}" r="${R_DOT}" fill="${color}"
-          opacity="0.95" filter="url(#glow)"/>
+        <!-- Center dot (half black, half white) -->
+        <circle cx="${cx}" cy="${cy}" r="${R_DOT}" fill="#000000"/>
+        <path d="M${cx} ${cy-R_DOT} A${R_DOT} ${R_DOT} 0 0 1 ${cx} ${cy+R_DOT} L${cx} ${cy} Z"
+          fill="#ffffff"/>
 
-        <!-- Approach arrow -->
-        <line x1="${cx}" y1="${cy - R_OUTER - ARROW_H}" x2="${cx}" y2="${cy - R_OUTER - 6}"
-          stroke="${color}" stroke-width="2" marker-end="url(#ag)"
-          opacity="0.9" filter="url(#glow)"/>
 
         <!-- Object name label -->
         <rect x="${cx + R_DOT + 6}" y="${cy - 12}" width="auto" height="22"
           rx="4" fill="rgba(0,0,0,.72)"/>
         <text x="${cx + R_DOT + 12}" y="${cy + 4}" font-size="13"
-          fill="${color}" font-family="monospace" font-weight="bold">
+          fill="#ffffff" font-family="monospace" font-weight="bold">
           ${objectName || 'Searching...'}
           ${!objectName ? '<animate attributeName="opacity" values="1;0.3;1" dur="1.5s" repeatCount="indefinite"/>' : ''}
         </text>
 
-        <!-- Corner brackets -->
+        <!-- Corner brackets (opposite corners: top-left/bottom-right black, top-right/bottom-left white) -->
         <path d="M${cx-52} ${cy-28} L${cx-52} ${cy-52} L${cx-28} ${cy-52}"
-          fill="none" stroke="${color}" stroke-width="1.5" opacity="0.4"/>
+          fill="none" stroke="#000000" stroke-width="2"/>
         <path d="M${cx+28} ${cy-52} L${cx+52} ${cy-52} L${cx+52} ${cy-28}"
-          fill="none" stroke="${color}" stroke-width="1.5" opacity="0.4"/>
+          fill="none" stroke="#ffffff" stroke-width="2"/>
         <path d="M${cx-52} ${cy+28} L${cx-52} ${cy+52} L${cx-28} ${cy+52}"
-          fill="none" stroke="${color}" stroke-width="1.5" opacity="0.4"/>
+          fill="none" stroke="#ffffff" stroke-width="2"/>
         <path d="M${cx+28} ${cy+52} L${cx+52} ${cy+52} L${cx+52} ${cy+28}"
-          fill="none" stroke="${color}" stroke-width="1.5" opacity="0.4"/>
+          fill="none" stroke="#000000" stroke-width="2"/>
       `;
     }
 
@@ -753,22 +854,51 @@
       const searchInput = document.getElementById('search-instruction');
       const isInSearchInput = document.activeElement === searchInput;
 
-      if (e.code === 'Space') {
-        if (!isInSearchInput) {
+      // Movement: WASD and arrow keys
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+        if (!isInSearchInput) { e.preventDefault(); move('up'); }
+      }
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') {
+        if (!isInSearchInput) { e.preventDefault(); move('down'); }
+      }
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') {
+        if (!isInSearchInput) { e.preventDefault(); move('left'); }
+      }
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') {
+        if (!isInSearchInput) { e.preventDefault(); move('right'); }
+      }
+
+      // Retrieve (R key)
+      if (e.code === 'KeyR') {
+        if (!isInSearchInput) { e.preventDefault(); runRetrieve(); }
+      }
+
+      // Emergency stop (Esc)
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        emergencyStop();
+      }
+
+      // Search submission (enter - in or out of search box)
+      if (e.code === 'Enter') {
+        if (isInSearchInput) {
           e.preventDefault();
           runDetect();
         }
-        // If in search input, allow space to be typed normally
       }
-      if (e.code === 'KeyR')   retrieve();
-      if (e.code === 'Escape') emergencyStop();
     });
+
+    // Attach SIM button listener (after DOM is loaded)
+    const simBtn = document.getElementById('sim-toggle');
+    if (simBtn) simBtn.addEventListener('click', toggleSim);
 
     // ── Input Validation ──
     function updateSearchButton() {
       const input = document.getElementById('search-instruction');
       const btn = document.getElementById('search-btn');
+      const clearBtn = document.getElementById('search-clear');
       btn.disabled = !input.value.trim();
+      clearBtn.style.display = input.value.trim() ? 'block' : 'none';
     }
 
     // Listen for input changes
@@ -777,6 +907,10 @@
       if (input) {
         input.addEventListener('input', updateSearchButton);
         input.addEventListener('change', updateSearchButton);
+        // Auto-select all on focus
+        input.addEventListener('focus', () => {
+          input.select();
+        });
       }
     });
 
@@ -856,6 +990,118 @@
       return { x: normX, y: normY };
     }
 
+    // ── Grasp Diagram Generation ──
+    function parseApproachAngle(angleStr) {
+      if (!angleStr) return 0;
+      // Extract numeric degrees from strings like "front-angled-30-degrees", "Vertical", "Side", etc.
+      const match = angleStr.match(/(\d+)/);
+      if (match) return parseInt(match[1]);
+      // Map common angle descriptions
+      if (angleStr.toLowerCase().includes('vertical')) return 0;
+      if (angleStr.toLowerCase().includes('side')) return 90;
+      if (angleStr.toLowerCase().includes('horizontal')) return 90;
+      return 0;
+    }
+
+    function generateGraspDiagram(approachAngle, gripStyle) {
+      const svg = document.getElementById('grasp-diagram');
+      const centerX = 0;
+      const centerY = 0;
+      const objectW = 30, objectH = 40;
+
+      // Parse angle (in degrees from bottom, 0=bottom/front, 90=side)
+      const angle = parseApproachAngle(approachAngle);
+
+      // Scaled gripper dimensions
+      const gripperDistFromCenter = 45;  // distance from center to gripper point
+      const gripperArmLength = 36;       // length of V-shape arms
+      const gripperArmSpread = 24;       // horizontal spread of arms
+
+      // Reticle dimensions (scaled for diagram)
+      const R_RETICLE = 20;
+      const TICK_LEN = 7;
+      const GAP_LEN = 4;
+      const DOT_R = 2.5;
+
+      let svg_content = `
+        <!-- Reticle at center (replacing rectangle) -->
+        <!-- Outer ring (alternating quarters: black, white, black, white) -->
+        <circle cx="${centerX}" cy="${centerY}" r="${R_RETICLE}" fill="none" stroke="#000000" stroke-width="2"/>
+        <path d="M${centerX} ${centerY-R_RETICLE} A${R_RETICLE} ${R_RETICLE} 0 0 1 ${centerX+R_RETICLE} ${centerY} L${centerX} ${centerY} Z"
+          fill="none" stroke="#ffffff" stroke-width="2"/>
+        <path d="M${centerX+R_RETICLE} ${centerY} A${R_RETICLE} ${R_RETICLE} 0 0 1 ${centerX} ${centerY+R_RETICLE} L${centerX} ${centerY} Z"
+          fill="none" stroke="#000000" stroke-width="2"/>
+        <path d="M${centerX} ${centerY+R_RETICLE} A${R_RETICLE} ${R_RETICLE} 0 0 1 ${centerX-R_RETICLE} ${centerY} L${centerX} ${centerY} Z"
+          fill="none" stroke="#ffffff" stroke-width="2"/>
+        <path d="M${centerX-R_RETICLE} ${centerY} A${R_RETICLE} ${R_RETICLE} 0 0 1 ${centerX} ${centerY-R_RETICLE} L${centerX} ${centerY} Z"
+          fill="none" stroke="#000000" stroke-width="2"/>
+
+        <!-- Crosshair arms (up/left black, down/right white with gaps) -->
+        <line x1="${centerX}" y1="${centerY - GAP_LEN - TICK_LEN}" x2="${centerX}" y2="${centerY - GAP_LEN}"
+          stroke="#000000" stroke-width="1.5"/>
+        <line x1="${centerX - GAP_LEN - TICK_LEN}" y1="${centerY}" x2="${centerX - GAP_LEN}" y2="${centerY}"
+          stroke="#000000" stroke-width="1.5"/>
+        <line x1="${centerX}" y1="${centerY + GAP_LEN}" x2="${centerX}" y2="${centerY + GAP_LEN + TICK_LEN}"
+          stroke="#ffffff" stroke-width="1.5"/>
+        <line x1="${centerX + GAP_LEN}" y1="${centerY}" x2="${centerX + GAP_LEN + TICK_LEN}" y2="${centerY}"
+          stroke="#ffffff" stroke-width="1.5"/>
+
+        <!-- Center split dot (half black, half white) -->
+        <circle cx="${centerX}" cy="${centerY}" r="${DOT_R}" fill="#000000"/>
+        <path d="M${centerX} ${centerY-DOT_R} A${DOT_R} ${DOT_R} 0 0 1 ${centerX} ${centerY+DOT_R} L${centerX} ${centerY} Z"
+          fill="#ffffff"/>
+
+        <!-- Gripper + Arrow (rotated group) -->
+        <g transform="rotate(${angle}, ${centerX}, ${centerY})">
+          <!-- Arrow from gripper toward object center (scaled up) -->
+          <line x1="${centerX}" y1="${centerY + gripperDistFromCenter}" x2="${centerX}" y2="${centerY + 15}"
+            stroke="#22d3ee" stroke-width="2"/>
+          <polygon points="${centerX},${centerY + 10} ${centerX - 4},${centerY + 18} ${centerX + 4},${centerY + 18}"
+            fill="#22d3ee"/>
+
+          <!-- V-shaped gripper (point toward object, arms trail back) -->
+          <!-- Point of V at gripper distance, arms spread back -->
+          <line x1="${centerX}" y1="${centerY + gripperDistFromCenter}" x2="${centerX - gripperArmSpread}" y2="${centerY + gripperDistFromCenter - gripperArmLength}"
+            stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="${centerX}" y1="${centerY + gripperDistFromCenter}" x2="${centerX + gripperArmSpread}" y2="${centerY + gripperDistFromCenter - gripperArmLength}"
+            stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+        </g>
+
+        <!-- Compass rose (subtle) -->
+        <g opacity="0.4">
+          <line x1="8" y1="0" x2="8" y2="12" stroke="#4a5c75" stroke-width="1"/>
+          <text x="8" y="22" font-size="8" fill="#4a5c75" text-anchor="middle">N</text>
+        </g>
+      `;
+
+      svg.innerHTML = svg_content;
+    }
+
+    function updateGraspSummary(objectType, approachAngle, surfaceType, obstacles) {
+      const summaryEl = document.getElementById('grasp-summary');
+
+      // Format the summary line
+      const obstacleText = (obstacles && obstacles.toLowerCase() !== 'none' && obstacles !== '')
+        ? obstacles
+        : 'No obstacles.';
+
+      const summary = `${objectType} on ${surfaceType}. ` +
+        `Approaching ${approachAngle}. ${obstacleText}`;
+
+      summaryEl.textContent = summary;
+
+      // Infer grip style from approach angle if possible (look for "top" or "side" in string)
+      let inferredGripStyle = 'standard grip';
+      if (approachAngle && approachAngle.toLowerCase().includes('top')) {
+        inferredGripStyle = 'top grip';
+      } else if (approachAngle && approachAngle.toLowerCase().includes('side')) {
+        inferredGripStyle = 'side grip';
+      }
+
+      // Update diagram
+      generateGraspDiagram(approachAngle, inferredGripStyle);
+    }
+
     function updateAIStepsPanel(inferenceState) {
       const panel = document.getElementById('ai-steps');
       if (!inferenceState || !inferenceState.steps) return;
@@ -866,41 +1112,70 @@
 
       let html = '';
 
+      // Format latency in seconds
+      function formatLatency(ms) {
+        if (ms === null) return 'running...';
+        const seconds = ms / 1000;
+        return seconds >= 1 ? `${seconds.toFixed(1)}s` : `${Math.round(ms)}ms`;
+      }
+
       // MolmoPoint step
       if (molmoPointStep && molmoPointStep.state !== 'pending') {
         const s = molmoPointStep;
-        const textColor = s.state === 'done' ? '#22c55e' : '#22d3ee';
+        const latency = formatLatency(s.latency_ms);
+        const objectName = s.object_type ? s.object_type.charAt(0).toUpperCase() + s.object_type.slice(1) : 'Object';
 
         let statusText = '';
         if (s.state === 'running') {
-          statusText = 'MolmoPoint: Searching';
+          statusText = `MolmoPoint: Searching ${latency}`;
         } else if (s.state === 'done' && s.grasp_point) {
           const img = document.getElementById('camera-feed');
           const imgWidth = img?.naturalWidth || 1280;
           const imgHeight = img?.naturalHeight || 960;
           const coords = normalizeCoordinates(s.grasp_point[0], s.grasp_point[1], imgWidth, imgHeight);
-          statusText = `MolmoPoint: Located (${String(coords.x).padStart(4, ' ')}, ${String(coords.y).padStart(4, ' ')})`;
-        }
+          statusText = `MolmoPoint: Successful ${latency}`;
 
-        if (statusText) {
           html += `
-            <div style="padding:8px 10px;margin-bottom:6px;font-size:10px;color:${textColor};font-family:monospace;">
+            <div style="padding:8px 10px;margin-bottom:6px;font-size:10px;color:#22c55e;font-family:monospace;">
               ${statusText}
             </div>
           `;
+          html += `
+            <div style="padding:8px 10px;margin-bottom:8px;font-size:10px;color:#e8edf5;font-family:monospace;">
+              Found: ${objectName} <span style="color:#22d3ee;">( ${String(coords.x).padStart(4, ' ')}, ${String(coords.y).padStart(4, ' ')})</span>
+            </div>
+          `;
+        } else if (s.state === 'done') {
+          statusText = `MolmoPoint: Unsuccessful ${latency}`;
+          html += `
+            <div style="padding:8px 10px;margin-bottom:6px;font-size:10px;color:#f87171;font-family:monospace;">
+              ${statusText}
+            </div>
+          `;
+          if (s.error) {
+            html += `
+              <div style="padding:8px 10px;margin-bottom:8px;font-size:9px;color:#f87171;font-family:monospace;">
+                ${s.error}
+              </div>
+            `;
+          }
         }
       }
 
       // Molmo2-ER step
       if (molmo2erStep && molmo2erStep.state !== 'pending') {
         const s = molmo2erStep;
-        const textColor = s.state === 'done' ? '#22c55e' : '#22d3ee';
+        const latency = formatLatency(s.latency_ms);
 
         let statusText = '';
+        const textColor = s.state === 'done' ? '#22c55e' : s.state === 'failed' ? '#f87171' : '#22d3ee';
+
         if (s.state === 'running') {
-          statusText = 'Molmo2-ER: Planning';
+          statusText = `Molmo2-ER: Planning ${latency}`;
         } else if (s.state === 'done') {
-          statusText = 'Molmo2-ER: Complete';
+          statusText = `Molmo2-ER: Successful ${latency}`;
+        } else if (s.state === 'failed') {
+          statusText = `Molmo2-ER: Unsuccessful ${latency}`;
         }
 
         if (statusText) {
@@ -909,6 +1184,37 @@
               ${statusText}
             </div>
           `;
+        }
+
+        // Show error if Molmo2-ER failed
+        if (s.state === 'failed' && s.error) {
+          html += `
+            <div style="padding:8px 10px;margin-bottom:8px;font-size:9px;color:#f87171;font-family:monospace;">
+              ${s.error}
+            </div>
+          `;
+        }
+
+        // If Molmo2-ER is done successfully, show grasp strategy details
+        if (s.state === 'done' && (s.approach_angle || s.surface_type || s.obstacles || s.reasoning)) {
+          html += `
+            <div style="padding:8px 10px;margin-bottom:8px;font-size:9px;color:#e8edf5;background:rgba(34,211,238,.05);border:1px solid rgba(34,211,238,.2);border-radius:5px;line-height:1.5;">
+          `;
+
+          if (s.approach_angle) {
+            html += `<div style="margin-bottom:4px;"><span style="color:#4a5c75;">Approach:</span> ${s.approach_angle}</div>`;
+          }
+          if (s.surface_type) {
+            html += `<div style="margin-bottom:4px;"><span style="color:#4a5c75;">Surface:</span> ${s.surface_type}</div>`;
+          }
+          if (s.obstacles) {
+            html += `<div style="margin-bottom:4px;"><span style="color:#4a5c75;">Obstacles:</span> ${s.obstacles}</div>`;
+          }
+          if (s.reasoning) {
+            html += `<div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(34,211,238,.15);color:#a8b8d0;font-size:8px;line-height:1.4;">${s.reasoning}</div>`;
+          }
+
+          html += `</div>`;
         }
       }
 
@@ -924,6 +1230,9 @@
         if (state.active) {
           updateHeaderSteps(state);
           updateAIStepsPanel(state);
+          if (state.depth_at_grasp_mm !== null && state.depth_at_grasp_mm !== undefined) {
+            updateTgtRange(state.depth_at_grasp_mm);
+          }
 
           // Keep polling
           if (!inferencePollingInterval) {
@@ -938,6 +1247,9 @@
           // Final update
           updateHeaderSteps(state);
           updateAIStepsPanel(state);
+          if (state.depth_at_grasp_mm !== null && state.depth_at_grasp_mm !== undefined) {
+            updateTgtRange(state.depth_at_grasp_mm);
+          }
         }
       } catch (err) {
         console.error('[Polling] Error fetching inference state:', err);
@@ -959,8 +1271,10 @@
 
       console.log('[API] Calling /api/inference/search with:', objectType);
 
-      // Start polling immediately
+      // Start polling immediately and show status
       if (inferencePollingInterval) clearInterval(inferencePollingInterval);
+      document.getElementById('pipeline-status').textContent = 'IN PROGRESS';
+      document.getElementById('pipeline-status').style.color = '#22d3ee';
       inferencePollingInterval = setInterval(pollInferenceState, 500);
 
       try {
@@ -986,6 +1300,9 @@
             console.log(`[API] Found at ${cx.toFixed(1)}%, ${cy.toFixed(1)}%`);
             updateGraspOverlay(cx, cy, data.object_type, false);
 
+            // Update grasp diagram and summary
+            updateGraspSummary(data.object_type, data.approach_angle, data.surface_type, data.obstacles);
+
             // Stop polling and update header/panel to show completion
             if (inferencePollingInterval) {
               clearInterval(inferencePollingInterval);
@@ -1001,12 +1318,18 @@
             updateAIStepsPanel({
               active: false,
               steps: {
-                molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y] },
-                molmo2er: { state: 'done', elapsed_ms: data.latency_molmo2er_ms || 0, latency_ms: data.latency_molmo2er_ms, result: `Grasp at (${data.grasp_pixel_x}, ${data.grasp_pixel_y})` }
+                molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y], object_type: data.object_type },
+                molmo2er: { state: 'done', elapsed_ms: data.latency_molmo2er_ms || 0, latency_ms: data.latency_molmo2er_ms, approach_angle: data.approach_angle, surface_type: data.surface_type, obstacles: data.obstacles, reasoning: data.reasoning }
               }
             });
+            if (data.depth_at_grasp_mm !== null && data.depth_at_grasp_mm !== undefined) {
+              updateTgtRange(data.depth_at_grasp_mm);
+            }
+            // Update status to COMPLETE
+            document.getElementById('pipeline-status').textContent = 'COMPLETE';
+            document.getElementById('pipeline-status').style.color = '#22c55e';
           } else {
-            // Object not found - show "✗ Not found" and stop inference pipeline
+            // Object not found - show "Not found" and stop inference pipeline
             console.log('[API] Object not found - stopping inference pipeline');
             updateGraspOverlay(null, null, data.object_type, true);
 
@@ -1016,14 +1339,31 @@
               inferencePollingInterval = null;
             }
             updateHeaderSteps({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
-            updateAIStepsPanel({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: null }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
+            updateAIStepsPanel({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: null, object_type: data.object_type }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
+            // Clear status on not found
+            document.getElementById('pipeline-status').textContent = '';
           }
         } else if (data.status === 'grasp_planning_failed') {
-          // Grasp planning failed - show "✗ Grasp planning failed" overlay
-          console.log('[API] Grasp planning failed - stopping pipeline');
-          updateGraspOverlay(null, null, data.object_type, false, 'planning_failed');
+          // Grasp planning failed - keep reticle visible (object was found), just mark Molmo2-ER as failed
+          console.log('[API] Grasp planning failed - keeping reticle visible');
 
-          // Stop polling and clear inference display
+          // Show reticle even though grasp planning failed
+          if (data.grasp_pixel_x !== null && data.grasp_pixel_y !== null) {
+            const img = document.getElementById('camera-feed');
+            const imgWidth = img.naturalWidth || 1280;
+            const imgHeight = img.naturalHeight || 960;
+            const cx = (data.grasp_pixel_x / imgWidth) * 100;
+            const cy = (data.grasp_pixel_y / imgHeight) * 100;
+            updateGraspOverlay(cx, cy, data.object_type, false);
+          }
+
+          // Clear grasp diagram on failure
+          const summaryEl = document.getElementById('grasp-summary');
+          summaryEl.textContent = 'Grasp planning failed';
+          const svg = document.getElementById('grasp-diagram');
+          svg.innerHTML = `<text x="80" y="80" text-anchor="middle" dominant-baseline="middle" font-size="11" fill="#f87171" font-family="monospace">Failed</text>`;
+
+          // Stop polling and update display
           if (inferencePollingInterval) {
             clearInterval(inferencePollingInterval);
             inferencePollingInterval = null;
@@ -1038,10 +1378,16 @@
           updateAIStepsPanel({
             active: false,
             steps: {
-              molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y] },
+              molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y], object_type: data.object_type },
               molmo2er: { state: 'failed', elapsed_ms: data.latency_molmo2er_ms || 0, latency_ms: data.latency_molmo2er_ms, error: data.message }
             }
           });
+          if (data.depth_at_grasp_mm !== null && data.depth_at_grasp_mm !== undefined) {
+            updateTgtRange(data.depth_at_grasp_mm);
+          }
+          // Update status to COMPLETE for grasp planning failure
+          document.getElementById('pipeline-status').textContent = 'COMPLETE';
+          document.getElementById('pipeline-status').style.color = '#22c55e';
         } else {
           console.error('[API] Search failed:', data.message);
         }
@@ -1064,6 +1410,12 @@
         // Clear UI elements
         document.getElementById('ai-steps').innerHTML = '';
         document.getElementById('grasp-svg').innerHTML = '';
+        document.getElementById('pipeline-status').textContent = '';
+
+        // Reset grasp panel
+        document.getElementById('grasp-summary').textContent = 'Ready for grasp analysis...';
+        document.getElementById('grasp-diagram').innerHTML = '<text x="80" y="80" text-anchor="middle" dominant-baseline="middle" font-size="11" fill="#4a5c75" font-family="monospace">Awaiting inference...</text>';
+
         updateHeaderSteps({ active: false, steps: { molmopoint: { state: 'pending', elapsed_ms: 0, latency_ms: null }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
 
         const resp = await fetch('/api/inference/reset', { method: 'POST' });
@@ -1072,6 +1424,10 @@
       } catch (err) {
         console.error('[API] Reset error:', err);
       }
+    }
+
+    function runRetrieve() {
+      retrieve();
     }
 
     function retrieve() {
