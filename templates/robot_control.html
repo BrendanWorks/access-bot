@@ -1072,7 +1072,21 @@
       return 0;
     }
 
-    function generateGraspDiagram(approachAngle, gripStyle) {
+    // Object type glyphs (SVG elements) for approach diagram
+    const OBJECT_GLYPHS = {
+      'book': '<path d="M 16,16 H 58 C 61,16 63,18 63,21 V 61 C 63,64 61,66 58,66 H 16" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><path d="M 16,16 V 66" fill="none" stroke="#ffffff" stroke-width="2"/><path d="M 20,66 V 70 H 61 C 63,70 65,68 65,65 V 23 L 63,21" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><path d="M 30,28 H 50 M 30,36 H 46" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>',
+      'charging cable': '<rect x="28" y="10" width="24" height="32" rx="3" ry="3" fill="none" stroke="#ffffff" stroke-width="2"/><rect x="34" y="2" width="12" height="8" fill="none" stroke="#ffffff" stroke-width="2"/><path d="M 34,42 H 46" fill="none" stroke="#ffffff" stroke-width="2"/><path d="M 40,42 C 40,58 55,56 55,66 C 55,74 42,74 30,70" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>',
+      'glasses': '<rect x="12" y="32" width="24" height="20" rx="6" fill="none" stroke="#ffffff" stroke-width="2"/><rect x="44" y="32" width="24" height="20" rx="6" fill="none" stroke="#ffffff" stroke-width="2"/><path d="M 36,38 C 38,36 42,36 44,38" fill="none" stroke="#ffffff" stroke-width="2"/><path d="M 12,36 C 10,32 10,24 14,18" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/><path d="M 68,36 C 70,32 70,24 66,18" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>',
+      'keys': '<circle cx="30" cy="35" r="14" fill="none" stroke="#ffffff" stroke-width="2"/><path d="M 44,35 H 72 V 43 H 68 V 39 H 62 V 43 H 58 V 35" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><path d="M 38.5,44.5 L 56,62 L 51,67 L 48,64 L 45,67 L 42,64 L 36.5,49.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>',
+      'mug': '<rect x="18" y="16" width="34" height="48" rx="2" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><path d="M 52,24 H 63 C 67,24 67,40 63,40 H 52" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><ellipse cx="35" cy="16" rx="17" ry="3" fill="none" stroke="#ffffff" stroke-width="2"/>',
+      'phone': '<rect x="22" y="10" width="36" height="60" rx="5" ry="5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><rect x="26" y="16" width="28" height="44" rx="2" ry="2" fill="none" stroke="#ffffff" stroke-width="2"/><circle cx="40" cy="65" r="1.5" fill="none" stroke="#ffffff" stroke-width="2"/>',
+      'pill bottle': '<path d="M 24,12 H 56 V 20 H 24 Z" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><path d="M 32,12 V 20 M 40,12 V 20 M 48,12 V 20" fill="none" stroke="#ffffff" stroke-width="2"/><path d="M 26,20 V 64 C 26,66 28,68 30,68 H 50 C 52,68 54,66 54,64 V 20" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><path d="M 30,32 H 50 M 30,42 H 50" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>',
+      'tv remote': '<rect x="28" y="10" width="24" height="60" rx="4" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><circle cx="40" cy="18" r="2" fill="none" stroke="#ffffff" stroke-width="2"/><path d="M 34,28 H 36 M 44,28 H 46 M 34,36 H 36 M 44,36 H 46 M 34,44 H 36 M 44,44 H 46" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/><circle cx="40" cy="56" r="5" fill="none" stroke="#ffffff" stroke-width="2"/>',
+      'wallet': '<rect x="14" y="24" width="52" height="36" rx="4" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><path d="M 14,30 H 66" fill="none" stroke="#ffffff" stroke-width="2"/><path d="M 22,24 V 16 H 42 V 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>',
+      'water bottle': '<rect x="33" y="10" width="14" height="8" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><rect x="31" y="18" width="18" height="6" fill="none" stroke="#ffffff" stroke-width="2"/><path d="M 31,24 H 24 V 42 C 24,46 27,48 27,52 V 66 C 27,69 29,71 32,71 H 48 C 51,71 53,69 53,66 V 52 C 53,48 56,46 56,42 V 24 H 49" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>'
+    };
+
+    function generateGraspDiagram(approachAngle, gripStyle, objectType) {
       const svg = document.getElementById('grasp-diagram');
       const centerX = 0;
       const centerY = 0;
@@ -1092,33 +1106,41 @@
       const GAP_LEN = 4;
       const DOT_R = 2.5;
 
+      // Determine if we have a glyph for this object type
+      let centerContent = '';
+      if (objectType) {
+        const normalized = objectType.toLowerCase().trim();
+        if (OBJECT_GLYPHS[normalized]) {
+          // Render object glyph (scaled to ~40x40px from 80x80 viewBox)
+          // Scale factor 0.5 to shrink from 80x80 to 40x40, then translate to center
+          centerContent = `
+            <!-- Object glyph at center -->
+            <g transform="translate(${centerX - 20}, ${centerY - 20}) scale(0.5)">
+              ${OBJECT_GLYPHS[normalized]}
+            </g>`;
+        }
+      }
+
+      // If no glyph, use simplified white reticle
+      if (!centerContent) {
+        const R_SIMPLE = 10;
+        centerContent = `
+          <!-- Fallback reticle (white, half size) -->
+          <circle cx="${centerX}" cy="${centerY}" r="${R_SIMPLE}" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+          <line x1="${centerX}" y1="${centerY - R_SIMPLE - 3}" x2="${centerX}" y2="${centerY - R_SIMPLE}"
+            stroke="#ffffff" stroke-width="1"/>
+          <line x1="${centerX - R_SIMPLE - 3}" y1="${centerY}" x2="${centerX - R_SIMPLE}" y2="${centerY}"
+            stroke="#ffffff" stroke-width="1"/>
+          <line x1="${centerX}" y1="${centerY + R_SIMPLE}" x2="${centerX}" y2="${centerY + R_SIMPLE + 3}"
+            stroke="#ffffff" stroke-width="1"/>
+          <line x1="${centerX + R_SIMPLE}" y1="${centerY}" x2="${centerX + R_SIMPLE + 3}" y2="${centerY}"
+            stroke="#ffffff" stroke-width="1"/>
+          <circle cx="${centerX}" cy="${centerY}" r="1" fill="#ffffff"/>`;
+      }
+
       let svg_content = `
-        <!-- Reticle at center (replacing rectangle) -->
-        <!-- Outer ring (alternating quarters: black, white, black, white) -->
-        <circle cx="${centerX}" cy="${centerY}" r="${R_RETICLE}" fill="none" stroke="#000000" stroke-width="2"/>
-        <path d="M${centerX} ${centerY-R_RETICLE} A${R_RETICLE} ${R_RETICLE} 0 0 1 ${centerX+R_RETICLE} ${centerY} L${centerX} ${centerY} Z"
-          fill="none" stroke="#ffffff" stroke-width="2"/>
-        <path d="M${centerX+R_RETICLE} ${centerY} A${R_RETICLE} ${R_RETICLE} 0 0 1 ${centerX} ${centerY+R_RETICLE} L${centerX} ${centerY} Z"
-          fill="none" stroke="#000000" stroke-width="2"/>
-        <path d="M${centerX} ${centerY+R_RETICLE} A${R_RETICLE} ${R_RETICLE} 0 0 1 ${centerX-R_RETICLE} ${centerY} L${centerX} ${centerY} Z"
-          fill="none" stroke="#ffffff" stroke-width="2"/>
-        <path d="M${centerX-R_RETICLE} ${centerY} A${R_RETICLE} ${R_RETICLE} 0 0 1 ${centerX} ${centerY-R_RETICLE} L${centerX} ${centerY} Z"
-          fill="none" stroke="#000000" stroke-width="2"/>
-
-        <!-- Crosshair arms (up/left black, down/right white with gaps) -->
-        <line x1="${centerX}" y1="${centerY - GAP_LEN - TICK_LEN}" x2="${centerX}" y2="${centerY - GAP_LEN}"
-          stroke="#000000" stroke-width="1.5"/>
-        <line x1="${centerX - GAP_LEN - TICK_LEN}" y1="${centerY}" x2="${centerX - GAP_LEN}" y2="${centerY}"
-          stroke="#000000" stroke-width="1.5"/>
-        <line x1="${centerX}" y1="${centerY + GAP_LEN}" x2="${centerX}" y2="${centerY + GAP_LEN + TICK_LEN}"
-          stroke="#ffffff" stroke-width="1.5"/>
-        <line x1="${centerX + GAP_LEN}" y1="${centerY}" x2="${centerX + GAP_LEN + TICK_LEN}" y2="${centerY}"
-          stroke="#ffffff" stroke-width="1.5"/>
-
-        <!-- Center split dot (half black, half white) -->
-        <circle cx="${centerX}" cy="${centerY}" r="${DOT_R}" fill="#000000"/>
-        <path d="M${centerX} ${centerY-DOT_R} A${DOT_R} ${DOT_R} 0 0 1 ${centerX} ${centerY+DOT_R} L${centerX} ${centerY} Z"
-          fill="#ffffff"/>
+        <!-- Center object indicator (glyph or reticle) -->
+        ${centerContent}
 
         <!-- Gripper + Arrow (rotated group) -->
         <g transform="rotate(${angle}, ${centerX}, ${centerY})">
@@ -1167,8 +1189,8 @@
         inferredGripStyle = 'side grip';
       }
 
-      // Update diagram
-      generateGraspDiagram(approachAngle, inferredGripStyle);
+      // Update diagram with object type for glyph rendering
+      generateGraspDiagram(approachAngle, inferredGripStyle, objectType);
     }
 
     function updateAIStepsPanel(inferenceState) {
