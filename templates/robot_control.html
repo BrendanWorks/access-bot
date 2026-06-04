@@ -541,7 +541,6 @@
             <div style="font-size:8px;color:var(--text-muted);font-weight:700;letter-spacing:.08em;margin-bottom:3px;">GRIPPER</div>
             <div class="gripper-grid" style="gap:5px;justify-content:center;">
               <button class="ab-ctrl" style="background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.3);color:var(--green);padding:4px 6px;font-size:8px;" onclick="gripper('open')">OPEN</button>
-              <button class="ab-ctrl" style="padding:4px 6px;font-size:8px;" onclick="gripper('neutral')">NEU</button>
               <button class="ab-ctrl" style="background:rgba(248,113,113,.08);border-color:rgba(248,113,113,.3);color:var(--red-soft);padding:4px 6px;font-size:8px;" onclick="gripper('close')">CLOSE</button>
             </div>
           </div>
@@ -690,6 +689,13 @@
       }
     }
 
+    // ── Grasp State (for syncing reticles across RGB and depth viz) ──
+    let graspState = {
+      cxPct: null,
+      cyPct: null,
+      tgtRangeMm: null
+    };
+
     // ── Grasp Overlay SVG Function ──
     function updateGraspOverlay(cxPct, cyPct, objectName, isNotFound = false, failureMode = null) {
       const svg = document.getElementById('grasp-svg');
@@ -698,6 +704,7 @@
 
       // If not found, show centered "Not found" text
       if (isNotFound) {
+        graspState = { cxPct: null, cyPct: null, tgtRangeMm: null };
         const cx = W / 2;
         const cy = H / 2;
         svg.setAttribute('width', W);
@@ -708,11 +715,13 @@
             Not found
           </text>
         `;
+        updateDepthReticle();
         return;
       }
 
       // If grasp planning failed, show centered "Grasp planning failed" text
       if (failureMode === 'planning_failed') {
+        graspState = { cxPct: null, cyPct: null, tgtRangeMm: null };
         const cx = W / 2;
         const cy = H / 2;
         svg.setAttribute('width', W);
@@ -723,6 +732,7 @@
             Grasp planning failed
           </text>
         `;
+        updateDepthReticle();
         return;
       }
 
@@ -793,8 +803,97 @@
         <path d="M${cx+28} ${cy+52} L${cx+52} ${cy+52} L${cx+52} ${cy+28}"
           fill="none" stroke="#000000" stroke-width="2"/>
       `;
+
+      // Store grasp state for depth viz syncing
+      const tgtRangeMm = document.getElementById('tgt-readout').textContent;
+      graspState = {
+        cxPct: cxPct,
+        cyPct: cyPct,
+        tgtRangeMm: tgtRangeMm && tgtRangeMm !== '—' ? tgtRangeMm : null
+      };
+      updateDepthReticle();
     }
 
+    // ── Depth Viz Reticle (synced with RGB reticle) ──
+    function updateDepthReticle() {
+      const depthImg = document.getElementById('depth-feed');
+      if (!depthImg) return;
+
+      // If no grasp state, clear the depth reticle
+      if (!graspState.cxPct || !graspState.cyPct) {
+        // Clear any existing overlays on depth viz
+        // (The depth image itself will be displayed without overlay)
+        return;
+      }
+
+      // Find or create SVG overlay container for depth viz
+      let depthSvg = document.querySelector('[data-depth-reticle]');
+      if (!depthSvg) {
+        // Create SVG overlay positioned over depth image
+        const depthContainer = depthImg.parentElement;
+        depthSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        depthSvg.setAttribute('data-depth-reticle', 'true');
+        depthSvg.style.position = 'absolute';
+        depthSvg.style.top = '0';
+        depthSvg.style.left = '0';
+        depthSvg.style.pointerEvents = 'none';
+        depthContainer.appendChild(depthSvg);
+      }
+
+      const W = depthImg.offsetWidth;
+      const H = depthImg.offsetHeight;
+
+      // Calculate center coordinates from percentages
+      const cx = (graspState.cxPct / 100) * W;
+      const cy = (graspState.cyPct / 100) * H;
+
+      const R_OUTER = 24;
+      const TICK = 10;
+      const GAP = 6;
+      const R_DOT = 4;
+
+      // Draw reticle (same style as RGB overlay)
+      const svg_content = `
+        <!-- Depth reticle (synced with RGB) -->
+        <circle cx="${cx}" cy="${cy}" r="${R_OUTER}" fill="none" stroke="#000000" stroke-width="2.5"/>
+        <path d="M${cx} ${cy-R_OUTER} A${R_OUTER} ${R_OUTER} 0 0 1 ${cx+R_OUTER} ${cy} L${cx} ${cy} Z"
+          fill="none" stroke="#ffffff" stroke-width="2.5"/>
+        <path d="M${cx+R_OUTER} ${cy} A${R_OUTER} ${R_OUTER} 0 0 1 ${cx} ${cy+R_OUTER} L${cx} ${cy} Z"
+          fill="none" stroke="#000000" stroke-width="2.5"/>
+        <path d="M${cx} ${cy+R_OUTER} A${R_OUTER} ${R_OUTER} 0 0 1 ${cx-R_OUTER} ${cy} L${cx} ${cy} Z"
+          fill="none" stroke="#ffffff" stroke-width="2.5"/>
+        <path d="M${cx-R_OUTER} ${cy} A${R_OUTER} ${R_OUTER} 0 0 1 ${cx} ${cy-R_OUTER} L${cx} ${cy} Z"
+          fill="none" stroke="#000000" stroke-width="2.5"/>
+
+        <!-- Crosshair ticks -->
+        <line x1="${cx}" y1="${cy - GAP - TICK}" x2="${cx}" y2="${cy - GAP}"
+          stroke="#000000" stroke-width="2"/>
+        <line x1="${cx - GAP - TICK}" y1="${cy}" x2="${cx - GAP}" y2="${cy}"
+          stroke="#000000" stroke-width="2"/>
+        <line x1="${cx}" y1="${cy + GAP}" x2="${cx}" y2="${cy + GAP + TICK}"
+          stroke="#ffffff" stroke-width="2"/>
+        <line x1="${cx + GAP}" y1="${cy}" x2="${cx + GAP + TICK}" y2="${cy}"
+          stroke="#ffffff" stroke-width="2"/>
+
+        <!-- Center dot -->
+        <circle cx="${cx}" cy="${cy}" r="${R_DOT}" fill="#000000"/>
+        <path d="M${cx} ${cy-R_DOT} A${R_DOT} ${R_DOT} 0 0 1 ${cx} ${cy+R_DOT} L${cx} ${cy} Z"
+          fill="#ffffff"/>
+
+        <!-- TGT_RANGE label (instead of object name) -->
+        <rect x="${cx + R_DOT + 6}" y="${cy - 12}" width="auto" height="22"
+          rx="4" fill="rgba(0,0,0,.72)"/>
+        <text x="${cx + R_DOT + 12}" y="${cy + 4}" font-size="13"
+          fill="#ffffff" font-family="monospace" font-weight="bold">
+          ${graspState.tgtRangeMm || 'measuring...'}
+        </text>
+      `;
+
+      depthSvg.setAttribute('width', W);
+      depthSvg.setAttribute('height', H);
+      depthSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      depthSvg.innerHTML = svg_content;
+    }
 
     // Re-draw on window resize (will be handled by inference state updates)
     // window.addEventListener('resize', () => {
