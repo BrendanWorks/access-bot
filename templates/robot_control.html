@@ -247,8 +247,27 @@
     }
 
     /* Large text mode toggle */
+    /* Right panel: Search & controls */
+    body.large-text #search-instruction {
+      font-size: 18px !important;
+      height: 44px !important;
+      padding: 10px 12px !important;
+    }
+
+    body.large-text #search-btn {
+      font-size: 13px !important;
+      height: 44px !important;
+    }
+
+    body.large-text #retrieve-btn {
+      font-size: 12px !important;
+      padding: 8px 12px !important;
+      width: auto !important;
+    }
+
+    /* Bottom left: TGT_RANGE & grasp */
     body.large-text #tgt-readout {
-      font-size: clamp(42px, 10.4vw, 78px) !important;
+      font-size: clamp(52px, 12vw, 80px) !important;
     }
 
     body.large-text #tgt-status {
@@ -260,7 +279,8 @@
     }
 
     body.large-text #grasp-summary {
-      font-size: 12px !important;
+      font-size: 14px !important;
+      line-height: 1.5 !important;
     }
 
     body.large-text #ai-steps {
@@ -386,7 +406,7 @@
             </button>
           </div>
           <!-- RETRIEVE — triggers robot retrieval sequence -->
-          <button onclick="runRetrieve()" style="
+          <button id="retrieve-btn" onclick="runRetrieve()" style="
             width:100%; padding:11px; border-radius:9px; cursor:pointer;
             background:linear-gradient(135deg, #1d4ed8, #1e40af);
             border:1px solid #3b82f6;
