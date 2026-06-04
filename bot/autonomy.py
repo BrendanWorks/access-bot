@@ -17,6 +17,7 @@ from typing import Optional, Tuple
 import time
 import logging
 import threading
+import base64
 
 from .robot_controller import RobotController
 from .inference_client import DroppedObjectClient, DroppedObjectResult
@@ -25,6 +26,8 @@ from .grasp_executor import (
     parse_approach_angle,
     parse_grasp_point,
     is_grasp_successful,
+    verify_grasp_success,
+    log_grasp_result_to_csv,
 )
 
 logger = logging.getLogger(__name__)
@@ -613,16 +616,48 @@ class AutonomyStateMachine:
                 self._enter_state(AutonomyState.RETREAT)
                 return
 
-            success = is_grasp_successful(
-                self.depth_at_approach,
-                reading2.depth_center_mm,
-                GRASP_SUCCESS_THRESHOLD_MM,
+            # Capture RGB frame for VQA verification
+            import cv2
+            import numpy as np
+
+            rgb_frame = self.depth_camera.capture_rgb()
+            if rgb_frame is None:
+                test_image = np.zeros((720, 1280, 3), dtype=np.uint8)
+            else:
+                test_image = rgb_frame.rgb_image
+
+            image_b64 = None
+            ret, jpeg = cv2.imencode(".jpg", test_image)
+            if ret:
+                image_b64 = base64.b64encode(jpeg.tobytes()).decode('utf-8')
+
+            # Extended grasp verification (depth + optional VQA)
+            grasp_result = verify_grasp_success(
+                depth_before_mm=self.depth_at_approach,
+                depth_after_mm=reading2.depth_center_mm,
+                image_b64=image_b64,
+                object_type=self.scan_result.object_type,
+                success_threshold_mm=GRASP_SUCCESS_THRESHOLD_MM,
             )
+
+            success = grasp_result["success"]
+
+            # Log verbose result
+            self._log(
+                f"[GRASP-CHECK] Method: {grasp_result['method']} | "
+                f"Depth delta: {grasp_result['depth_delta_mm']:.1f}mm | "
+                f"Confidence: {grasp_result['confidence']:.2f}"
+            )
+            if grasp_result['vqa_result']:
+                self._log(
+                    f"[GRASP-VQA] {grasp_result['vqa_result'].upper()} - "
+                    f"{grasp_result['vqa_reasoning']}"
+                )
 
             if success:
                 self._log(
-                    f"✓ Grasp successful! Depth increased from "
-                    f"{self.depth_at_approach:.0f}mm to {reading2.depth_center_mm:.0f}mm"
+                    f"✓ Grasp successful! Depth: "
+                    f"{self.depth_at_approach:.0f}mm → {reading2.depth_center_mm:.0f}mm"
                 )
             else:
                 # Object may not have been lifted
@@ -631,12 +666,31 @@ class AutonomyStateMachine:
                     self._log(
                         f"⚠️  Grasp may have failed. Depth: "
                         f"{self.depth_at_approach:.0f}mm → {reading2.depth_center_mm:.0f}mm "
-                        f"(threshold: {GRASP_SUCCESS_THRESHOLD_MM}mm)"
+                        f"(method: {grasp_result['method']})"
                     )
                     self._log(f"↻ Retrying grasp (attempt {self._grasp_attempts + 1})")
                     return  # Stay in GRASP state, will retry on next step()
                 else:
                     self._log(f"⚠️  Grasp may have failed after {self._grasp_attempts} attempts, proceeding to retreat")
+
+            # Log result to CSV
+            try:
+                log_grasp_result_to_csv(
+                    object_type=self.scan_result.object_type,
+                    grasp_result=grasp_result,
+                    filename=getattr(self.scan_result, 'filename', None),
+                    confidence=getattr(self.scan_result, 'confidence', None),
+                    grasp_point=str([grasp_pixel_x, grasp_pixel_y]),
+                    approach_angle=self.scan_result.approach_angle,
+                    location="unknown",
+                    surface_type=getattr(self.scan_result, 'surface_type', None),
+                    obstacles=getattr(self.scan_result, 'obstacles', None),
+                    reasoning=getattr(self.scan_result, 'reasoning', None),
+                    latency_ms=grasp_result.get('depth_delta_mm'),  # Placeholder
+                    source="autonomy",
+                )
+            except Exception as e:
+                self._log(f"⚠️  Failed to log grasp result to CSV: {e}")
 
             # Proceed to retreat (whether successful or failed)
             self._enter_state(AutonomyState.RETREAT)

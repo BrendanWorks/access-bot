@@ -156,7 +156,7 @@ def test_autonomy_mock():
     inference = MockInferenceClient()
     depth_camera = MockDepthCamera()
 
-    print(f"  ✓ RobotController initialized (has_motors={robot._has_motors}, has_servo={robot._has_servo})")
+    print(f"  ✓ RobotController initialized (mock mode)")
     print(f"  ✓ MockInferenceClient ready")
     print(f"  ✓ MockDepthCamera ready")
 

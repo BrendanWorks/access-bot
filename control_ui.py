@@ -913,8 +913,8 @@ def inference_search():
 
             print(f"[INFERENCE] Molmo2-ER job started: {job_id}", flush=True)
 
-            # Poll for completion (max 90 seconds hard cutoff)
-            max_poll_time = 90
+            # Poll for completion (max 120 seconds hard cutoff)
+            max_poll_time = 120
             poll_interval = 2
             elapsed = 0
 
