@@ -429,7 +429,10 @@
     <!-- Approach distance indicator (left) -->
     <div class="left-col" style="width:160px;display:flex;flex-direction:column;padding:12px;gap:8px;">
       <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
-        <span style="font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);">TGT_RANGE</span>
+        <div style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;">
+          <span style="font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);">TGT_RANGE</span>
+          <button id="sim-toggle" style="background:transparent;border:1px solid rgba(74,92,117,0.3);color:rgba(122,144,176,0.6);font-size:7px;font-weight:700;letter-spacing:.08em;padding:2px 4px;border-radius:3px;cursor:pointer;font-family:monospace;flex-shrink:0;">SIM</button>
+        </div>
         <div style="display:flex;align-items:flex-start;gap:2px;line-height:1;">
           <span id="tgt-readout" style="font-size:clamp(32px,8vw,60px);font-family:monospace;color:var(--text-primary);">—</span>
           <span style="font-size:16px;font-family:monospace;color:var(--text-muted);margin-top:4px;">mm</span>
@@ -445,7 +448,6 @@
         <span style="font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);">CLOSURE RATE</span>
         <span style="font-size:11px;font-family:monospace;color:var(--text-secondary);">0 mm/s</span>
       </div>
-      <button id="sim-toggle" style="background:transparent;border:1px solid rgba(74,92,117,0.3);color:rgba(122,144,176,0.6);font-size:7px;font-weight:700;letter-spacing:.08em;padding:3px 5px;border-radius:3px;cursor:pointer;font-family:monospace;margin-top:auto;">SIM</button>
     </div>
     <!-- Depth visualization (center) -->
     <div class="center-col">
