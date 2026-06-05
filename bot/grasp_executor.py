@@ -1,343 +1,455 @@
-"""Grasp execution logic: Convert MolmoPoint outputs to servo commands.
+"""Grasp execution logic: MolmoPoint + Molmo2-ER v2 VQA reasoning.
 
-MolmoPoint outputs special tokens that decode to pixel coordinates [x, y],
-eliminating unreliable text parsing and bounding box defaults.
+Two-stage pipeline:
+1. MolmoPoint: Locate object in image (returns pixel coordinates)
+2. Molmo2-ER v2: Answer VQA questions with coordinate grounding
+3. Decision tree: Apply rules to determine Go/No-Go/Caution
 
-For details, see AUTONOMY_README.md § MolmoPoint Integration.
+For details, see DECISIONS.md § Inference Layer Chaining and § VQA Question Set.
 """
 
-from typing import Tuple, Optional
+from typing import Optional, Dict, Tuple
 import base64
 import requests
 import time
+import math
 import csv
 from pathlib import Path
 from datetime import datetime
 
 
-# Semantic approach angle → degrees lookup table
-# Front-on = 0°, right = +degrees, left = -degrees
-APPROACH_ANGLE_MAP = {
-    "front-on": 0.0,
-    "front-on, slightly angled right": 20.0,
-    "front-on, slightly angled left": -20.0,
-    "front-on, angled right": 30.0,
-    "front-on, angled left": -30.0,
-    "side approach": 90.0,
-    "side approach, right": 95.0,
-    "side approach, left": -95.0,
-    "top-down": 0.0,  # Gripper looks down
-    "angled approach": 15.0,  # Default angle if unspecified
-}
+# ============================================================================
+# Endpoints
+# ============================================================================
+
+MOLMOPOINT_ENDPOINT = "https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run"
+MOLMO2ER_V2_ENDPOINT = "https://brendanworks--molmo2-er-grasp-reasoning-v2-api.modal.run"
 
 
-def parse_approach_angle(semantic_angle: str) -> float:
-    """Convert Molmo2-ER semantic angle description to degrees.
+# ============================================================================
+# VQA Question Templates
+# ============================================================================
 
-    Args:
-        semantic_angle: String like "front-on, slightly angled right"
+def get_vqa_questions():
+    """Lazy-import prompts to avoid circular dependencies at module load time."""
+    from modal_app.prompts import (
+        SCENE_COMPLEXITY,
+        OBJECT_STABILITY,
+        OBSTACLES,
+        CONFIDENCE,
+        GO_NO_GO,
+    )
 
-    Returns:
-        Angle in degrees (-180 to 180)
-
-    Logs unrecognized angles as "angled approach" (15°).
-    """
-    if not semantic_angle or not semantic_angle.strip():
-        return 0.0  # Default: front-on
-
-    semantic = semantic_angle.lower().strip()
-
-    # Try exact match first
-    if semantic in APPROACH_ANGLE_MAP:
-        return APPROACH_ANGLE_MAP[semantic]
-
-    # Try prefix match (e.g., "front-on" matches "front-on, slightly angled")
-    for key, angle in APPROACH_ANGLE_MAP.items():
-        if semantic.startswith(key):
-            return angle
-
-    # Unrecognized, default to slightly angled
-    print(f"[grasp] Unrecognized approach angle '{semantic_angle}', defaulting to 15°")
-    return 15.0
-
-
-def parse_grasp_point(
-    molmo_grasp_description: str,
-    apriltag_center_pixel_x: float,
-    apriltag_center_pixel_y: float,
-) -> Tuple[int, int]:
-    """LEGACY: Convert semantic description to pixel coordinates.
-
-    MolmoPoint now outputs direct pixel coordinates [x, y] from the inference
-    endpoint, eliminating the need for text parsing. This function is retained
-    for compatibility but is no longer the primary grasp point source.
-
-    See modal_app/inference.py::dropped_object_endpoint() for current flow.
-
-    Args:
-        molmo_grasp_description: (ignored) Previously used for text parsing
-        apriltag_center_pixel_x: Tag center X in image coordinates
-        apriltag_center_pixel_y: Tag center Y in image coordinates
-
-    Returns:
-        (pixel_x, pixel_y) tuple for servo pan/tilt control
-    """
-    return (int(apriltag_center_pixel_x), int(apriltag_center_pixel_y))
-
-
-def is_grasp_successful(
-    depth_before_mm: float,
-    depth_after_mm: float,
-    success_threshold_mm: float = 50.0,
-) -> bool:
-    """Detect grasp success by comparing depth maps.
-
-    If object was lifted (depth increased), grasp succeeded.
-
-    Args:
-        depth_before_mm: Depth at grasp point before closing claw (mm)
-        depth_after_mm: Depth at grasp point after closing claw (mm)
-        success_threshold_mm: Minimum depth increase to call it success (mm)
-
-    Returns:
-        True if object was lifted (depth_after > depth_before + threshold)
-    """
-    if depth_before_mm is None or depth_after_mm is None:
-        return False
-
-    depth_increase = depth_after_mm - depth_before_mm
-    return depth_increase > success_threshold_mm
-
-
-def verify_grasp_success(
-    depth_before_mm: float,
-    depth_after_mm: float,
-    image_b64: Optional[str],
-    object_type: str,
-    success_threshold_mm: float = 50.0,
-    failure_threshold_mm: float = -10.0,
-) -> dict:
-    """Extended grasp success detection: depth + optional Molmo2-ER VQA.
-
-    Step 1: Check depth delta
-      - If depth_after > depth_before + success_threshold → success (high confidence)
-      - If depth_after < depth_before + failure_threshold → failure (high confidence)
-      - Otherwise → ambiguous (call VQA)
-
-    Step 2: If ambiguous or failed, call Molmo2-ER VQA endpoint for visual verification
-
-    Args:
-        depth_before_mm: Depth at grasp point before closing claw (mm)
-        depth_after_mm: Depth at grasp point after closing claw (mm)
-        image_b64: Current camera frame as base64 JPEG string (or None)
-        object_type: Object being grasped (e.g., "banana", "mug")
-        success_threshold_mm: Depth increase to call success (default 50)
-        failure_threshold_mm: Depth decrease to call failure (default -10)
-
-    Returns:
+    return [
         {
-            "success": bool,              # Final verdict
-            "method": "depth" | "molmo_vqa" | "fused",  # How determined
-            "depth_delta_mm": float,      # Depth change
-            "vqa_result": "yes" | "no" | None,  # VQA answer if called
-            "vqa_reasoning": str | None,  # VQA explanation
-            "confidence": float           # 0.0-1.0 confidence score
-        }
+            "index": 1,
+            "name": "Scene Complexity",
+            "prompt_template": SCENE_COMPLEXITY,
+        },
+        {
+            "index": 2,
+            "name": "Object Stability",
+            "prompt_template": OBJECT_STABILITY,
+        },
+        {
+            "index": 3,
+            "name": "Obstacles",
+            "prompt_template": OBSTACLES,
+        },
+        {
+            "index": 5,
+            "name": "Confidence",
+            "prompt_template": CONFIDENCE,
+        },
+        {
+            "index": 6,
+            "name": "Go/No Go",
+            "prompt_template": GO_NO_GO,
+        },
+    ]
+
+
+# ============================================================================
+# Helper Functions
+# ============================================================================
+
+def encode_image(image_b64_or_path: str) -> str:
+    """Accept either base64 string or file path.
+
+    Args:
+        image_b64_or_path: Either a base64-encoded image string or file path
+
+    Returns:
+        Base64-encoded image string
     """
-    if depth_before_mm is None or depth_after_mm is None:
-        return {
-            "success": False,
-            "method": "none",
-            "depth_delta_mm": 0,
-            "vqa_result": None,
-            "vqa_reasoning": None,
-            "confidence": 0.0,
-        }
+    if image_b64_or_path.startswith("/") or image_b64_or_path.startswith("."):
+        # File path
+        with open(image_b64_or_path, "rb") as f:
+            return base64.b64encode(f.read()).decode()
+    else:
+        # Assume already base64
+        return image_b64_or_path
 
-    depth_delta = depth_after_mm - depth_before_mm
 
-    # Step 1: Depth-based classification
-    if depth_delta > success_threshold_mm:
-        # Clear success: object lifted
-        return {
-            "success": True,
-            "method": "depth",
-            "depth_delta_mm": depth_delta,
-            "vqa_result": None,
-            "vqa_reasoning": None,
-            "confidence": 0.95,  # High confidence from depth alone
-        }
+def call_molmopoint(image_b64: str, object_type: str) -> Tuple[bool, Optional[float], Optional[float], dict, int, int]:
+    """Call MolmoPoint endpoint to locate object.
 
-    if depth_delta < failure_threshold_mm:
-        # Clear failure: object dropped or gripper empty
-        return {
-            "success": False,
-            "method": "depth",
-            "depth_delta_mm": depth_delta,
-            "vqa_result": None,
-            "vqa_reasoning": None,
-            "confidence": 0.9,  # High confidence from depth alone
-        }
+    Args:
+        image_b64: Base64-encoded image
+        object_type: Type of object to find (e.g., "keys", "remote control")
 
-    # Step 2: Ambiguous depth → call VQA
-    vqa_result = None
-    vqa_reasoning = None
-
-    if image_b64:
-        try:
-            print(f"[grasp] Depth ambiguous ({depth_delta:.1f}mm), calling Molmo2-ER VQA...", flush=True)
-            vqa_result, vqa_reasoning = _call_molmo2er_vqa(image_b64, object_type)
-
-            if vqa_result == "yes":
-                return {
-                    "success": True,
-                    "method": "molmo_vqa",
-                    "depth_delta_mm": depth_delta,
-                    "vqa_result": "yes",
-                    "vqa_reasoning": vqa_reasoning,
-                    "confidence": 0.85,  # Slightly lower than pure depth
-                }
-            else:  # "no" or failed VQA
-                return {
-                    "success": False,
-                    "method": "molmo_vqa",
-                    "depth_delta_mm": depth_delta,
-                    "vqa_result": "no" if vqa_result else None,
-                    "vqa_reasoning": vqa_reasoning,
-                    "confidence": 0.75,  # Lower confidence when VQA fails
-                }
-
-        except Exception as e:
-            print(f"[grasp] VQA error: {e}, falling back to depth threshold", flush=True)
-            # Fall through to depth-based decision below
-
-    # Default: use depth threshold when VQA unavailable or failed
-    success = depth_delta > 0  # Anything positive is optimistic
-    return {
-        "success": success,
-        "method": "depth",  # Fallback to depth-only
-        "depth_delta_mm": depth_delta,
-        "vqa_result": None,
-        "vqa_reasoning": None,
-        "confidence": 0.5,  # Low confidence for ambiguous case
+    Returns:
+        (success, grasp_x, grasp_y, raw_data, image_width, image_height)
+    """
+    payload = {
+        "image_b64": image_b64,
+        "object_type": object_type,
     }
 
+    try:
+        response = requests.post(
+            MOLMOPOINT_ENDPOINT,
+            json=payload,
+            timeout=60,
+        )
+        response.raise_for_status()
+        data = response.json()
 
-def _call_molmo2er_vqa(image_b64: str, object_type: str) -> Tuple[Optional[str], Optional[str]]:
-    """Call Molmo2-ER VQA endpoint with a yes/no question about grasp success.
+        points = data.get("points", [])
+        img_width = data.get("image_width", 640)
+        img_height = data.get("image_height", 480)
+
+        if points and len(points) > 0:
+            x = float(points[0][2])
+            y = float(points[0][3])
+            return True, x, y, data, img_width, img_height
+        else:
+            return False, None, None, data, img_width, img_height
+
+    except Exception as e:
+        return False, None, None, {"error": str(e)}, 640, 480
+
+
+def calculate_approach_angle(grasp_x: float, grasp_y: float, image_width: int, image_height: int) -> float:
+    """Calculate approach angle using deterministic atan2.
+
+    Returns angle in degrees (0-359):
+    - 0° = front (approaching from left, target to the right)
+    - 90° = right side
+    - 180° = back
+    - 270° = left side
 
     Args:
-        image_b64: Image as base64 string
-        object_type: Object being grasped
+        grasp_x: Grasp point X coordinate
+        grasp_y: Grasp point Y coordinate
+        image_width: Image width in pixels
+        image_height: Image height in pixels
 
     Returns:
-        Tuple of (vqa_result, vqa_reasoning) where vqa_result is "yes" or "no"
+        Angle in degrees (0-359)
     """
-    molmo2er_url = "https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run"
+    center_x = image_width / 2
+    center_y = image_height / 2
+    dx = grasp_x - center_x
+    dy = grasp_y - center_y
 
-    # Prepare VQA prompt
-    prompt = f"The robot has just closed its gripper on the {object_type}. Is the object securely held in the gripper with no obvious slipping or dropping? Answer yes or no and explain briefly."
+    angle_rad = math.atan2(dy, dx)
+    angle_deg = math.degrees(angle_rad)
 
+    # Normalize to [0, 360)
+    angle_deg = (angle_deg + 360) % 360
+
+    return angle_deg
+
+
+def post_vqa_question(image_base64: str, prompt: str, object_type: str) -> dict:
+    """POST a VQA question to Molmo2-ER v2.
+
+    Args:
+        image_base64: Base64-encoded image
+        prompt: VQA prompt (with substitutions already done)
+        object_type: Object type for logging
+
+    Returns:
+        Response dict with job_id or error
+    """
     payload = {
-        "image_base64": image_b64,
+        "image_base64": image_base64,
         "prompt": prompt,
         "object_type": object_type,
     }
 
     try:
-        # Start the VQA job
-        job_resp = requests.post(
-            f"{molmo2er_url}/api/grasp-reason",
+        resp = requests.post(
+            f"{MOLMO2ER_V2_ENDPOINT}/api/grasp-reason",
             json=payload,
             timeout=30,
         )
-        job_resp.raise_for_status()
-        job_data = job_resp.json()
-        job_id = job_data.get("job_id")
-
-        if not job_id:
-            print(f"[grasp-vqa] No job_id in response", flush=True)
-            return None, None
-
-        print(f"[grasp-vqa] Job started: {job_id}", flush=True)
-
-        # Poll for completion (max 60 seconds)
-        max_poll_time = 60
-        poll_interval = 2
-        elapsed = 0
-
-        while elapsed < max_poll_time:
-            time.sleep(poll_interval)
-            elapsed += poll_interval
-
-            poll_resp = requests.get(
-                f"{molmo2er_url}/api/grasp-reason/{job_id}",
-                timeout=30,
-            )
-            poll_resp.raise_for_status()
-            poll_data = poll_resp.json()
-            status = poll_data.get("status")
-
-            if status == "complete":
-                result = poll_data.get("result", {})
-                reasoning = result.get("reasoning", "")
-
-                # Extract yes/no from reasoning (simple heuristic)
-                reasoning_lower = reasoning.lower()
-                if "yes" in reasoning_lower or "successfully" in reasoning_lower or "securely" in reasoning_lower:
-                    vqa_result = "yes"
-                elif "no" in reasoning_lower or "fail" in reasoning_lower or "drop" in reasoning_lower:
-                    vqa_result = "no"
-                else:
-                    # Default based on first word
-                    vqa_result = "yes" if reasoning_lower.startswith("yes") else "no"
-
-                print(f"[grasp-vqa] Complete: {vqa_result} ({elapsed}s)", flush=True)
-                return vqa_result, reasoning
-
-            elif status == "error":
-                error_msg = poll_data.get("message", "Unknown error")
-                print(f"[grasp-vqa] Job error: {error_msg}", flush=True)
-                return None, None
-
-            print(f"[grasp-vqa] Status: {status} (elapsed: {elapsed}s)", flush=True)
-
-        print(f"[grasp-vqa] Timeout after {max_poll_time}s", flush=True)
-        return None, None
-
+        resp.raise_for_status()
+        return resp.json()
     except Exception as e:
-        print(f"[grasp-vqa] Request failed: {e}", flush=True)
-        raise
+        return {"error": str(e), "status": "error"}
 
+
+def poll_vqa_job(job_id: str, max_wait: int = 300) -> dict:
+    """Poll VQA job until complete or timeout.
+
+    Args:
+        job_id: Job ID from initial POST
+        max_wait: Maximum wait time in seconds
+
+    Returns:
+        Completed job result or error dict
+    """
+    poll_url = f"{MOLMO2ER_V2_ENDPOINT}/api/grasp-reason/{job_id}"
+    start = time.time()
+
+    while time.time() - start < max_wait:
+        try:
+            resp = requests.get(poll_url, timeout=10)
+            resp.raise_for_status()
+            data = resp.json()
+
+            if data.get("status") == "complete":
+                return data
+            elif data.get("status") == "error":
+                return data
+
+            time.sleep(1)
+        except Exception as e:
+            return {"error": str(e), "status": "error"}
+
+    return {"error": "Timeout", "status": "timeout"}
+
+
+def extract_vqa_response(reasoning: str) -> Tuple[str, str]:
+    """Extract first token (structured value) and remainder (rationale).
+
+    Args:
+        reasoning: Full reasoning text from Molmo2-ER
+
+    Returns:
+        (first_token, rationale_sentence)
+    """
+    if not reasoning:
+        return "", ""
+
+    parts = reasoning.split(None, 1)  # Split on first whitespace
+    first_token = parts[0] if parts else ""
+    rationale = parts[1].strip() if len(parts) > 1 else ""
+
+    return first_token, rationale
+
+
+# ============================================================================
+# Main GraspExecutor Class
+# ============================================================================
+
+class GraspExecutor:
+    """Execute grasp reasoning pipeline: MolmoPoint → VQA → Decision.
+
+    Usage:
+        executor = GraspExecutor()
+        result = executor.execute(image_base64, object_type)
+        if result["decision"] == "GO":
+            # Attempt grasp at result["grasp_point"]
+            ...
+    """
+
+    def __init__(self):
+        self.start_time = None
+        self.vqa_questions = None
+
+    def execute(self, image_b64: str, object_type: str) -> dict:
+        """Execute full grasp reasoning pipeline.
+
+        Args:
+            image_b64: Base64-encoded image (or file path)
+            object_type: Type of object to grasp (e.g., "keys", "remote control")
+
+        Returns:
+            Decision dict with grasp point, angles, VQA results, and Go/No-Go decision
+        """
+        self.start_time = time.time()
+        self.vqa_questions = get_vqa_questions()
+
+        # Ensure image is base64
+        image_b64 = encode_image(image_b64)
+
+        # ====================================================================
+        # Stage 1: MolmoPoint
+        # ====================================================================
+
+        print(f"[grasp] Stage 1: MolmoPoint localization...", flush=True)
+        mp_success, grasp_x, grasp_y, mp_data, img_width, img_height = call_molmopoint(image_b64, object_type)
+
+        if not mp_success:
+            print(f"[grasp] MolmoPoint: No object found", flush=True)
+            return {
+                "decision": "NO_GO",
+                "reason": "object_not_found",
+                "grasp_point": None,
+                "approach_angle": None,
+                "scene_complexity": None,
+                "object_stability": None,
+                "obstacles": None,
+                "confidence": None,
+                "go_no_go": None,
+                "latency_ms": self._elapsed_ms(),
+            }
+
+        print(f"[grasp] MolmoPoint: ({grasp_x:.1f}, {grasp_y:.1f})", flush=True)
+
+        # ====================================================================
+        # Calculate Approach Angle (Deterministic)
+        # ====================================================================
+
+        approach_angle = calculate_approach_angle(grasp_x, grasp_y, img_width, img_height)
+        print(f"[grasp] Approach Angle: {approach_angle:.1f}°", flush=True)
+
+        # ====================================================================
+        # Stage 2: VQA Questions
+        # ====================================================================
+
+        print(f"[grasp] Stage 2: VQA reasoning...", flush=True)
+
+        vqa_results = {}
+        for q in self.vqa_questions:
+            q_index = q["index"]
+            q_name = q["name"]
+            prompt_template = q["prompt_template"]
+
+            # Substitute coordinates
+            prompt = (prompt_template
+                      .replace("[OBJECT]", object_type)
+                      .replace("[X]", str(int(grasp_x)))
+                      .replace("[Y]", str(int(grasp_y))))
+
+            # Post question
+            print(f"[grasp] Q{q_index}: Posting...", flush=True)
+            post_resp = post_vqa_question(image_b64, prompt, object_type)
+
+            if "error" in post_resp or post_resp.get("status") != "queued":
+                print(f"[grasp] Q{q_index}: Post failed", flush=True)
+                vqa_results[q_index] = {
+                    "value": None,
+                    "rationale": f"Failed to post question",
+                }
+                continue
+
+            job_id = post_resp.get("job_id")
+
+            # Poll for completion
+            poll_resp = poll_vqa_job(job_id)
+
+            if poll_resp.get("status") != "complete":
+                print(f"[grasp] Q{q_index}: Poll failed ({poll_resp.get('status')})", flush=True)
+                vqa_results[q_index] = {
+                    "value": None,
+                    "rationale": f"Poll failed: {poll_resp.get('status')}",
+                }
+                continue
+
+            # Extract response
+            reasoning = poll_resp.get("result", {}).get("reasoning", "")
+            first_token, rationale = extract_vqa_response(reasoning)
+
+            print(f"[grasp] Q{q_index}: {first_token}", flush=True)
+
+            vqa_results[q_index] = {
+                "value": first_token,
+                "rationale": rationale,
+            }
+
+        # ====================================================================
+        # Decision Tree
+        # ====================================================================
+
+        print(f"[grasp] Decision tree...", flush=True)
+
+        obstacles_value = vqa_results.get(3, {}).get("value", "").lower()
+        if obstacles_value == "yes":
+            decision = "NO_GO"
+            reason = "path_blocked"
+            print(f"[grasp] Decision: NO_GO (path_blocked)", flush=True)
+
+        else:
+            stability_value = vqa_results.get(2, {}).get("value", "").lower()
+            if stability_value == "unstable":
+                decision = "CAUTION"
+                reason = "unstable_object"
+                print(f"[grasp] Decision: CAUTION (unstable_object)", flush=True)
+
+            else:
+                confidence_value = vqa_results.get(5, {}).get("value", "").lower()
+                if confidence_value in ["low", "very low"]:
+                    decision = "NO_GO"
+                    reason = "low_confidence"
+                    print(f"[grasp] Decision: NO_GO (low_confidence)", flush=True)
+
+                else:
+                    go_no_go_value = vqa_results.get(6, {}).get("value", "").lower()
+                    if go_no_go_value == "nogo":
+                        decision = "NO_GO"
+                        reason = "model_no_go"
+                        rationale = vqa_results.get(6, {}).get("rationale", "")
+                        print(f"[grasp] Decision: NO_GO (model_no_go)", flush=True)
+
+                        return {
+                            "decision": decision,
+                            "reason": reason,
+                            "rationale": rationale,
+                            "grasp_point": [grasp_x, grasp_y],
+                            "approach_angle": approach_angle,
+                            "scene_complexity": vqa_results.get(1),
+                            "object_stability": vqa_results.get(2),
+                            "obstacles": vqa_results.get(3),
+                            "confidence": vqa_results.get(5),
+                            "go_no_go": vqa_results.get(6),
+                            "latency_ms": self._elapsed_ms(),
+                        }
+
+                    else:
+                        decision = "GO"
+                        reason = "all_checks_passed"
+                        print(f"[grasp] Decision: GO (all_checks_passed)", flush=True)
+
+        return {
+            "decision": decision,
+            "reason": reason,
+            "grasp_point": [grasp_x, grasp_y],
+            "approach_angle": approach_angle,
+            "scene_complexity": vqa_results.get(1),
+            "object_stability": vqa_results.get(2),
+            "obstacles": vqa_results.get(3),
+            "confidence": vqa_results.get(5),
+            "go_no_go": vqa_results.get(6),
+            "latency_ms": self._elapsed_ms(),
+        }
+
+    def _elapsed_ms(self) -> float:
+        """Get elapsed time since execution start in milliseconds."""
+        if self.start_time:
+            return (time.time() - self.start_time) * 1000
+        return 0.0
+
+
+# ============================================================================
+# Logging (preserved for compatibility)
+# ============================================================================
 
 def log_grasp_result_to_csv(
     object_type: str,
     grasp_result: dict,
     filename: str = None,
-    confidence: float = None,
-    grasp_point: str = None,
-    approach_angle: str = None,
-    location: str = None,
-    surface_type: str = None,
-    obstacles: str = None,
-    reasoning: str = None,
-    latency_ms: float = None,
     source: str = "autonomy",
 ) -> bool:
-    """Log grasp result to demo_results.csv with extended columns.
+    """Log grasp result to demo_results.csv.
 
     Args:
         object_type: Object being grasped
-        grasp_result: Dict returned by verify_grasp_success()
+        grasp_result: Dict returned by GraspExecutor.execute()
         filename: Original image filename (optional)
-        confidence: Detection confidence (optional)
-        grasp_point: Grasp coordinates as string (optional)
-        approach_angle: Approach angle description (optional)
-        location: Object location in frame (optional)
-        surface_type: Surface type (optional)
-        obstacles: Obstacle description (optional)
-        reasoning: Reasoning text (optional)
-        latency_ms: Total latency in milliseconds (optional)
         source: Data source identifier (default "autonomy")
 
     Returns:
@@ -347,39 +459,35 @@ def log_grasp_result_to_csv(
         csv_path = Path.home() / "porch-patrol" / "results" / "demo_results.csv"
         csv_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # Define all columns (old + new)
         fieldnames = [
-            "timestamp", "filename", "object_type", "confidence", "grasp_point",
-            "approach_angle", "location", "surface_type", "obstacles", "reasoning",
-            "success", "latency_ms", "source", "grasp_method", "vqa_result",
+            "timestamp", "filename", "object_type", "decision", "reason",
+            "grasp_point", "approach_angle",
+            "scene_complexity", "object_stability", "obstacles", "confidence", "go_no_go",
+            "latency_ms", "source",
         ]
 
-        # Prepare row
         row = {
             "timestamp": datetime.now().isoformat(),
             "filename": filename or "",
             "object_type": object_type,
-            "confidence": confidence or "",
-            "grasp_point": grasp_point or "",
-            "approach_angle": approach_angle or "",
-            "location": location or "",
-            "surface_type": surface_type or "",
-            "obstacles": obstacles or "",
-            "reasoning": reasoning or "",
-            "success": "Yes" if grasp_result.get("success") else "No",
-            "latency_ms": latency_ms or "",
+            "decision": grasp_result.get("decision", ""),
+            "reason": grasp_result.get("reason", ""),
+            "grasp_point": grasp_result.get("grasp_point", ""),
+            "approach_angle": grasp_result.get("approach_angle", ""),
+            "scene_complexity": grasp_result.get("scene_complexity", {}).get("value", "") if grasp_result.get("scene_complexity") else "",
+            "object_stability": grasp_result.get("object_stability", {}).get("value", "") if grasp_result.get("object_stability") else "",
+            "obstacles": grasp_result.get("obstacles", {}).get("value", "") if grasp_result.get("obstacles") else "",
+            "confidence": grasp_result.get("confidence", {}).get("value", "") if grasp_result.get("confidence") else "",
+            "go_no_go": grasp_result.get("go_no_go", {}).get("value", "") if grasp_result.get("go_no_go") else "",
+            "latency_ms": grasp_result.get("latency_ms", ""),
             "source": source,
-            "grasp_method": grasp_result.get("method", ""),
-            "vqa_result": grasp_result.get("vqa_result", ""),
         }
 
-        # Check if file exists and has headers
         file_exists = csv_path.exists()
 
         with csv_path.open("a", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=fieldnames)
 
-            # Write header only if file is new
             if not file_exists or csv_path.stat().st_size == 0:
                 writer.writeheader()
 

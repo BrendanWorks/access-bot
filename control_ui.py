@@ -36,6 +36,7 @@ from bot.autonomy import AutonomyStateMachine, AutonomyState
 from bot.robot_controller import RobotController
 from bot.inference_client import DroppedObjectClient
 from bot.depth_camera_orbbecsdk import DepthCamera
+from bot.grasp_executor import GraspExecutor
 from dummy_data import (
     get_system_status, get_pipeline_state, get_pipeline_steps,
     get_stage_message, get_grasp_plan, get_depth_stats,
@@ -788,35 +789,32 @@ def start_autonomy():
 
 @app.route("/api/inference/search", methods=["POST"])
 def inference_search():
-    """Run MolmoPoint + Molmo2-ER inference on current test image."""
+    """Run grasp reasoning pipeline: MolmoPoint + VQA → Decision."""
     global current_test_image, inference_state
 
     # Reset state
     inference_state = {
         "active": True,
-        "current_step": "molmopoint",
+        "current_step": "vqa",
         "steps": {
             "molmopoint": {
                 "state": "pending",
                 "elapsed_ms": 0,
                 "latency_ms": None,
-                    "grasp_point": None
+                "grasp_point": None
             },
-            "molmo2er": {
+            "vqa": {
                 "state": "pending",
                 "elapsed_ms": 0,
                 "latency_ms": None,
-                    "approach_angle": None,
-                "surface_type": None,
-                "obstacles": None,
-                "reasoning": None
+                "decision": None
             }
         },
         "error": None
     }
 
     try:
-        print("\n[INFERENCE] Starting inference...", flush=True)
+        print("\n[INFERENCE] Starting grasp reasoning pipeline...", flush=True)
 
         if not current_test_image:
             raise RuntimeError("No test image loaded")
@@ -830,182 +828,64 @@ def inference_search():
 
         print(f"[INFERENCE] Image: {current_test_image['name']}, Object: {object_type}", flush=True)
 
-        # Call MolmoPoint endpoint
-        import requests
-
-        inference_state["steps"]["molmopoint"]["state"] = "running"
+        # Initialize executor and run pipeline
+        executor = GraspExecutor()
         overall_start = time.time()
-        molmopoint_start = time.time()
 
-        molmopoint_url = "https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run"
-        payload = {
-            "image_b64": current_test_image["base64"],
-            "object_type": object_type
-        }
+        result = executor.execute(current_test_image["base64"], object_type)
 
-        print(f"[INFERENCE] Calling MolmoPoint...", flush=True)
-        resp = requests.post(molmopoint_url, json=payload, timeout=120)
-        resp.raise_for_status()
+        total_latency = result.get("latency_ms", 0)
 
-        molmopoint_result = resp.json()
-        molmopoint_latency = (time.time() - molmopoint_start) * 1000
-
-        # Update state with MolmoPoint results
-        inference_state["steps"]["molmopoint"]["state"] = "done"
-        inference_state["steps"]["molmopoint"]["latency_ms"] = molmopoint_latency
-        inference_state["steps"]["molmopoint"]["grasp_point"] = molmopoint_result.get("grasp_point")
-
-        grasp_point = molmopoint_result.get("grasp_point")
-
-        # If object not found, return early with null grasp_point
-        if grasp_point is None:
-            print(f"[INFERENCE] ✗ Object not found: {object_type}", flush=True)
-            inference_state["active"] = False
-            return jsonify({
-                "status": "success",
-                "object_type": object_type,
-                "grasp_pixel_x": None,
-                "grasp_pixel_y": None,
-                "bounding_box": molmopoint_result.get("bounding_box"),
-                "approach_angle": None,
-                "surface_type": None,
-                "obstacles": None,
-                "reasoning": None,
-                "latency_molmopoint_ms": int(molmopoint_latency),
-                "latency_molmo2er_ms": 0,
-                "latency_ms": int(molmopoint_latency),
-                "message": f"Object not found: {object_type}"
-            })
-
-        # Validate grasp_point format
-        if len(grasp_point) < 2:
-            raise RuntimeError(f"Invalid grasp_point format from MolmoPoint: {grasp_point}")
-
-        print(f"[INFERENCE] ✓ MolmoPoint: {object_type} at ({grasp_point[0]:.0f}, {grasp_point[1]:.0f}) in {molmopoint_latency:.0f}ms", flush=True)
-
-        # Now call Molmo2-ER for grasp planning (async with polling)
-        print("[INFERENCE] Calling Molmo2-ER...", flush=True)
-        inference_state["current_step"] = "molmo2er"
-        inference_state["steps"]["molmo2er"]["state"] = "running"
-        molmo2er_start = time.time()
-        grasp_planning_failed = False
-
-        molmo2er_url = "https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run"
-        molmo2er_payload = {
-            "image_base64": current_test_image["base64"],
-            "object_type": object_type,
-            "grasp_point": grasp_point
-        }
-
-        try:
-            # Start the job
-            job_resp = requests.post(
-                f"{molmo2er_url}/api/grasp-reason",
-                json=molmo2er_payload,
-                timeout=30
-            )
-            job_resp.raise_for_status()
-            job_data = job_resp.json()
-            job_id = job_data.get("job_id")
-
-            if not job_id:
-                raise RuntimeError(f"No job_id in Molmo2-ER response: {job_data}")
-
-            print(f"[INFERENCE] Molmo2-ER job started: {job_id}", flush=True)
-
-            # Poll for completion (max 120 seconds hard cutoff)
-            max_poll_time = 120
-            poll_interval = 2
-            elapsed = 0
-
-            while elapsed < max_poll_time:
-                time.sleep(poll_interval)
-                elapsed += poll_interval
-
-                poll_resp = requests.get(f"{molmo2er_url}/api/grasp-reason/{job_id}", timeout=30)
-                poll_resp.raise_for_status()
-                poll_data = poll_resp.json()
-                status = poll_data.get("status")
-
-                print(f"[INFERENCE] Molmo2-ER job status: {status} (elapsed: {elapsed}s)", flush=True)
-
-                if status == "complete":
-                    molmo2er_result = poll_data
-                    molmo2er_latency = (time.time() - molmo2er_start) * 1000
-
-                    print(f"[INFERENCE] ✓ Molmo2-ER complete in {molmo2er_latency:.0f}ms", flush=True)
-
-                    # Extract grasp planning data
-                    grasp_reasoning = molmo2er_result.get("result", {})
-                    approach_angle = grasp_reasoning.get("approach_angle", "unknown")
-                    surface_type = grasp_reasoning.get("surface_type", "unknown")
-                    obstacles = grasp_reasoning.get("obstacles", "none")
-                    reasoning = grasp_reasoning.get("reasoning", "")
-
-                    # Update state with Molmo2-ER results
-                    inference_state["steps"]["molmo2er"]["state"] = "done"
-                    inference_state["steps"]["molmo2er"]["latency_ms"] = molmo2er_latency
-                    inference_state["steps"]["molmo2er"]["approach_angle"] = approach_angle
-                    inference_state["steps"]["molmo2er"]["surface_type"] = surface_type
-                    inference_state["steps"]["molmo2er"]["obstacles"] = obstacles
-                    inference_state["steps"]["molmo2er"]["reasoning"] = reasoning
-                    break
-                elif status == "error":
-                    raise RuntimeError(f"Molmo2-ER job error: {poll_data.get('message')}")
-            else:
-                raise RuntimeError(f"Molmo2-ER job timed out after {max_poll_time}s")
-
-        except Exception as e:
-            error_msg = str(e)
-            print(f"[INFERENCE] ✗ Molmo2-ER failed: {error_msg}", flush=True)
-            grasp_planning_failed = True
-            inference_state["steps"]["molmo2er"]["state"] = "failed"
-            molmo2er_latency = (time.time() - molmo2er_start) * 1000
-            inference_state["steps"]["molmo2er"]["latency_ms"] = molmo2er_latency
-
-        # If grasp planning failed, return error response
-        if grasp_planning_failed:
-            error_msg = str(list(inference_state["steps"]["molmo2er"].values())[-1]) if "molmo2er" in inference_state["steps"] else "Unknown error"
-            print(f"[INFERENCE] Grasp planning failed for {object_type} (elapsed: {molmo2er_latency:.0f}ms)", flush=True)
-            inference_state["active"] = False
-            return jsonify({
-                "status": "grasp_planning_failed",
-                "object_type": object_type,
-                "grasp_pixel_x": grasp_point[0],
-                "grasp_pixel_y": grasp_point[1],
-                "latency_molmopoint_ms": int(molmopoint_latency),
-                "latency_molmo2er_ms": int(molmo2er_latency),
-                "latency_ms": int(molmopoint_latency + molmo2er_latency),
-                "message": "Grasp planning failed"
-            })
-
-        total_latency = molmopoint_latency + molmo2er_latency
-
-        # Mark inference as complete
+        # Update inference state
         inference_state["active"] = False
+        inference_state["steps"]["molmopoint"]["state"] = "done"
+        inference_state["steps"]["molmopoint"]["grasp_point"] = result.get("grasp_point")
+        inference_state["steps"]["molmopoint"]["latency_ms"] = total_latency
+        inference_state["steps"]["vqa"]["state"] = "done"
+        inference_state["steps"]["vqa"]["decision"] = result.get("decision")
+        inference_state["steps"]["vqa"]["latency_ms"] = total_latency
 
-        # Get depth at grasp point for distance indicator
-        depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
-        if depth_at_grasp is not None:
-            inference_state["depth_at_grasp_mm"] = depth_at_grasp
+        grasp_point = result.get("grasp_point")
+
+        # If object not found, return early
+        if result["decision"] == "NO_GO" and result["reason"] == "object_not_found":
+            print(f"[INFERENCE] ✗ Object not found: {object_type}", flush=True)
+            return jsonify({
+                "status": "object_not_found",
+                "decision": "NO_GO",
+                "reason": "object_not_found",
+                "object_type": object_type,
+                "message": f"Object not found: {object_type}",
+                "latency_ms": int(total_latency)
+            })
+
+        print(f"[INFERENCE] ✓ Pipeline complete: decision={result['decision']}", flush=True)
+
+        # Get depth at grasp point if available
+        depth_at_grasp = None
+        if grasp_point:
+            depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
+            if depth_at_grasp is not None:
+                inference_state["depth_at_grasp_mm"] = depth_at_grasp
 
         return jsonify({
             "status": "success",
             "stage": "SCAN",
             "image": current_test_image["name"],
             "object_type": object_type,
-            "grasp_pixel_x": grasp_point[0],
-            "grasp_pixel_y": grasp_point[1],
-            "bounding_box": molmopoint_result.get("bounding_box"),
-            "approach_angle": approach_angle,
-            "surface_type": surface_type,
-            "obstacles": obstacles,
-            "reasoning": reasoning,
-            "latency_molmopoint_ms": int(molmopoint_latency),
-            "latency_molmo2er_ms": int(molmo2er_latency),
-            "latency_ms": int(total_latency),
+            "decision": result.get("decision"),
+            "reason": result.get("reason"),
+            "grasp_pixel_x": grasp_point[0] if grasp_point else None,
+            "grasp_pixel_y": grasp_point[1] if grasp_point else None,
+            "approach_angle": result.get("approach_angle"),
+            "scene_complexity": result.get("scene_complexity", {}).get("value") if result.get("scene_complexity") else None,
+            "object_stability": result.get("object_stability", {}).get("value") if result.get("object_stability") else None,
+            "obstacles": result.get("obstacles", {}).get("value") if result.get("obstacles") else None,
+            "confidence": result.get("confidence", {}).get("value") if result.get("confidence") else None,
+            "go_no_go": result.get("go_no_go", {}).get("value") if result.get("go_no_go") else None,
             "depth_at_grasp_mm": depth_at_grasp,
-            "message": f"Detected {object_type}"
+            "latency_ms": int(total_latency),
+            "message": f"Decision: {result.get('decision')}"
         })
 
     except Exception as e:

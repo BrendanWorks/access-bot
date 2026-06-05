@@ -77,29 +77,19 @@ Be specific about positions, movements, and observable behaviors. Do not specula
 
 
 # --------------------------------------------------------------------------
-# Dropped Object Detection & Retrieval
+# Dropped Object Detection & Retrieval (VQA with Coordinate Grounding)
 # --------------------------------------------------------------------------
+# All VQA prompts include [OBJECT], [X], [Y] placeholders.
+# Substitute at runtime: prompt.replace("[OBJECT]", object_name).replace("[X]", x).replace("[Y]", y)
 
-DROPPED_OBJECT_PROMPT = """You are analyzing a floor/surface image to help a mobile robot retrieve a dropped object.
+SCENE_COMPLEXITY = "The target object [OBJECT] has been located at pixel coordinates ([X], [Y]) in this image. Look at the entire scene. How complex is the environment for a robot trying to retrieve this object? Respond with exactly one word -- Low, Medium, or High -- followed by one sentence explaining why."
 
-CRITICAL: Look carefully at the ACTUAL object in the image. Do NOT default to "prescription_bottle."
+OBJECT_STABILITY = "The target object [OBJECT] has been located at pixel coordinates ([X], [Y]) in this image. Is the object stable enough for a robot to attempt a grasp without it rolling, sliding, or tipping? Respond with exactly one word -- Stable, Unstable, or Unknown -- followed by one sentence explaining why."
 
-ANALYZE IN THIS ORDER:
-1. **Identify the object**: What specific object is this? Look at its shape, size, material, color, and any visible text or labels. Is it a banana, flashlight, game controller, phone, pen, scissors, spoon, remote control, tape, glasses, keys, or something else? Be explicit about what makes it that specific object, not a prescription bottle.
-2. **Locate it precisely**: Describe its actual position in the image. What landmarks or furniture do you actually see? Do not invent furniture. Estimate distance from camera (2 feet, 5 feet, etc.).
-3. **Surface and obstacles**: What surface is it actually on? (tile, carpet, hardwood, concrete, or other?) What obstacles or clutter are actually visible blocking access?
-4. **Grasp strategy**: Where should the gripper approach from based on the object's actual shape and position?
-5. **Confidence**: How confident are you in this identification and retrieval? (High = clear object, accessible. Medium = some ambiguity or clutter. Low = unclear or blocked.)
+OBSTACLES = "The target object [OBJECT] has been located at pixel coordinates ([X], [Y]) in this image. Are there any obstacles on the floor directly between the camera and the object within one meter? Only consider objects on the floor in the immediate foreground. Respond with exactly one word -- Yes, No, or Unknown -- followed by one sentence describing what you see."
 
-Respond in JSON:
-{
-  "object_type": "banana|flashlight|game_controller|phone|pen|scissors|spoon|remote_control|tape|glasses|keys|prescription_bottle|other",
-  "object_description": "detailed description of what you actually see",
-  "location": "description of actual position and estimated distance",
-  "surface_type": "tile|carpet|hardwood|concrete|other",
-  "obstacles": "description of actual obstacles or clutter visible",
-  "grasp_point": "where gripper should approach based on actual object shape",
-  "confidence": 0.0-1.0,
-  "reasoning": "why this confidence level"
-}
-"""
+APPROACH_ANGLE = "The target object [OBJECT] has been located at pixel coordinates ([X], [Y]) in this image. At what angle in degrees should a robot approach to attempt a grasp? 0 degrees is directly from the front, 90 is from the right, 180 from behind, 270 from the left. Respond with a number between 0 and 359, followed by one sentence explaining your reasoning."
+
+CONFIDENCE = "The target object [OBJECT] has been located at pixel coordinates ([X], [Y]) in this image. How confident are you that a grasp attempt will succeed given the object's position, stability, and accessibility? Respond with exactly two words -- Very High, High, Medium, Low, or Very Low -- followed by one sentence explaining your reasoning."
+
+GO_NO_GO = "The target object [OBJECT] has been located at pixel coordinates ([X], [Y]) in this image. Should a robot attempt to retrieve this object? Consider visibility, accessibility, and safety. Respond with exactly one word -- Go or NoGo -- followed by one sentence explaining your reasoning."
