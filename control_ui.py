@@ -775,7 +775,7 @@ def inference_search():
     # Reset state
     inference_state = {
         "active": True,
-        "current_step": "vqa",
+        "current_step": "molmo2er",
         "steps": {
             "molmopoint": {
                 "state": "pending",
@@ -783,7 +783,7 @@ def inference_search():
                 "latency_ms": None,
                 "grasp_point": None
             },
-            "vqa": {
+            "molmo2er": {
                 "state": "pending",
                 "elapsed_ms": 0,
                 "latency_ms": None,
@@ -838,9 +838,9 @@ def inference_search():
         inference_state["steps"]["molmopoint"]["state"] = "done"
         inference_state["steps"]["molmopoint"]["grasp_point"] = result.get("grasp_point")
         inference_state["steps"]["molmopoint"]["latency_ms"] = total_latency
-        inference_state["steps"]["vqa"]["state"] = "done"
-        inference_state["steps"]["vqa"]["decision"] = result.get("decision")
-        inference_state["steps"]["vqa"]["latency_ms"] = total_latency
+        inference_state["steps"]["molmo2er"]["state"] = "done"
+        inference_state["steps"]["molmo2er"]["decision"] = result.get("decision")
+        inference_state["steps"]["molmo2er"]["latency_ms"] = total_latency
 
         grasp_point = result.get("grasp_point")
 
