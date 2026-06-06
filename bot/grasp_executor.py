@@ -27,6 +27,90 @@ MOLMO2ER_V2_ENDPOINT = "https://brendanworks--molmo2-er-grasp-reasoning-v2-api.m
 
 
 # ============================================================================
+# Backward Compatibility: Legacy Functions (for autonomy.py)
+# ============================================================================
+
+def parse_approach_angle(semantic_angle: str) -> float:
+    """Legacy function: Convert semantic angle to degrees.
+
+    Now deprecated — approach angles are computed deterministically via atan2.
+    This stub is retained for autonomy.py compatibility.
+    """
+    return 0.0
+
+
+def parse_grasp_point(description: str, center_x: float, center_y: float) -> tuple:
+    """Legacy function: Parse grasp point from description.
+
+    Now deprecated — grasp points come directly from MolmoPoint coordinates.
+    This stub is retained for autonomy.py compatibility.
+    """
+    return (int(center_x), int(center_y))
+
+
+def is_grasp_successful(depth_before_mm: float, depth_after_mm: float, threshold_mm: float = 50.0) -> bool:
+    """Legacy function: Check if grasp succeeded by depth delta.
+
+    Now deprecated — use verify_grasp_success() for full evaluation.
+    This stub is retained for autonomy.py compatibility.
+    """
+    if depth_before_mm is None or depth_after_mm is None:
+        return False
+    return (depth_after_mm - depth_before_mm) > threshold_mm
+
+
+def verify_grasp_success(depth_before_mm: float, depth_after_mm: float, image_b64: Optional[str] = None,
+                         object_type: str = "", success_threshold_mm: float = 50.0,
+                         failure_threshold_mm: float = -10.0) -> dict:
+    """Legacy function: Verify grasp success via depth + optional VQA.
+
+    Now deprecated — GraspExecutor handles full reasoning pipeline.
+    This stub returns depth-based verdict for autonomy.py compatibility.
+    """
+    if depth_before_mm is None or depth_after_mm is None:
+        return {
+            "success": False,
+            "method": "none",
+            "depth_delta_mm": 0,
+            "vqa_result": None,
+            "vqa_reasoning": None,
+            "confidence": 0.0,
+        }
+
+    depth_delta = depth_after_mm - depth_before_mm
+
+    if depth_delta > success_threshold_mm:
+        return {
+            "success": True,
+            "method": "depth",
+            "depth_delta_mm": depth_delta,
+            "vqa_result": None,
+            "vqa_reasoning": None,
+            "confidence": 0.95,
+        }
+
+    if depth_delta < failure_threshold_mm:
+        return {
+            "success": False,
+            "method": "depth",
+            "depth_delta_mm": depth_delta,
+            "vqa_result": None,
+            "vqa_reasoning": None,
+            "confidence": 0.9,
+        }
+
+    # Ambiguous: return neutral verdict
+    return {
+        "success": depth_delta > 0,
+        "method": "depth",
+        "depth_delta_mm": depth_delta,
+        "vqa_result": None,
+        "vqa_reasoning": None,
+        "confidence": 0.5,
+    }
+
+
+# ============================================================================
 # VQA Question Templates
 # ============================================================================
 
@@ -82,12 +166,14 @@ def encode_image(image_b64_or_path: str) -> str:
     Returns:
         Base64-encoded image string
     """
-    if image_b64_or_path.startswith("/") or image_b64_or_path.startswith("."):
-        # File path
+    # Check if it's a file path that exists
+    path_obj = Path(image_b64_or_path)
+    if path_obj.exists() and path_obj.is_file():
+        # It's a file path
         with open(image_b64_or_path, "rb") as f:
             return base64.b64encode(f.read()).decode()
     else:
-        # Assume already base64
+        # Assume already base64 (don't try to open as file)
         return image_b64_or_path
 
 
