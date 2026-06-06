@@ -166,6 +166,10 @@ def encode_image(image_b64_or_path: str) -> str:
     Returns:
         Base64-encoded image string
     """
+    # If string is longer than 255 chars, it's definitely base64 (file paths max ~255)
+    if len(image_b64_or_path) > 255:
+        return image_b64_or_path
+
     # Check if it's a file path that exists
     path_obj = Path(image_b64_or_path)
     if path_obj.exists() and path_obj.is_file():
