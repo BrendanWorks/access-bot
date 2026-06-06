@@ -160,7 +160,11 @@ def poll_camera_frames():
         print(f"⚠ Frame poll error: {e}")
 
 def get_depth_at_point(pixel_x, pixel_y):
-    """Get depth value (in mm) at specific pixel coordinates from latest depth frame."""
+    """Get depth value (in mm) at specific pixel coordinates from latest depth frame.
+
+    Uses 5x5 neighborhood search with median filtering to reduce noise.
+    """
+    import numpy as np
     global latest_depth_frame
 
     if latest_depth_frame is None:
@@ -171,8 +175,21 @@ def get_depth_at_point(pixel_x, pixel_y):
         depth_h, depth_w = depth_map.shape[:2]
         x = max(0, min(int(pixel_x * depth_w / 640), depth_w - 1))
         y = max(0, min(int(pixel_y * depth_h / 480), depth_h - 1))
-        depth_mm = int(depth_map[y, x])
-        return depth_mm if depth_mm > 0 else None  # Return None for invalid/zero values
+
+        # 5x5 neighborhood search around (x, y)
+        x_min = max(0, x - 2)
+        x_max = min(depth_w - 1, x + 2)
+        y_min = max(0, y - 2)
+        y_max = min(depth_h - 1, y + 2)
+
+        neighborhood = depth_map[y_min:y_max+1, x_min:x_max+1]
+        non_zero_values = neighborhood[neighborhood > 0]
+
+        if len(non_zero_values) == 0:
+            return None
+
+        depth_mm = int(np.median(non_zero_values))
+        return depth_mm if depth_mm > 0 else None
     except Exception as e:
         print(f"⚠ Depth read error at ({pixel_x}, {pixel_y}): {e}")
         return None
@@ -865,14 +882,6 @@ def inference_search():
             })
 
         print(f"[INFERENCE] ✓ Pipeline complete: decision={result['decision']}", flush=True)
-
-        # Get depth at grasp point if available
-        depth_at_grasp = None
-        if grasp_point:
-            poll_camera_frames()  # Refresh depth frame to ensure latest data
-            depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
-            if depth_at_grasp is not None:
-                inference_state["depth_at_grasp_mm"] = depth_at_grasp
 
         return jsonify({
             "status": "success",
