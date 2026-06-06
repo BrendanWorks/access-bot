@@ -1036,7 +1036,7 @@ def get_camera_frame():
 
 @app.route("/api/depth/frame", methods=["GET"])
 def get_depth_frame():
-    """Return colorized depth map as JPEG (blue=close, red=far)."""
+    """Return grayscale inverted depth map as JPEG (white=close, dark=far)."""
     import numpy as np
     global latest_depth_frame
 
@@ -1065,11 +1065,14 @@ def get_depth_frame():
         depth_normalized = np.clip(depth_map, p2, p98)
         depth_normalized = ((depth_normalized - p2) / (p98 - p2) * 255).astype(np.uint8)
 
-        # Apply TURBO colormap (blue=close, red=far)
-        depth_colored = cv2.applyColorMap(depth_normalized, cv2.COLORMAP_TURBO)
+        # Invert for grayscale: close objects (high depth values) = white, far objects = dark
+        depth_inverted = 255 - depth_normalized
+
+        # Convert single-channel to 3-channel BGR for JPEG encoding
+        depth_grayscale = cv2.cvtColor(depth_inverted, cv2.COLOR_GRAY2BGR)
 
         # Encode as JPEG
-        ret, buffer = cv2.imencode('.jpg', depth_colored, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        ret, buffer = cv2.imencode('.jpg', depth_grayscale, [cv2.IMWRITE_JPEG_QUALITY, 80])
         if not ret:
             return jsonify({"error": "Encode failed"}), 500
 
