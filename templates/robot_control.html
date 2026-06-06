@@ -1320,25 +1320,41 @@
       svg.innerHTML = svg_content;
     }
 
-    function updateGraspSummary(objectType, approachAngle, surfaceType, obstacles) {
+    function updateGraspSummary(objectType, approachAngle, sceneComplexity, obstacles) {
       const summaryEl = document.getElementById('grasp-summary');
 
       // Format the summary line
       const obstacleText = (obstacles && obstacles.toLowerCase() !== 'none' && obstacles !== '')
-        ? obstacles
-        : 'No obstacles.';
+        ? obstacles.replace(/\.$/, '') // Remove trailing period if present
+        : 'No obstacles';
 
-      const summary = `${objectType} on ${surfaceType}. ` +
-        `Approaching ${approachAngle}. ${obstacleText}`;
+      // Format approach angle (now numeric, 0-359 degrees)
+      let angleText = '';
+      if (typeof approachAngle === 'number') {
+        const angle = approachAngle.toFixed(0);
+        angleText = `${angle}° approach`;
+      } else {
+        angleText = `Approaching ${approachAngle}`;
+      }
+
+      const summary = `${objectType} detected. ` +
+        `${angleText}. ${obstacleText}.`;
 
       summaryEl.textContent = summary;
 
-      // Infer grip style from approach angle if possible (look for "top" or "side" in string)
+      // Infer grip style from numeric approach angle (0-359 degrees)
       let inferredGripStyle = 'standard grip';
-      if (approachAngle && approachAngle.toLowerCase().includes('top')) {
-        inferredGripStyle = 'top grip';
-      } else if (approachAngle && approachAngle.toLowerCase().includes('side')) {
-        inferredGripStyle = 'side grip';
+      if (typeof approachAngle === 'number') {
+        // 0-90° and 270-360° are front approaches, 90-180° are side/right, 180-270° are rear/left
+        if (approachAngle < 45 || approachAngle > 315) {
+          inferredGripStyle = 'front grip';
+        } else if (approachAngle >= 45 && approachAngle < 135) {
+          inferredGripStyle = 'right-side grip';
+        } else if (approachAngle >= 135 && approachAngle < 225) {
+          inferredGripStyle = 'rear grip';
+        } else if (approachAngle >= 225 && approachAngle < 315) {
+          inferredGripStyle = 'left-side grip';
+        }
       }
 
       // Update diagram with object type for glyph rendering
@@ -1544,7 +1560,7 @@
             updateGraspOverlay(cx, cy, data.object_type, false);
 
             // Update grasp diagram and summary
-            updateGraspSummary(data.object_type, data.approach_angle, data.surface_type, data.obstacles);
+            updateGraspSummary(data.object_type, data.approach_angle, data.scene_complexity, data.obstacles);
 
             // Stop polling and update header/panel to show completion
             if (inferencePollingInterval) {
@@ -1554,15 +1570,15 @@
             updateHeaderSteps({
               active: false,
               steps: {
-                molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms },
-                molmo2er: { state: 'done', elapsed_ms: data.latency_molmo2er_ms || 0, latency_ms: data.latency_molmo2er_ms }
+                molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: data.latency_ms || 0 },
+                molmo2er: { state: 'done', elapsed_ms: 0, latency_ms: data.latency_ms || 0 }
               }
             });
             updateAIStepsPanel({
               active: false,
               steps: {
-                molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y], object_type: data.object_type },
-                molmo2er: { state: 'done', elapsed_ms: data.latency_molmo2er_ms || 0, latency_ms: data.latency_molmo2er_ms, approach_angle: data.approach_angle, surface_type: data.surface_type, obstacles: data.obstacles, reasoning: data.reasoning }
+                molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: data.latency_ms || 0, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y], object_type: data.object_type },
+                molmo2er: { state: 'done', elapsed_ms: 0, latency_ms: data.latency_ms || 0, approach_angle: data.approach_angle, scene_complexity: data.scene_complexity, object_stability: data.object_stability, obstacles: data.obstacles, confidence: data.confidence, decision: data.decision }
               }
             });
             if (data.depth_at_grasp_mm !== null && data.depth_at_grasp_mm !== undefined) {
