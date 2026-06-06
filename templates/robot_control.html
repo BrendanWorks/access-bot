@@ -1193,6 +1193,7 @@
     // ── Grasp Diagram Generation ──
     function parseApproachAngle(angleStr) {
       if (!angleStr) return 0;
+      if (typeof angleStr === 'number') return angleStr;
       // Extract numeric degrees from strings like "front-angled-30-degrees", "Vertical", "Side", etc.
       const match = angleStr.match(/(\d+)/);
       if (match) return parseInt(match[1]);
