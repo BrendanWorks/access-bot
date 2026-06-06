@@ -1766,6 +1766,19 @@
       }
     }
 
+    // ── Depth Feed Refresh ──
+    function refreshDepthFeed() {
+      const depthImg = document.getElementById('depth-feed');
+      if (depthImg) {
+        depthImg.src = '/api/depth/frame?t=' + Date.now();
+      }
+    }
+
+    // Start depth feed refresh on page load
+    window.addEventListener('load', () => {
+      setInterval(refreshDepthFeed, 200);
+    });
+
     // ── Pre-populate grasp overlay on page load ──
     // (Disabled - will be updated by real inference via polling)
     // window.addEventListener('load', () => {
