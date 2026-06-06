@@ -861,6 +861,7 @@ def inference_search():
         # Get depth at grasp point if available
         depth_at_grasp = None
         if grasp_point:
+            poll_camera_frames()  # Refresh depth frame to ensure latest data
             depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
             if depth_at_grasp is not None:
                 inference_state["depth_at_grasp_mm"] = depth_at_grasp
