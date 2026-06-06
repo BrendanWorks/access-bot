@@ -1421,7 +1421,7 @@
         }
       }
 
-      // Molmo2-ER step
+      // Molmo2-ER step (VQA reasoning)
       if (molmo2erStep && molmo2erStep.state !== 'pending') {
         const s = molmo2erStep;
         const latency = formatLatency(s.latency_ms);
@@ -1454,26 +1454,37 @@
           `;
         }
 
-        // If Molmo2-ER is done successfully, show grasp strategy details
-        if (s.state === 'done' && (s.approach_angle || s.surface_type || s.obstacles || s.reasoning)) {
+        // If Molmo2-ER is done successfully, show decision and VQA results
+        if (s.state === 'done' && s.decision) {
+          // Decision banner
+          const decisionColor = s.decision === 'GO' ? '#22c55e' : '#f87171';
           html += `
-            <div style="padding:8px 10px;margin-bottom:8px;font-size:9px;color:#e8edf5;background:rgba(34,211,238,.05);border:1px solid rgba(34,211,238,.2);border-radius:5px;line-height:1.5;">
+            <div style="padding:10px;margin-bottom:8px;font-size:12px;font-weight:700;color:#fff;background:${decisionColor};border-radius:5px;text-align:center;letter-spacing:.05em;">
+              ${s.decision}
+            </div>
           `;
 
-          if (s.approach_angle) {
-            html += `<div style="margin-bottom:4px;"><span style="color:#4a5c75;">Approach:</span> ${s.approach_angle}</div>`;
-          }
-          if (s.surface_type) {
-            html += `<div style="margin-bottom:4px;"><span style="color:#4a5c75;">Surface:</span> ${s.surface_type}</div>`;
-          }
-          if (s.obstacles) {
-            html += `<div style="margin-bottom:4px;"><span style="color:#4a5c75;">Obstacles:</span> ${s.obstacles}</div>`;
-          }
-          if (s.reasoning) {
-            html += `<div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(34,211,238,.15);color:#a8b8d0;font-size:8px;line-height:1.4;">${s.reasoning}</div>`;
-          }
+          // VQA results (Q1-Q3, Q5)
+          if (s.scene_complexity || s.object_stability || s.obstacles || s.confidence) {
+            html += `
+              <div style="padding:8px 10px;margin-bottom:8px;font-size:9px;color:#e8edf5;background:rgba(34,211,238,.05);border:1px solid rgba(34,211,238,.2);border-radius:5px;line-height:1.6;">
+            `;
 
-          html += `</div>`;
+            if (s.scene_complexity) {
+              html += `<div style="margin-bottom:3px;"><span style="color:#4a5c75;">Q1 Scene:</span> ${s.scene_complexity}</div>`;
+            }
+            if (s.object_stability) {
+              html += `<div style="margin-bottom:3px;"><span style="color:#4a5c75;">Q2 Stability:</span> ${s.object_stability}</div>`;
+            }
+            if (s.obstacles) {
+              html += `<div style="margin-bottom:3px;"><span style="color:#4a5c75;">Q3 Obstacles:</span> ${s.obstacles}</div>`;
+            }
+            if (s.confidence) {
+              html += `<div style="margin-bottom:3px;"><span style="color:#4a5c75;">Q5 Confidence:</span> ${s.confidence}</div>`;
+            }
+
+            html += `</div>`;
+          }
         }
       }
 
@@ -1578,7 +1589,7 @@
               active: false,
               steps: {
                 molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: data.latency_ms || 0, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y], object_type: data.object_type },
-                molmo2er: { state: 'done', elapsed_ms: 0, latency_ms: data.latency_ms || 0, approach_angle: data.approach_angle, scene_complexity: data.scene_complexity, object_stability: data.object_stability, obstacles: data.obstacles, confidence: data.confidence, decision: data.decision }
+                molmo2er: { state: 'done', elapsed_ms: 0, latency_ms: data.latency_ms || 0, decision: data.decision, approach_angle: data.approach_angle, scene_complexity: data.scene_complexity, object_stability: data.object_stability, obstacles: data.obstacles, confidence: data.confidence, go_no_go: data.go_no_go }
               }
             });
             if (data.depth_at_grasp_mm !== null && data.depth_at_grasp_mm !== undefined) {
