@@ -337,26 +337,6 @@ def index():
 # Test Image Routes
 # =============================================================================
 
-@app.route("/api/camera/frame", methods=["GET"])
-def camera_frame():
-    """Serve camera frame (from test image in dev mode)."""
-    if current_test_image:
-        img_path = current_test_image["path"]
-        with open(img_path, "rb") as f:
-            return Response(f.read(), mimetype="image/jpeg")
-    else:
-        return jsonify({"error": "No test image loaded"}), 404
-
-@app.route("/api/depth/frame", methods=["GET"])
-def depth_frame():
-    """Serve depth frame (from test image in dev mode, with CSS filter effect)."""
-    if current_test_image:
-        img_path = current_test_image["path"]
-        with open(img_path, "rb") as f:
-            return Response(f.read(), mimetype="image/jpeg")
-    else:
-        return jsonify({"error": "No test image loaded"}), 404
-
 @app.route("/api/test-image/list", methods=["GET"])
 def list_test_images():
     """List all available test images."""
