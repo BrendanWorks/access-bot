@@ -844,6 +844,14 @@ def inference_search():
 
         grasp_point = result.get("grasp_point")
 
+        # Read depth at grasp point immediately while depth subprocess is healthy
+        if grasp_point:
+            poll_camera_frames()
+            depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
+            if depth_at_grasp is not None:
+                inference_state["depth_at_grasp_mm"] = depth_at_grasp
+                print(f"[DEPTH] Read {depth_at_grasp}mm at grasp point ({grasp_point[0]:.0f}, {grasp_point[1]:.0f})")
+
         # If object not found, return early
         if result["decision"] == "NO_GO" and result["reason"] == "object_not_found":
             print(f"[INFERENCE] ✗ Object not found: {object_type}", flush=True)
