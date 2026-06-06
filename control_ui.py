@@ -796,9 +796,6 @@ def inference_search():
     try:
         print("\n[INFERENCE] Starting grasp reasoning pipeline...", flush=True)
 
-        if not current_test_image:
-            raise RuntimeError("No test image loaded")
-
         # Get object_type from request
         data = request.get_json() or {}
         object_type = data.get("object_type", "object")
@@ -806,13 +803,33 @@ def inference_search():
         if not object_type or object_type.strip() == "":
             raise RuntimeError("object_type is required")
 
-        print(f"[INFERENCE] Image: {current_test_image['name']}, Object: {object_type}", flush=True)
+        # Use live camera frame if test image not loaded
+        if not current_test_image:
+            poll_camera_frames()
+            if latest_frame is None:
+                raise RuntimeError("No test image loaded and no live camera frame available")
+
+            # Encode live frame to JPEG base64
+            import cv2
+            ret, buffer = cv2.imencode('.jpg', latest_frame)
+            if not ret:
+                raise RuntimeError("Failed to encode camera frame")
+
+            image_b64 = base64.b64encode(buffer.tobytes()).decode('utf-8')
+            active_image = {
+                "base64": image_b64,
+                "name": "live_frame"
+            }
+            print(f"[INFERENCE] Using live camera frame, Object: {object_type}", flush=True)
+        else:
+            active_image = current_test_image
+            print(f"[INFERENCE] Image: {current_test_image['name']}, Object: {object_type}", flush=True)
 
         # Initialize executor and run pipeline
         executor = GraspExecutor()
         overall_start = time.time()
 
-        result = executor.execute(current_test_image["base64"], object_type)
+        result = executor.execute(active_image["base64"], object_type)
 
         total_latency = result.get("latency_ms", 0)
 
