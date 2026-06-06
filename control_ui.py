@@ -168,9 +168,9 @@ def get_depth_at_point(pixel_x, pixel_y):
 
     try:
         depth_map = latest_depth_frame.depth_map  # uint16, values in mm
-        # Clamp to valid range
-        x = max(0, min(int(pixel_x), depth_map.shape[1] - 1))
-        y = max(0, min(int(pixel_y), depth_map.shape[0] - 1))
+        depth_h, depth_w = depth_map.shape[:2]
+        x = max(0, min(int(pixel_x * depth_w / 640), depth_w - 1))
+        y = max(0, min(int(pixel_y * depth_h / 480), depth_h - 1))
         depth_mm = int(depth_map[y, x])
         return depth_mm if depth_mm > 0 else None  # Return None for invalid/zero values
     except Exception as e:
@@ -862,8 +862,6 @@ def inference_search():
         depth_at_grasp = None
         if grasp_point:
             poll_camera_frames()  # Refresh depth frame to ensure latest data
-            print(f"[DEPTH_DEBUG] latest_depth_frame after poll: {latest_depth_frame}")
-            print(f"[DEPTH_DEBUG] concurrent_capture: {concurrent_capture}")
             depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
             if depth_at_grasp is not None:
                 inference_state["depth_at_grasp_mm"] = depth_at_grasp
