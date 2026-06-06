@@ -868,7 +868,7 @@ def inference_search():
         return jsonify({
             "status": "success",
             "stage": "SCAN",
-            "image": current_test_image["name"],
+            "image": current_test_image["name"] if current_test_image else "live_frame",
             "object_type": object_type,
             "decision": result.get("decision"),
             "reason": result.get("reason"),
