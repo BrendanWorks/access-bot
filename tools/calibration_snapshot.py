@@ -49,6 +49,9 @@ def grab_pair(cap, timeout_s=15.0):
 
 
 def main():
+    SHIFT_X = 0   # positive = shift depth edges right
+    SHIFT_Y = 0   # positive = shift depth edges down
+
     print(f"[calib] Using depth wrapper: {DEPTH_WRAPPER}")
     cap = ConcurrentCapture(DEPTH_WRAPPER)
     try:
@@ -90,12 +93,23 @@ def main():
     depth_8u = np.clip((depth_scaled_raw.astype(np.int32) - dmin) * 255 / span, 0, 255).astype(np.uint8)
     depth_8u[depth_scaled_raw == 0] = 0  # keep invalid pixels black
 
-    # --- Sobel magnitude edges on the scaled depth ---
-    sobelx = cv2.Sobel(depth_8u, cv2.CV_64F, 1, 0, ksize=3)
-    sobely = cv2.Sobel(depth_8u, cv2.CV_64F, 0, 1, ksize=3)
-    sobel_mag = np.sqrt(sobelx**2 + sobely**2)
-    sobel_mag = np.clip(sobel_mag, 0, 255).astype(np.uint8)
-    edges = (sobel_mag > 30).astype(np.uint8) * 255
+    # --- Morphological gradient edges on the scaled depth (dilate minus erode) ---
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+    dilated = cv2.dilate(depth_8u, kernel)
+    eroded = cv2.erode(depth_8u, kernel)
+    morph_grad = cv2.subtract(dilated, eroded)
+    edges = (morph_grad > 15).astype(np.uint8) * 255
+
+    # Strip the frame-border artifact (depth sensor invalid edges).
+    edges[:10, :] = 0
+    edges[-10:, :] = 0
+    edges[:, :10] = 0
+    edges[:, -10:] = 0
+
+    # Apply tunable RGB/depth alignment shift before overlaying.
+    if SHIFT_X != 0 or SHIFT_Y != 0:
+        edges = np.roll(edges, SHIFT_Y, axis=0)
+        edges = np.roll(edges, SHIFT_X, axis=1)
 
     # --- Composite: RGB | depth edges ---
     edges_bgr = cv2.cvtColor(edges, cv2.COLOR_GRAY2BGR)
