@@ -385,6 +385,13 @@ def start_capture_system(depth_wrapper_path: str) -> Tuple:
     if not rgb_cap.isOpened():
         raise RuntimeError(f"Failed to open RGB device at index {rgb_idx}")
 
+    rgb_cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+    rgb_cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+
+    actual_w = rgb_cap.get(cv2.CAP_PROP_FRAME_WIDTH)
+    actual_h = rgb_cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+    print(f"[RGB] Requested 1280x720, got {actual_w:.0f}x{actual_h:.0f}")
+
     # Start depth wrapper subprocess (unbuffered stdout for live data)
     try:
         depth_process = subprocess.Popen(
