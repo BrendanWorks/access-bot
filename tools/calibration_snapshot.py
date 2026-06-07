@@ -69,8 +69,15 @@ def main():
     rgb_out = rgb if (rgb.shape[1], rgb.shape[0]) == (RGB_W, RGB_H) \
         else cv2.resize(rgb, (RGB_W, RGB_H))
 
-    # --- Depth: scale up to RGB resolution (nearest keeps raw values crisp) ---
-    depth_scaled_raw = cv2.resize(depth, (RGB_W, RGB_H), interpolation=cv2.INTER_NEAREST)
+    # --- Depth: denoise then scale up to RGB resolution ---
+    # Bilateral filter on the raw 160x120 depth (float32 for filtering, back to
+    # uint16) to smooth sensor noise while preserving depth discontinuities.
+    depth_float = depth.astype(np.float32)
+    depth_filtered = cv2.bilateralFilter(depth_float, d=5, sigmaColor=50, sigmaSpace=5)
+    depth_denoised = depth_filtered.astype(np.uint16)
+
+    # Upscale with linear interpolation for smoother gradients.
+    depth_scaled_raw = cv2.resize(depth_denoised, (RGB_W, RGB_H), interpolation=cv2.INTER_LINEAR)
 
     # Normalize to 8-bit for visualization + edge detection. Ignore zeros
     # (invalid/no-return pixels) when computing the range so the gradient is useful.
@@ -83,8 +90,12 @@ def main():
     depth_8u = np.clip((depth_scaled_raw.astype(np.int32) - dmin) * 255 / span, 0, 255).astype(np.uint8)
     depth_8u[depth_scaled_raw == 0] = 0  # keep invalid pixels black
 
-    # --- Canny edges on the scaled depth ---
-    edges = cv2.Canny(depth_8u, 50, 150)
+    # --- Sobel magnitude edges on the scaled depth ---
+    sobelx = cv2.Sobel(depth_8u, cv2.CV_64F, 1, 0, ksize=3)
+    sobely = cv2.Sobel(depth_8u, cv2.CV_64F, 0, 1, ksize=3)
+    sobel_mag = np.sqrt(sobelx**2 + sobely**2)
+    sobel_mag = np.clip(sobel_mag, 0, 255).astype(np.uint8)
+    edges = (sobel_mag > 30).astype(np.uint8) * 255
 
     # --- Composite: RGB | depth edges ---
     edges_bgr = cv2.cvtColor(edges, cv2.COLOR_GRAY2BGR)
