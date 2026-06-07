@@ -373,6 +373,11 @@
         onmouseout="this.style.background='rgba(34,211,238,.08)';this.style.boxShadow='none'">
         🔤 TEXT
       </button>
+      <button id="depth-toggle" onclick="toggleDepthOverlay()" style="font-size:11px;font-weight:600;cursor:pointer;border:1px solid rgba(34,197,94,.4);background:rgba(34,197,94,.08);padding:6px 12px;border-radius:7px;color:#86efac;display:flex;align-items:center;gap:6px;transition:all .2s ease;"
+        onmouseover="this.style.background='rgba(34,197,94,.15)';this.style.boxShadow='0 0 12px rgba(34,197,94,.3)'"
+        onmouseout="if(!this.classList.contains('depth-enabled')){this.style.background='rgba(34,197,94,.08)';this.style.boxShadow='none'}">
+        ▦ DEPTH
+      </button>
       <div style="width:1px;height:20px;background:var(--border);"></div>
       <div style="width:1px;height:20px;background:var(--border);"></div>
       <button class="ab-stop" style="width:44px;height:44px;border-radius:50%;padding:0;border:2px solid rgba(255,255,255,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:9px;font-weight:800;letter-spacing:0.1em;color:#fff;cursor:pointer;flex-shrink:0;" onclick="emergencyStop()">
@@ -1044,6 +1049,27 @@
         }
       })
       .catch(e => console.log('[VOICE] Status check failed:', e));
+
+    // ── Depth Overlay Toggle ──
+    function toggleDepthOverlay() {
+      const btn = document.getElementById('depth-toggle');
+      fetch('/api/overlay/toggle', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+          if (data.enabled) {
+            btn.classList.add('depth-enabled');
+            btn.style.background = 'rgba(34,197,94,.25)';
+            btn.style.boxShadow = '0 0 12px rgba(34,197,94,.4)';
+            console.log('[DEPTH] Overlay enabled');
+          } else {
+            btn.classList.remove('depth-enabled');
+            btn.style.background = 'rgba(34,197,94,.08)';
+            btn.style.boxShadow = 'none';
+            console.log('[DEPTH] Overlay disabled');
+          }
+        })
+        .catch(e => console.error('[DEPTH] Toggle failed:', e));
+    }
 
     // ── Large Text Toggle ──
     function toggleLargeText() {

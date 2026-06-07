@@ -681,6 +681,7 @@ class ConcurrentCapture:
         self.depth_reader = None
         self.frame_id = 0
         self.start_time = time.time()
+        self.depth_overlay_enabled = False
 
         try:
             self.rgb_cap, self.depth_process, self.depth_queue, self.rgb_device_index, self.depth_reader = \
@@ -718,6 +719,33 @@ class ConcurrentCapture:
             logger.debug(f"[get_frames] ⚠️  No depth frame to wrap")
 
         return color, depth_frame
+
+    def apply_depth_overlay(self, frame, depth_frame):
+        """Burn depth contour edges onto the RGB frame as white lines when
+        depth_overlay_enabled is set. Operates on a copy so the shared live
+        frame (used for inference) is never modified. Returns the frame to encode."""
+        if not self.depth_overlay_enabled or frame is None or depth_frame is None:
+            return frame
+
+        latest_depth = depth_frame.depth_map
+        frame = frame.copy()
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+        depth_float = latest_depth.astype(np.float32)
+        depth_filtered = cv2.bilateralFilter(depth_float, d=5, sigmaColor=50, sigmaSpace=5)
+        depth_denoised = depth_filtered.astype(np.uint16)
+        depth_scaled = cv2.resize(depth_denoised, (1280, 720), interpolation=cv2.INTER_LINEAR)
+        valid = depth_scaled[depth_scaled > 0]
+        if valid.size:
+            dmin, dmax = int(valid.min()), int(valid.max())
+            span = max(dmax - dmin, 1)
+            depth_8u = np.clip((depth_scaled.astype(np.int32) - dmin) * 255 / span, 0, 255).astype(np.uint8)
+            depth_8u[depth_scaled == 0] = 0
+            dilated = cv2.dilate(depth_8u, kernel)
+            eroded = cv2.erode(depth_8u, kernel)
+            edges = (cv2.subtract(dilated, eroded) > 15).astype(np.uint8) * 255
+            edges[:20, :] = 0; edges[-20:, :] = 0; edges[:, :20] = 0; edges[:, -20:] = 0
+            frame[edges > 0] = [255, 255, 255]
+        return frame
 
     def get_diagnostics(self) -> dict:
         """Return diagnostic state of depth reader thread."""

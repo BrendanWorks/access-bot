@@ -1025,13 +1025,27 @@ def get_camera_frame():
 
     try:
         import cv2
-        ret, buffer = cv2.imencode('.jpg', latest_frame)
+        frame = latest_frame
+        if concurrent_capture is not None:
+            frame = concurrent_capture.apply_depth_overlay(latest_frame, latest_depth_frame)
+        ret, buffer = cv2.imencode('.jpg', frame)
         if not ret:
             return jsonify({"error": "Encode failed"}), 500
         return Response(buffer.tobytes(), mimetype="image/jpeg")
     except Exception as e:
         print(f"⚠ Frame capture error: {e}")
         return jsonify({"error": f"Frame capture failed: {e}"}), 500
+
+
+@app.route("/api/overlay/toggle", methods=["POST"])
+def overlay_toggle():
+    """Toggle the depth contour overlay on the RGB camera feed."""
+    global concurrent_capture
+    if concurrent_capture is None:
+        return jsonify({"error": "Camera not available", "enabled": False}), 503
+    concurrent_capture.depth_overlay_enabled = not concurrent_capture.depth_overlay_enabled
+    print(f"[OVERLAY] Depth overlay {'enabled' if concurrent_capture.depth_overlay_enabled else 'disabled'}")
+    return jsonify({"enabled": concurrent_capture.depth_overlay_enabled})
 
 
 @app.route("/api/depth/frame", methods=["GET"])
