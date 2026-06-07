@@ -90,13 +90,18 @@ def main():
     edges_bgr = cv2.cvtColor(edges, cv2.COLOR_GRAY2BGR)
     composite = cv2.hconcat([rgb_out, edges_bgr])
 
+    # --- Overlay: depth edges burned onto the RGB as red lines (BGR red = 0,0,255) ---
+    overlay = rgb_out.copy()
+    overlay[edges > 0] = (0, 0, 255)
+
     out = lambda name: os.path.join(THIS_DIR, name)
     cv2.imwrite(out("rgb.png"), rgb_out)
     cv2.imwrite(out("depth_scaled.png"), depth_8u)
     cv2.imwrite(out("depth_edges.png"), edges)
     cv2.imwrite(out("composite.png"), composite)
+    cv2.imwrite(out("overlay.png"), overlay)
 
-    print("[calib] Wrote rgb.png, depth_scaled.png, depth_edges.png, composite.png")
+    print("[calib] Wrote rgb.png, depth_scaled.png, depth_edges.png, composite.png, overlay.png")
 
 
 if __name__ == "__main__":
