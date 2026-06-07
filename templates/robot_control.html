@@ -917,7 +917,7 @@
           rx="4" fill="rgba(0,0,0,.72)"/>
         <text x="${cx + R_DOT + 12}" y="${cy + 4}" font-size="13"
           fill="#ffffff" font-family="monospace" font-weight="bold">
-          ${graspState.tgtRangeMm || 'measuring...'}
+          ${graspState.tgtRangeMm ? graspState.tgtRangeMm + 'mm' : 'measuring...'}
         </text>
       `;
 
