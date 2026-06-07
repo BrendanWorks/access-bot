@@ -654,6 +654,14 @@
       }
       tgtLastValue = mm;
       tgtLastTime = now;
+
+      // Keep the depth-viz reticle label in sync with the live range value.
+      // updateGraspOverlay may have captured tgtRangeMm before depth arrived,
+      // so push the current value through whenever a reticle is active.
+      if (graspState.cxPct !== null && graspState.cyPct !== null) {
+        graspState.tgtRangeMm = String(mm);
+        updateDepthReticle();
+      }
     }
 
     function drawTapeGauge(centerMm) {
