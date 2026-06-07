@@ -49,8 +49,8 @@ def grab_pair(cap, timeout_s=15.0):
 
 
 def main():
-    SHIFT_X = 20   # positive = shift depth edges right
-    SHIFT_Y = 30   # positive = shift depth edges down
+    SHIFT_X = 0   # positive = shift depth edges right
+    SHIFT_Y = 0   # positive = shift depth edges down
 
     print(f"[calib] Using depth wrapper: {DEPTH_WRAPPER}")
     cap = ConcurrentCapture(DEPTH_WRAPPER)
