@@ -1358,7 +1358,7 @@
       const summaryEl = document.getElementById('grasp-summary');
 
       // Format the summary line
-      const obstacleText = (obstacles && obstacles.toLowerCase() !== 'none' && obstacles !== '')
+      const obstacleText = (obstacles && String(obstacles).toLowerCase() !== 'none' && obstacles !== '')
         ? obstacles.replace(/\.$/, '') // Remove trailing period if present
         : 'No obstacles';
 
