@@ -578,6 +578,8 @@
       <div style="font-size:10px;color:var(--text-muted);">
         Wifi: {{ system.wifi_ssid }} <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};font-weight:600;">{{ system.wifi_strength }}%</span>
       </div>
+      <!-- Git commit hash -->
+      <div style="font-size:7px;color:#3a4c65;letter-spacing:0.5px;">{{ git_hash }}</div>
       <!-- Footer text -->
       <span style="font-size:8px;color:var(--text-muted);">● AI2 · AccessBot v2.1</span>
     </div>

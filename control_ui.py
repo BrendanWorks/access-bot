@@ -15,6 +15,7 @@ Then: Open http://localhost:5002 in your browser
 
 import os
 import glob
+import subprocess
 from pathlib import Path
 
 # Set Modal endpoints if not already set
@@ -331,6 +332,21 @@ STATUS_MESSAGES = [
 current_message_index = 0
 
 # =============================================================================
+# Version/Build Info
+# =============================================================================
+
+def get_git_commit():
+    """Get current git commit hash (short, 7 chars)."""
+    try:
+        return subprocess.check_output(
+            ['git', 'rev-parse', '--short', 'HEAD'],
+            cwd=os.path.dirname(__file__)
+        ).decode().strip()
+    except Exception as e:
+        print(f"[VERSION] Could not get git commit: {e}")
+        return "unknown"
+
+# =============================================================================
 # Flask Routes
 # =============================================================================
 
@@ -350,6 +366,7 @@ def index():
         progress      = get_inference_progress(),
         camera_url    = "/api/camera/frame",
         depth_url     = "/api/depth/frame",
+        git_hash      = get_git_commit(),
     )
 
 # =============================================================================
