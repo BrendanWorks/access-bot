@@ -36,7 +36,11 @@
       0%,100%{ box-shadow: 0 0 10px rgba(34,211,238,.15); }
       50%    { box-shadow: 0 0 22px rgba(34,211,238,.35); }
     }
-    @keyframes step-shimmer{ 0%{left:-100%} 100%{left:200%} }
+    @keyframes snake-border-travel {
+      0%   { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes progress-pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
     @keyframes detect-ready{
       0%,100%{ box-shadow: 0 0 20px rgba(34,197,94,.3); }
       50%    { box-shadow: 0 0 40px rgba(34,197,94,.55); }
@@ -77,9 +81,10 @@
     .ab-step.running { background:rgba(34,211,238,.08); color:var(--cyan);  border:1px solid rgba(34,211,238,.5);
                        animation: step-pulse 1.8s infinite; }
     .ab-step.running::after {
-      content:''; position:absolute; top:0; left:-100%; width:60%; height:100%;
-      background:linear-gradient(90deg,transparent,rgba(34,211,238,.15),transparent);
-      animation: step-shimmer 1.8s infinite;
+      content:''; position:absolute; inset:-2px; border-radius:9px;
+      background: conic-gradient(from 0deg, #22d3ee 0deg, #22d3ee 30deg, transparent 60deg, transparent 360deg);
+      animation: snake-border-travel 3s linear infinite;
+      pointer-events: none;
     }
     .ab-step.pending { background:rgba(255,255,255,.03); color:var(--text-muted); border:1px solid var(--border); }
 
@@ -1173,7 +1178,12 @@
         const s = steps.molmopoint;
         const color = s.state === 'done' ? '#22c55e' : s.state === 'running' ? '#22d3ee' : '#4a5c75';
         const dotColor = s.state === 'done' ? '#22c55e' : s.state === 'running' ? '#22d3ee' : '#4a5c75';
-        const latency = s.latency_ms !== null ? formatLatency(s.latency_ms) : (s.state === 'running' ? formatLatency(s.elapsed_ms) : null);
+        let timerDisplay = '';
+        if (s.state === 'running' && s.elapsed_ms !== null) {
+          timerDisplay = `<span style="font-size:10px;font-weight:700;color:#22d3ee;">${Math.floor(s.elapsed_ms / 1000)}s</span>`;
+        } else if (s.state === 'done' && s.latency_ms !== null) {
+          timerDisplay = `<span style="font-size:9px;opacity:.7;">${formatLatency(s.latency_ms)}</span>`;
+        }
 
         html += `
           <div class="ab-step ${s.state}">
@@ -1181,7 +1191,7 @@
               background:${dotColor};${s.state === 'running' ? 'box-shadow:0 0 6px #22d3ee;' : ''}"></span>
             ${s.state === 'running' ? '<div class="ab-spinner"></div>' : ''}
             <span>MolmoPoint</span>
-            ${latency ? `<span style="font-size:9px;opacity:.7;">${latency}</span>` : ''}
+            ${timerDisplay}
           </div>
         `;
       }
@@ -1202,7 +1212,12 @@
         const s = steps.molmo2er;
         const color = s.state === 'done' ? '#22c55e' : s.state === 'running' ? '#22d3ee' : '#4a5c75';
         const dotColor = s.state === 'done' ? '#22c55e' : s.state === 'running' ? '#22d3ee' : '#4a5c75';
-        const latency = s.latency_ms !== null ? formatLatency(s.latency_ms) : (s.state === 'running' ? formatLatency(s.elapsed_ms) : null);
+        let timerDisplay = '';
+        if (s.state === 'running' && s.elapsed_ms !== null) {
+          timerDisplay = `<span style="font-size:10px;font-weight:700;color:#22d3ee;">${Math.floor(s.elapsed_ms / 1000)}s</span>`;
+        } else if (s.state === 'done' && s.latency_ms !== null) {
+          timerDisplay = `<span style="font-size:9px;opacity:.7;">${formatLatency(s.latency_ms)}</span>`;
+        }
 
         html += `
           <div class="ab-step ${s.state}">
@@ -1210,7 +1225,7 @@
               background:${dotColor};${s.state === 'running' ? 'box-shadow:0 0 6px #22d3ee;' : ''}"></span>
             ${s.state === 'running' ? '<div class="ab-spinner"></div>' : ''}
             <span>Molmo2-ER</span>
-            ${latency ? `<span style="font-size:9px;opacity:.7;">${latency}</span>` : ''}
+            ${timerDisplay}
           </div>
         `;
       }
@@ -1578,8 +1593,10 @@
 
       // Start polling immediately and show status
       if (inferencePollingInterval) clearInterval(inferencePollingInterval);
-      document.getElementById('pipeline-status').textContent = 'IN PROGRESS';
-      document.getElementById('pipeline-status').style.color = '#22d3ee';
+      const statusEl = document.getElementById('pipeline-status');
+      statusEl.textContent = 'IN PROGRESS';
+      statusEl.style.color = '#22d3ee';
+      statusEl.style.animation = 'progress-pulse 2.5s ease-in-out infinite';
       inferencePollingInterval = setInterval(pollInferenceState, 500);
 
       try {
@@ -1631,8 +1648,10 @@
               updateTgtRange(data.depth_at_grasp_mm);
             }
             // Update status to COMPLETE
-            document.getElementById('pipeline-status').textContent = 'COMPLETE';
-            document.getElementById('pipeline-status').style.color = '#22c55e';
+            const statusEl = document.getElementById('pipeline-status');
+            statusEl.textContent = 'COMPLETE';
+            statusEl.style.color = '#22c55e';
+            statusEl.style.animation = 'none';
           } else {
             // Object not found - show "Not found" and stop inference pipeline
             console.log('[API] Object not found - stopping inference pipeline');
@@ -1646,7 +1665,9 @@
             updateHeaderSteps({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
             updateAIStepsPanel({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: null, object_type: data.object_type }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
             // Clear status on not found
-            document.getElementById('pipeline-status').textContent = '';
+            const statusEl = document.getElementById('pipeline-status');
+            statusEl.textContent = '';
+            statusEl.style.animation = 'none';
           }
         } else if (data.status === 'grasp_planning_failed') {
           // Grasp planning failed - keep reticle visible (object was found), just mark Molmo2-ER as failed
@@ -1691,8 +1712,10 @@
             updateTgtRange(data.depth_at_grasp_mm);
           }
           // Update status to COMPLETE for grasp planning failure
-          document.getElementById('pipeline-status').textContent = 'COMPLETE';
-          document.getElementById('pipeline-status').style.color = '#22c55e';
+          const statusEl = document.getElementById('pipeline-status');
+          statusEl.textContent = 'COMPLETE';
+          statusEl.style.color = '#22c55e';
+          statusEl.style.animation = 'none';
         } else {
           console.error('[API] Search failed:', data.message);
         }
@@ -1715,7 +1738,9 @@
         // Clear UI elements
         document.getElementById('ai-steps').innerHTML = '';
         document.getElementById('grasp-svg').innerHTML = '';
-        document.getElementById('pipeline-status').textContent = '';
+        const statusEl = document.getElementById('pipeline-status');
+        statusEl.textContent = '';
+        statusEl.style.animation = 'none';
 
         // Reset grasp panel
         document.getElementById('grasp-summary').textContent = 'Ready for grasp analysis...';
