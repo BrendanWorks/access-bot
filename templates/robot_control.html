@@ -1546,12 +1546,58 @@
             clearInterval(inferencePollingInterval);
             inferencePollingInterval = null;
           }
-          // Final update
+
+          // Final update with UI completion logic
           updateHeaderSteps(state);
           updateAIStepsPanel(state);
           if (state.depth_at_grasp_mm !== null && state.depth_at_grasp_mm !== undefined) {
             updateTgtRange(state.depth_at_grasp_mm);
           }
+
+          // Handle final state based on inference results
+          const molmopoint = state.steps?.molmopoint || {};
+          const molmo2er = state.steps?.molmo2er || {};
+
+          // Object found - show reticle and update grasp visualization
+          if (molmopoint.grasp_point && molmopoint.grasp_point[0] !== null && molmopoint.grasp_point[1] !== null) {
+            const img = document.getElementById('camera-feed');
+            const imgWidth = img.naturalWidth || 1280;
+            const imgHeight = img.naturalHeight || 960;
+
+            const cx = (molmopoint.grasp_point[0] / imgWidth) * 100;
+            const cy = (molmopoint.grasp_point[1] / imgHeight) * 100;
+
+            console.log(`[Polling] Found at ${cx.toFixed(1)}%, ${cy.toFixed(1)}%`);
+
+            // Show reticle (false = success, not failure)
+            updateGraspOverlay(cx, cy, molmopoint.object_type || 'object', false);
+
+            // If Molmo2-ER completed with grasp planning, update diagram and summary
+            if (molmo2er.state === 'done' && molmo2er.approach_angle !== null) {
+              updateGraspSummary(
+                molmopoint.object_type || 'object',
+                molmo2er.approach_angle,
+                molmo2er.scene_complexity,
+                molmo2er.obstacles
+              );
+            } else if (molmo2er.state === 'failed') {
+              // Grasp planning failed - show failure message in diagram
+              const summaryEl = document.getElementById('grasp-summary');
+              summaryEl.textContent = 'Grasp planning failed';
+              const svg = document.getElementById('grasp-diagram');
+              svg.innerHTML = `<text x="80" y="80" text-anchor="middle" dominant-baseline="middle" font-size="11" fill="#f87171" font-family="monospace">Failed</text>`;
+            }
+          } else {
+            // Object not found
+            console.log('[Polling] Object not found');
+            updateGraspOverlay(null, null, molmopoint.object_type || 'object', true);
+          }
+
+          // Update status to COMPLETE
+          const statusEl = document.getElementById('pipeline-status');
+          statusEl.textContent = 'COMPLETE';
+          statusEl.style.color = '#22c55e';
+          statusEl.style.animation = 'none';
         }
       } catch (err) {
         console.error('[Polling] Error fetching inference state:', err);
@@ -1588,119 +1634,8 @@
           body: JSON.stringify({ object_type: objectType })
         });
         const data = await resp.json();
-        console.log('[API] Search result:', data);
-
-        if (data.status === 'success') {
-          // Check if object was found (grasp_point is not null)
-          if (data.grasp_pixel_x !== null && data.grasp_pixel_y !== null) {
-            // Object found - show reticle
-            const img = document.getElementById('camera-feed');
-            const imgWidth = img.naturalWidth || 1280;
-            const imgHeight = img.naturalHeight || 960;
-
-            const cx = (data.grasp_pixel_x / imgWidth) * 100;
-            const cy = (data.grasp_pixel_y / imgHeight) * 100;
-
-            console.log(`[API] Found at ${cx.toFixed(1)}%, ${cy.toFixed(1)}%`);
-            updateGraspOverlay(cx, cy, data.object_type, false);
-
-            // Update grasp diagram and summary
-            updateGraspSummary(data.object_type, data.approach_angle, data.scene_complexity, data.obstacles);
-
-            // Stop polling and update header/panel to show completion
-            if (inferencePollingInterval) {
-              clearInterval(inferencePollingInterval);
-              inferencePollingInterval = null;
-            }
-            updateHeaderSteps({
-              active: false,
-              steps: {
-                molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: data.latency_ms || 0 },
-                molmo2er: { state: 'done', elapsed_ms: 0, latency_ms: data.latency_ms || 0 }
-              }
-            });
-            updateAIStepsPanel({
-              active: false,
-              steps: {
-                molmopoint: { state: 'done', elapsed_ms: 0, latency_ms: data.latency_ms || 0, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y], object_type: data.object_type },
-                molmo2er: { state: 'done', elapsed_ms: 0, latency_ms: data.latency_ms || 0, decision: data.decision, approach_angle: data.approach_angle, scene_complexity: data.scene_complexity, object_stability: data.object_stability, obstacles: data.obstacles, confidence: data.confidence, go_no_go: data.go_no_go }
-              }
-            });
-            if (data.depth_at_grasp_mm !== null && data.depth_at_grasp_mm !== undefined) {
-              updateTgtRange(data.depth_at_grasp_mm);
-            }
-            // Update status to COMPLETE
-            const statusEl = document.getElementById('pipeline-status');
-            statusEl.textContent = 'COMPLETE';
-            statusEl.style.color = '#22c55e';
-            statusEl.style.animation = 'none';
-          } else {
-            // Object not found - show "Not found" and stop inference pipeline
-            console.log('[API] Object not found - stopping inference pipeline');
-            updateGraspOverlay(null, null, data.object_type, true);
-
-            // Stop polling and clear inference display
-            if (inferencePollingInterval) {
-              clearInterval(inferencePollingInterval);
-              inferencePollingInterval = null;
-            }
-            updateHeaderSteps({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
-            updateAIStepsPanel({ active: false, steps: { molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: null, object_type: data.object_type }, molmo2er: { state: 'pending', elapsed_ms: 0, latency_ms: null } } });
-            // Clear status on not found
-            const statusEl = document.getElementById('pipeline-status');
-            statusEl.textContent = '';
-            statusEl.style.animation = 'none';
-          }
-        } else if (data.status === 'grasp_planning_failed') {
-          // Grasp planning failed - keep reticle visible (object was found), just mark Molmo2-ER as failed
-          console.log('[API] Grasp planning failed - keeping reticle visible');
-
-          // Show reticle even though grasp planning failed
-          if (data.grasp_pixel_x !== null && data.grasp_pixel_y !== null) {
-            const img = document.getElementById('camera-feed');
-            const imgWidth = img.naturalWidth || 1280;
-            const imgHeight = img.naturalHeight || 960;
-            const cx = (data.grasp_pixel_x / imgWidth) * 100;
-            const cy = (data.grasp_pixel_y / imgHeight) * 100;
-            updateGraspOverlay(cx, cy, data.object_type, false);
-          }
-
-          // Clear grasp diagram on failure
-          const summaryEl = document.getElementById('grasp-summary');
-          summaryEl.textContent = 'Grasp planning failed';
-          const svg = document.getElementById('grasp-diagram');
-          svg.innerHTML = `<text x="80" y="80" text-anchor="middle" dominant-baseline="middle" font-size="11" fill="#f87171" font-family="monospace">Failed</text>`;
-
-          // Stop polling and update display
-          if (inferencePollingInterval) {
-            clearInterval(inferencePollingInterval);
-            inferencePollingInterval = null;
-          }
-          updateHeaderSteps({
-            active: false,
-            steps: {
-              molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms },
-              molmo2er: { state: 'failed', elapsed_ms: data.latency_molmo2er_ms || 0, latency_ms: data.latency_molmo2er_ms }
-            }
-          });
-          updateAIStepsPanel({
-            active: false,
-            steps: {
-              molmopoint: { state: 'done', elapsed_ms: data.latency_molmopoint_ms || 0, latency_ms: data.latency_molmopoint_ms, grasp_point: [data.grasp_pixel_x, data.grasp_pixel_y], object_type: data.object_type },
-              molmo2er: { state: 'failed', elapsed_ms: data.latency_molmo2er_ms || 0, latency_ms: data.latency_molmo2er_ms, error: data.message }
-            }
-          });
-          if (data.depth_at_grasp_mm !== null && data.depth_at_grasp_mm !== undefined) {
-            updateTgtRange(data.depth_at_grasp_mm);
-          }
-          // Update status to COMPLETE for grasp planning failure
-          const statusEl = document.getElementById('pipeline-status');
-          statusEl.textContent = 'COMPLETE';
-          statusEl.style.color = '#22c55e';
-          statusEl.style.animation = 'none';
-        } else {
-          console.error('[API] Search failed:', data.message);
-        }
+        console.log('[API] Search started:', data);
+        // Polling handles all UI updates when inference completes
       } catch (err) {
         console.error('[API] Search error:', err);
       }
