@@ -344,11 +344,17 @@ class GraspExecutor:
         if result["decision"] == "GO":
             # Attempt grasp at result["grasp_point"]
             ...
+
+    Args:
+        inference_state: Optional dict to track live state during execution (for UI polling).
+                        If provided, will be updated with step state and timing info.
     """
 
-    def __init__(self):
+    def __init__(self, inference_state=None):
         self.start_time = None
         self.vqa_questions = None
+        self.inference_state = inference_state
+        self.molmopoint_start = None
 
     def execute(self, image_b64: str, object_type: str) -> dict:
         """Execute full grasp reasoning pipeline.
@@ -371,7 +377,20 @@ class GraspExecutor:
         # ====================================================================
 
         print(f"[grasp] Stage 1: MolmoPoint localization...", flush=True)
+        self.molmopoint_start = time.time()
         mp_success, grasp_x, grasp_y, mp_data, img_width, img_height = call_molmopoint(image_b64, object_type)
+
+        # Update inference state at MolmoPoint completion
+        if self.inference_state is not None:
+            if mp_success:
+                molmopoint_latency = int((time.time() - self.molmopoint_start) * 1000)
+                self.inference_state["steps"]["molmopoint"]["state"] = "done"
+                self.inference_state["steps"]["molmopoint"]["latency_ms"] = molmopoint_latency
+                self.inference_state["steps"]["molmopoint"]["grasp_point"] = [grasp_x, grasp_y]
+            else:
+                molmopoint_latency = int((time.time() - self.molmopoint_start) * 1000)
+                self.inference_state["steps"]["molmopoint"]["state"] = "done"
+                self.inference_state["steps"]["molmopoint"]["latency_ms"] = molmopoint_latency
 
         if not mp_success:
             print(f"[grasp] MolmoPoint: No object found", flush=True)
@@ -398,10 +417,15 @@ class GraspExecutor:
         print(f"[grasp] Approach Angle: {approach_angle:.1f}°", flush=True)
 
         # ====================================================================
-        # Stage 2: VQA Questions
+        # Stage 2: VQA Questions (Molmo2-ER)
         # ====================================================================
 
         print(f"[grasp] Stage 2: VQA reasoning...", flush=True)
+
+        # Update inference state: Molmo2-ER now running
+        if self.inference_state is not None:
+            self.inference_state["steps"]["molmo2er"]["state"] = "running"
+            self.inference_state["steps"]["molmo2er"]["start_time"] = time.time()
 
         vqa_results = {}
         for q in self.vqa_questions:

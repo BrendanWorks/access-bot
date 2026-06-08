@@ -231,12 +231,14 @@ inference_state = {
     "steps": {
         "molmopoint": {
             "state": "pending",  # pending, running, done, error
+            "start_time": None,  # Timestamp when step started (for live elapsed_ms)
             "elapsed_ms": 0,
             "latency_ms": None,
             "grasp_point": None
         },
         "molmo2er": {
             "state": "pending",
+            "start_time": None,  # Timestamp when step started (for live elapsed_ms)
             "elapsed_ms": 0,
             "latency_ms": None,
             "approach_angle": None,
@@ -416,11 +418,20 @@ def get_status():
 def get_inference_state():
     """Return current inference progress for real-time UI updates."""
     global inference_state
+    import copy
+
+    # Deep copy to avoid mutating original state
+    response_state = copy.deepcopy(inference_state)
+
+    # Compute live elapsed_ms for any running step
+    for step_name in ["molmopoint", "molmo2er"]:
+        step = response_state.get("steps", {}).get(step_name, {})
+        if step.get("state") == "running" and step.get("start_time") is not None:
+            step["elapsed_ms"] = int((time.time() - step["start_time"]) * 1000)
 
     # Update depth reading at grasp point if we have a valid grasp point
-    response_state = inference_state.copy()
-    if inference_state.get("steps", {}).get("molmopoint", {}).get("grasp_point") is not None:
-        grasp_point = inference_state["steps"]["molmopoint"]["grasp_point"]
+    if response_state.get("steps", {}).get("molmopoint", {}).get("grasp_point") is not None:
+        grasp_point = response_state["steps"]["molmopoint"]["grasp_point"]
         depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
         if depth_at_grasp is not None:
             response_state["depth_at_grasp_mm"] = depth_at_grasp
@@ -781,83 +792,45 @@ def start_autonomy():
         }), 500
 
 # =============================================================================
-# Inference Control Endpoints (Search, Retrieve, Reset)
+# Inference Pipeline Background Thread
 # =============================================================================
 
-@app.route("/api/inference/search", methods=["POST"])
-def inference_search():
-    """Run grasp reasoning pipeline: MolmoPoint + VQA → Decision."""
-    global current_test_image, inference_state
+def _run_inference_pipeline(image_b64, object_type, image_name):
+    """Run inference pipeline in background thread.
 
-    # Reset state
-    inference_state = {
-        "active": True,
-        "current_step": "molmo2er",
-        "steps": {
-            "molmopoint": {
-                "state": "pending",
-                "elapsed_ms": 0,
-                "latency_ms": None,
-                "grasp_point": None
-            },
-            "molmo2er": {
-                "state": "pending",
-                "elapsed_ms": 0,
-                "latency_ms": None,
-                "decision": None
-            }
-        },
-        "error": None
-    }
+    Updates inference_state in real-time as each stage progresses.
+    Sets MolmoPoint→running, then Molmo2-ER→running, finally both→done.
+    """
+    global inference_state, concurrent_capture, latest_depth_frame, latest_frame
 
     try:
-        print("\n[INFERENCE] Starting grasp reasoning pipeline...", flush=True)
+        print("\n[INFERENCE-BG] Starting grasp reasoning pipeline...", flush=True)
 
-        # Get object_type from request
-        data = request.get_json() or {}
-        object_type = data.get("object_type", "object")
+        # MolmoPoint stage
+        print(f"[INFERENCE-BG] Stage 1: MolmoPoint localization...", flush=True)
+        inference_state["steps"]["molmopoint"]["state"] = "running"
+        inference_state["steps"]["molmopoint"]["start_time"] = time.time()
+        molmopoint_start = inference_state["steps"]["molmopoint"]["start_time"]
 
-        if not object_type or object_type.strip() == "":
-            raise RuntimeError("object_type is required")
+        # Initialize executor with inference_state reference
+        executor = GraspExecutor(inference_state=inference_state)
 
-        # Use live camera frame if test image not loaded
-        if not current_test_image:
-            poll_camera_frames()
-            if latest_frame is None:
-                raise RuntimeError("No test image loaded and no live camera frame available")
+        # Execute pipeline (this will update state at the transition point)
+        result = executor.execute(image_b64, object_type)
 
-            # Encode live frame to JPEG base64
-            import cv2
-            ret, buffer = cv2.imencode('.jpg', latest_frame)
-            if not ret:
-                raise RuntimeError("Failed to encode camera frame")
+        # Ensure MolmoPoint is marked done (in case executor didn't update it)
+        if inference_state["steps"]["molmopoint"]["state"] == "running":
+            inference_state["steps"]["molmopoint"]["state"] = "done"
+            molmopoint_latency = int((time.time() - molmopoint_start) * 1000)
+            inference_state["steps"]["molmopoint"]["latency_ms"] = molmopoint_latency
 
-            image_b64 = base64.b64encode(buffer.tobytes()).decode('utf-8')
-            active_image = {
-                "base64": image_b64,
-                "name": "live_frame"
-            }
-            print(f"[INFERENCE] Using live camera frame, Object: {object_type}", flush=True)
-        else:
-            active_image = current_test_image
-            print(f"[INFERENCE] Image: {current_test_image['name']}, Object: {object_type}", flush=True)
-
-        # Initialize executor and run pipeline
-        executor = GraspExecutor()
-        overall_start = time.time()
-
-        result = executor.execute(active_image["base64"], object_type)
+        # Mark Molmo2-ER done with final latency
+        if inference_state["steps"]["molmo2er"]["state"] == "running":
+            inference_state["steps"]["molmo2er"]["state"] = "done"
 
         total_latency = result.get("latency_ms", 0)
-
-        # Update inference state
-        inference_state["active"] = False
-        inference_state["steps"]["molmopoint"]["state"] = "done"
-        inference_state["steps"]["molmopoint"]["grasp_point"] = result.get("grasp_point")
-        inference_state["steps"]["molmopoint"]["latency_ms"] = total_latency
-        inference_state["steps"]["molmo2er"]["state"] = "done"
-        inference_state["steps"]["molmo2er"]["decision"] = result.get("decision")
-        inference_state["steps"]["molmo2er"]["latency_ms"] = total_latency
+        inference_state["steps"]["molmopoint"]["latency_ms"] = int(total_latency)
+        inference_state["steps"]["molmo2er"]["latency_ms"] = int(total_latency)
 
         grasp_point = result.get("grasp_point")
 
@@ -869,47 +842,115 @@ def inference_search():
                 inference_state["depth_at_grasp_mm"] = depth_at_grasp
                 print(f"[DEPTH] Read {depth_at_grasp}mm at grasp point ({grasp_point[0]:.0f}, {grasp_point[1]:.0f})")
 
-        # If object not found, return early
-        if result["decision"] == "NO_GO" and result["reason"] == "object_not_found":
-            print(f"[INFERENCE] ✗ Object not found: {object_type}", flush=True)
-            return jsonify({
-                "status": "object_not_found",
-                "decision": "NO_GO",
-                "reason": "object_not_found",
-                "object_type": object_type,
-                "message": f"Object not found: {object_type}",
-                "latency_ms": int(total_latency)
-            })
-
-        print(f"[INFERENCE] ✓ Pipeline complete: decision={result['decision']}", flush=True)
-
-        return jsonify({
-            "status": "success",
-            "stage": "SCAN",
-            "image": current_test_image["name"] if current_test_image else "live_frame",
-            "object_type": object_type,
-            "decision": result.get("decision"),
-            "reason": result.get("reason"),
-            "grasp_pixel_x": grasp_point[0] if grasp_point else None,
-            "grasp_pixel_y": grasp_point[1] if grasp_point else None,
-            "approach_angle": result.get("approach_angle"),
-            "scene_complexity": result.get("scene_complexity", {}).get("value") if result.get("scene_complexity") else None,
-            "object_stability": result.get("object_stability", {}).get("value") if result.get("object_stability") else None,
-            "obstacles": result.get("obstacles", {}).get("value") if result.get("obstacles") else None,
-            "confidence": result.get("confidence", {}).get("value") if result.get("confidence") else None,
-            "go_no_go": result.get("go_no_go", {}).get("value") if result.get("go_no_go") else None,
-            "depth_at_grasp_mm": depth_at_grasp,
-            "latency_ms": int(total_latency),
-            "message": f"Decision: {result.get('decision')}"
-        })
+        # Update final state
+        inference_state["active"] = False
+        print(f"[INFERENCE-BG] ✓ Pipeline complete: decision={result['decision']}", flush=True)
 
     except Exception as e:
-        print(f"[INFERENCE] ✗ Error: {e}", flush=True)
+        print(f"[INFERENCE-BG] ✗ Error: {e}", flush=True)
         import traceback
         traceback.print_exc()
 
         inference_state["active"] = False
         inference_state["error"] = str(e)
+        inference_state["steps"]["molmopoint"]["state"] = "error"
+        inference_state["steps"]["molmo2er"]["state"] = "error"
+
+# =============================================================================
+# Inference Control Endpoints (Search, Retrieve, Reset)
+# =============================================================================
+
+@app.route("/api/inference/search", methods=["POST"])
+def inference_search():
+    """Start grasp reasoning pipeline in background thread.
+
+    Returns immediately with status "started". The frontend polls
+    /api/inference/state to track live progress.
+    """
+    global current_test_image, inference_state
+
+    try:
+        # Get object_type from request
+        data = request.get_json() or {}
+        object_type = data.get("object_type", "object")
+
+        if not object_type or object_type.strip() == "":
+            return jsonify({
+                "status": "error",
+                "message": "object_type is required"
+            }), 400
+
+        # Use live camera frame if test image not loaded
+        if not current_test_image:
+            poll_camera_frames()
+            if latest_frame is None:
+                return jsonify({
+                    "status": "error",
+                    "message": "No test image loaded and no live camera frame available"
+                }), 503
+
+            # Encode live frame to JPEG base64
+            import cv2
+            ret, buffer = cv2.imencode('.jpg', latest_frame)
+            if not ret:
+                return jsonify({
+                    "status": "error",
+                    "message": "Failed to encode camera frame"
+                }), 500
+
+            image_b64 = base64.b64encode(buffer.tobytes()).decode('utf-8')
+            image_name = "live_frame"
+            print(f"[INFERENCE] Using live camera frame, Object: {object_type}", flush=True)
+        else:
+            image_b64 = current_test_image["base64"]
+            image_name = current_test_image["name"]
+            print(f"[INFERENCE] Image: {image_name}, Object: {object_type}", flush=True)
+
+        # Reset inference state for new search
+        inference_state = {
+            "active": True,
+            "current_step": "molmopoint",
+            "steps": {
+                "molmopoint": {
+                    "state": "pending",
+                    "start_time": None,
+                    "elapsed_ms": 0,
+                    "latency_ms": None,
+                    "grasp_point": None
+                },
+                "molmo2er": {
+                    "state": "pending",
+                    "start_time": None,
+                    "elapsed_ms": 0,
+                    "latency_ms": None,
+                    "decision": None
+                }
+            },
+            "error": None
+        }
+
+        # Launch inference pipeline in background thread
+        inference_thread = threading.Thread(
+            target=_run_inference_pipeline,
+            args=(image_b64, object_type, image_name),
+            daemon=True,
+            name="InferencePipelineThread"
+        )
+        inference_thread.start()
+        print(f"[INFERENCE] ✓ Pipeline thread launched for: {object_type}", flush=True)
+
+        # Return immediately with started status
+        return jsonify({
+            "status": "started",
+            "object_type": object_type,
+            "image": image_name,
+            "message": f"Inference pipeline started for: {object_type}"
+        })
+
+    except Exception as e:
+        print(f"[INFERENCE] ✗ Error starting pipeline: {e}", flush=True)
+        import traceback
+        traceback.print_exc()
 
         return jsonify({
             "status": "error",
@@ -934,10 +975,12 @@ def inference_reset():
     inference_state["current_step"] = None
     inference_state["error"] = None
     inference_state["steps"]["molmopoint"]["state"] = "pending"
+    inference_state["steps"]["molmopoint"]["start_time"] = None
     inference_state["steps"]["molmopoint"]["elapsed_ms"] = 0
     inference_state["steps"]["molmopoint"]["latency_ms"] = None
     inference_state["steps"]["molmopoint"]["grasp_point"] = None
     inference_state["steps"]["molmo2er"]["state"] = "pending"
+    inference_state["steps"]["molmo2er"]["start_time"] = None
     inference_state["steps"]["molmo2er"]["elapsed_ms"] = 0
     inference_state["steps"]["molmo2er"]["latency_ms"] = None
     inference_state["steps"]["molmo2er"]["approach_angle"] = None
