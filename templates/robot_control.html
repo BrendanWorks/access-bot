@@ -821,7 +821,7 @@
 
 
         <!-- Object name label -->
-        <rect x="${cx + R_DOT + 6}" y="${cy - 12}" width="auto" height="22"
+        <rect x="${cx + R_DOT + 6}" y="${cy - 12}" width="120" height="22"
           rx="4" fill="rgba(0,0,0,.72)"/>
         <text x="${cx + R_DOT + 12}" y="${cy + 4}" font-size="13"
           fill="#ffffff" font-family="monospace" font-weight="bold">
@@ -917,7 +917,7 @@
           fill="#ffffff"/>
 
         <!-- TGT_RANGE label (instead of object name) -->
-        <rect x="${cx + R_DOT + 6}" y="${cy - 12}" width="auto" height="22"
+        <rect x="${cx + R_DOT + 6}" y="${cy - 12}" width="120" height="22"
           rx="4" fill="rgba(0,0,0,.72)"/>
         <text x="${cx + R_DOT + 12}" y="${cy + 4}" font-size="13"
           fill="#ffffff" font-family="monospace" font-weight="bold">
@@ -1073,6 +1073,9 @@
     if (localStorage.getItem('largeTextMode') === 'true') {
       document.body.classList.add('large-text');
     }
+
+    // Guard flag to prevent multiple concurrent searches
+    let isSearchInProgress = false;
 
     // ── Keyboard Shortcuts ──
     document.addEventListener('keydown', e => {
@@ -1359,7 +1362,7 @@
 
       // Format the summary line
       const obstacleText = (obstacles && String(obstacles).toLowerCase() !== 'none' && obstacles !== '')
-        ? obstacles.replace(/\.$/, '') // Remove trailing period if present
+        ? String(obstacles).replace(/\.$/, '') // Remove trailing period if present
         : 'No obstacles';
 
       // Format approach angle (now numeric, 0-359 degrees)
@@ -1616,6 +1619,16 @@
         return;
       }
 
+      // Prevent multiple concurrent searches
+      if (isSearchInProgress) {
+        console.warn('[API] Search already in progress');
+        return;
+      }
+
+      isSearchInProgress = true;
+      const btn = document.getElementById('search-btn');
+      btn.disabled = true;
+
       // Clear previous overlay when starting new search
       document.getElementById('grasp-svg').innerHTML = '';
 
@@ -1640,6 +1653,9 @@
         // Polling handles all UI updates when inference completes
       } catch (err) {
         console.error('[API] Search error:', err);
+      } finally {
+        isSearchInProgress = false;
+        btn.disabled = false;
       }
     }
 
@@ -1653,6 +1669,11 @@
           clearInterval(inferencePollingInterval);
           inferencePollingInterval = null;
         }
+
+        // Reset search guard flag
+        isSearchInProgress = false;
+        const btn = document.getElementById('search-btn');
+        if (btn) btn.disabled = false;
 
         // Clear UI elements
         document.getElementById('ai-steps').innerHTML = '';
