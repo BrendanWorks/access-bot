@@ -834,6 +834,11 @@ def _run_inference_pipeline(image_b64, object_type, image_name):
 
         grasp_point = result.get("grasp_point")
 
+        # Add missing fields to inference_state for frontend consumption
+        inference_state["steps"]["molmopoint"]["object_type"] = object_type
+        inference_state["steps"]["molmo2er"]["approach_angle"] = result.get("approach_angle")
+        inference_state["steps"]["molmo2er"]["obstacles"] = result.get("obstacles")
+
         # Read depth at grasp point immediately while depth subprocess is healthy
         if grasp_point:
             poll_camera_frames()
