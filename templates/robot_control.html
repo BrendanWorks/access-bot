@@ -1125,7 +1125,7 @@
       const input = document.getElementById('search-instruction');
       const btn = document.getElementById('search-btn');
       const clearBtn = document.getElementById('search-clear');
-      btn.disabled = !input.value.trim();
+      btn.disabled = !input.value.trim() || isSearchInProgress;
       clearBtn.style.display = input.value.trim() ? 'block' : 'none';
     }
 
@@ -1603,6 +1603,10 @@
           statusEl.textContent = 'COMPLETE';
           statusEl.style.color = '#22c55e';
           statusEl.style.animation = 'none';
+
+          // Inference finished — release the search guard
+          isSearchInProgress = false;
+          updateSearchButton();
         }
       } catch (err) {
         console.error('[Polling] Error fetching inference state:', err);
@@ -1653,9 +1657,11 @@
         // Polling handles all UI updates when inference completes
       } catch (err) {
         console.error('[API] Search error:', err);
-      } finally {
+        // POST failed — release the guard so the user can retry.
+        // On success the guard is released by pollInferenceState() when
+        // the pipeline actually finishes, not when the POST returns.
         isSearchInProgress = false;
-        btn.disabled = false;
+        updateSearchButton();
       }
     }
 
@@ -1672,8 +1678,7 @@
 
         // Reset search guard flag
         isSearchInProgress = false;
-        const btn = document.getElementById('search-btn');
-        if (btn) btn.disabled = false;
+        updateSearchButton();
 
         // Clear UI elements
         document.getElementById('ai-steps').innerHTML = '';
