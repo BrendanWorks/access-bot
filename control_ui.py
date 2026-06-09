@@ -841,20 +841,25 @@ def _run_inference_pipeline(image_b64, object_type, image_name):
             molmopoint_latency = int((time.time() - molmopoint_start) * 1000)
             inference_state["steps"]["molmopoint"]["latency_ms"] = molmopoint_latency
 
-        # Mark Molmo2-ER done with final latency
-        if inference_state["steps"]["molmo2er"]["state"] == "running":
-            inference_state["steps"]["molmo2er"]["state"] = "done"
-
-        total_latency = result.get("latency_ms", 0)
-        inference_state["steps"]["molmopoint"]["latency_ms"] = int(total_latency)
-        inference_state["steps"]["molmo2er"]["latency_ms"] = int(total_latency)
+        # Mark Molmo2-ER done with its own stage latency (MolmoPoint's was set
+        # at the stage transition; don't overwrite either with the pipeline total)
+        molmo2er_step = inference_state["steps"]["molmo2er"]
+        if molmo2er_step["state"] == "running":
+            molmo2er_step["state"] = "done"
+            if molmo2er_step.get("start_time") is not None:
+                molmo2er_step["latency_ms"] = int((time.time() - molmo2er_step["start_time"]) * 1000)
+            else:
+                # Fallback: pipeline total minus MolmoPoint's stage time
+                total_latency = int(result.get("latency_ms", 0))
+                mp_latency = inference_state["steps"]["molmopoint"]["latency_ms"] or 0
+                molmo2er_step["latency_ms"] = max(0, total_latency - mp_latency)
 
         grasp_point = result.get("grasp_point")
 
         # Add missing fields to inference_state for frontend consumption
         inference_state["steps"]["molmopoint"]["object_type"] = object_type
         inference_state["steps"]["molmo2er"]["approach_angle"] = result.get("approach_angle")
-        inference_state["steps"]["molmo2er"]["obstacles"] = result.get("obstacles", {}).get("value", "")
+        inference_state["steps"]["molmo2er"]["obstacles"] = (result.get("obstacles") or {}).get("value", "")
 
         # Read depth at grasp point immediately while depth subprocess is healthy
         if grasp_point:
