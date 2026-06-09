@@ -1638,13 +1638,17 @@
 
       console.log('[API] Calling /api/inference/search with:', objectType);
 
-      // Start polling immediately and show status
-      if (inferencePollingInterval) clearInterval(inferencePollingInterval);
+      // Show status, but do NOT start polling yet — polling begins only after
+      // the backend confirms the search started. Otherwise the first poll can
+      // see the previous run's active:false and render COMPLETE with stale data.
+      if (inferencePollingInterval) {
+        clearInterval(inferencePollingInterval);
+        inferencePollingInterval = null;
+      }
       const statusEl = document.getElementById('pipeline-status');
       statusEl.textContent = 'IN PROGRESS';
       statusEl.style.color = '#22d3ee';
       statusEl.style.animation = 'progress-pulse 2.5s ease-in-out infinite';
-      inferencePollingInterval = setInterval(pollInferenceState, 500);
 
       try {
         const resp = await fetch(FLASK_CONFIG.detectUrl, {
@@ -1653,13 +1657,38 @@
           body: JSON.stringify({ object_type: objectType })
         });
         const data = await resp.json();
+
+        if (resp.status === 409 && data.status === 'already_running') {
+          // Backend already has a pipeline running (e.g. another tab)
+          console.warn('[API] Search rejected: already running on backend');
+          statusEl.textContent = 'BUSY: SEARCH ALREADY RUNNING';
+          statusEl.style.color = '#eab308';
+          statusEl.style.animation = 'none';
+          setTimeout(() => {
+            if (statusEl.textContent === 'BUSY: SEARCH ALREADY RUNNING') {
+              statusEl.textContent = '';
+            }
+          }, 4000);
+          isSearchInProgress = false;
+          updateSearchButton();
+          return;
+        }
+
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}: ${data.message || 'search failed'}`);
+        }
+
         console.log('[API] Search started:', data);
-        // Polling handles all UI updates when inference completes
+        // Backend confirmed — safe to start polling now. The guard stays
+        // held; pollInferenceState() releases it when the pipeline finishes.
+        inferencePollingInterval = setInterval(pollInferenceState, 500);
       } catch (err) {
         console.error('[API] Search error:', err);
-        // POST failed — release the guard so the user can retry.
-        // On success the guard is released by pollInferenceState() when
-        // the pipeline actually finishes, not when the POST returns.
+        statusEl.textContent = 'ERROR';
+        statusEl.style.color = '#f87171';
+        statusEl.style.animation = 'none';
+        // POST failed and polling never started — release the guard so the
+        // user can retry.
         isSearchInProgress = false;
         updateSearchButton();
       }

@@ -253,6 +253,12 @@ inference_state = {
     "error": None
 }
 
+# Guards all mutations of inference_state and the deepcopy in the state
+# endpoint. Keep critical sections minimal — just the dict mutation or copy.
+# Never hold this lock around network calls, inference, or camera reads:
+# if it's held during a Modal cold start, every poll blocks and the UI freezes.
+inference_state_lock = threading.Lock()
+
 # =============================================================================
 # Model Warm-up (Pre-load Molmo2-ER on startup)
 # =============================================================================
@@ -439,8 +445,10 @@ def get_inference_state():
     global inference_state
     import copy
 
-    # Deep copy to avoid mutating original state
-    response_state = copy.deepcopy(inference_state)
+    # Deep copy to avoid mutating original state. Lock held only for the
+    # copy itself — the depth read below stays outside it.
+    with inference_state_lock:
+        response_state = copy.deepcopy(inference_state)
 
     # Compute live elapsed_ms for any running step
     for step_name in ["molmopoint", "molmo2er"]:
@@ -827,52 +835,58 @@ def _run_inference_pipeline(image_b64, object_type, image_name):
 
         # MolmoPoint stage
         print(f"[INFERENCE-BG] Stage 1: MolmoPoint localization...", flush=True)
-        inference_state["steps"]["molmopoint"]["state"] = "running"
-        inference_state["steps"]["molmopoint"]["start_time"] = time.time()
-        molmopoint_start = inference_state["steps"]["molmopoint"]["start_time"]
+        molmopoint_start = time.time()
+        with inference_state_lock:
+            inference_state["steps"]["molmopoint"]["state"] = "running"
+            inference_state["steps"]["molmopoint"]["start_time"] = molmopoint_start
 
         # Initialize executor with inference_state reference
         executor = GraspExecutor(inference_state=inference_state)
 
-        # Execute pipeline (this will update state at the transition point)
+        # Execute pipeline (this will update state at the transition point).
+        # Runs outside the lock — it makes long network calls.
         result = executor.execute(image_b64, object_type)
-
-        # Ensure MolmoPoint is marked done (in case executor didn't update it)
-        if inference_state["steps"]["molmopoint"]["state"] == "running":
-            inference_state["steps"]["molmopoint"]["state"] = "done"
-            molmopoint_latency = int((time.time() - molmopoint_start) * 1000)
-            inference_state["steps"]["molmopoint"]["latency_ms"] = molmopoint_latency
-
-        # Mark Molmo2-ER done with its own stage latency (MolmoPoint's was set
-        # at the stage transition; don't overwrite either with the pipeline total)
-        molmo2er_step = inference_state["steps"]["molmo2er"]
-        if molmo2er_step["state"] == "running":
-            molmo2er_step["state"] = "done"
-            if molmo2er_step.get("start_time") is not None:
-                molmo2er_step["latency_ms"] = int((time.time() - molmo2er_step["start_time"]) * 1000)
-            else:
-                # Fallback: pipeline total minus MolmoPoint's stage time
-                total_latency = int(result.get("latency_ms", 0))
-                mp_latency = inference_state["steps"]["molmopoint"]["latency_ms"] or 0
-                molmo2er_step["latency_ms"] = max(0, total_latency - mp_latency)
 
         grasp_point = result.get("grasp_point")
 
-        # Add missing fields to inference_state for frontend consumption
-        inference_state["steps"]["molmopoint"]["object_type"] = object_type
-        inference_state["steps"]["molmo2er"]["approach_angle"] = result.get("approach_angle")
-        inference_state["steps"]["molmo2er"]["obstacles"] = (result.get("obstacles") or {}).get("value", "")
+        with inference_state_lock:
+            # Ensure MolmoPoint is marked done (in case executor didn't update it)
+            if inference_state["steps"]["molmopoint"]["state"] == "running":
+                inference_state["steps"]["molmopoint"]["state"] = "done"
+                molmopoint_latency = int((time.time() - molmopoint_start) * 1000)
+                inference_state["steps"]["molmopoint"]["latency_ms"] = molmopoint_latency
+
+            # Mark Molmo2-ER done with its own stage latency (MolmoPoint's was set
+            # at the stage transition; don't overwrite either with the pipeline total)
+            molmo2er_step = inference_state["steps"]["molmo2er"]
+            if molmo2er_step["state"] == "running":
+                molmo2er_step["state"] = "done"
+                if molmo2er_step.get("start_time") is not None:
+                    molmo2er_step["latency_ms"] = int((time.time() - molmo2er_step["start_time"]) * 1000)
+                else:
+                    # Fallback: pipeline total minus MolmoPoint's stage time
+                    total_latency = int(result.get("latency_ms", 0))
+                    mp_latency = inference_state["steps"]["molmopoint"]["latency_ms"] or 0
+                    molmo2er_step["latency_ms"] = max(0, total_latency - mp_latency)
+
+            # Add missing fields to inference_state for frontend consumption
+            inference_state["steps"]["molmopoint"]["object_type"] = object_type
+            inference_state["steps"]["molmo2er"]["approach_angle"] = result.get("approach_angle")
+            inference_state["steps"]["molmo2er"]["obstacles"] = (result.get("obstacles") or {}).get("value", "")
 
         # Read depth at grasp point immediately while depth subprocess is healthy
+        # (camera reads stay outside the lock)
         if grasp_point:
             poll_camera_frames()
             depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
             if depth_at_grasp is not None:
-                inference_state["depth_at_grasp_mm"] = depth_at_grasp
+                with inference_state_lock:
+                    inference_state["depth_at_grasp_mm"] = depth_at_grasp
                 print(f"[DEPTH] Read {depth_at_grasp}mm at grasp point ({grasp_point[0]:.0f}, {grasp_point[1]:.0f})")
 
         # Update final state
-        inference_state["active"] = False
+        with inference_state_lock:
+            inference_state["active"] = False
         print(f"[INFERENCE-BG] ✓ Pipeline complete: decision={result['decision']}", flush=True)
 
     except Exception as e:
@@ -880,10 +894,11 @@ def _run_inference_pipeline(image_b64, object_type, image_name):
         import traceback
         traceback.print_exc()
 
-        inference_state["active"] = False
-        inference_state["error"] = str(e)
-        inference_state["steps"]["molmopoint"]["state"] = "error"
-        inference_state["steps"]["molmo2er"]["state"] = "error"
+        with inference_state_lock:
+            inference_state["active"] = False
+            inference_state["error"] = str(e)
+            inference_state["steps"]["molmopoint"]["state"] = "error"
+            inference_state["steps"]["molmo2er"]["state"] = "error"
 
 # =============================================================================
 # Inference Control Endpoints (Search, Retrieve, Reset)
@@ -935,28 +950,37 @@ def inference_search():
             image_name = current_test_image["name"]
             print(f"[INFERENCE] Image: {image_name}, Object: {object_type}", flush=True)
 
-        # Reset inference state for new search
-        inference_state = {
-            "active": True,
-            "current_step": "molmopoint",
-            "steps": {
-                "molmopoint": {
-                    "state": "pending",
-                    "start_time": None,
-                    "elapsed_ms": 0,
-                    "latency_ms": None,
-                    "grasp_point": None
+        # Atomically check-and-claim: reject if a pipeline is already running,
+        # otherwise reset state for the new search. Doing both under one lock
+        # acquisition means two concurrent POSTs can't both pass the check.
+        with inference_state_lock:
+            if inference_state.get("active"):
+                return jsonify({
+                    "status": "already_running",
+                    "message": "An inference pipeline is already running"
+                }), 409
+
+            inference_state = {
+                "active": True,
+                "current_step": "molmopoint",
+                "steps": {
+                    "molmopoint": {
+                        "state": "pending",
+                        "start_time": None,
+                        "elapsed_ms": 0,
+                        "latency_ms": None,
+                        "grasp_point": None
+                    },
+                    "molmo2er": {
+                        "state": "pending",
+                        "start_time": None,
+                        "elapsed_ms": 0,
+                        "latency_ms": None,
+                        "decision": None
+                    }
                 },
-                "molmo2er": {
-                    "state": "pending",
-                    "start_time": None,
-                    "elapsed_ms": 0,
-                    "latency_ms": None,
-                    "decision": None
-                }
-            },
-            "error": None
-        }
+                "error": None
+            }
 
         # Launch inference pipeline in background thread
         inference_thread = threading.Thread(
@@ -1000,22 +1024,23 @@ def inference_reset():
     print("[INFERENCE] Resetting state...")
 
     # Clear any running inference
-    inference_state["active"] = False
-    inference_state["current_step"] = None
-    inference_state["error"] = None
-    inference_state["steps"]["molmopoint"]["state"] = "pending"
-    inference_state["steps"]["molmopoint"]["start_time"] = None
-    inference_state["steps"]["molmopoint"]["elapsed_ms"] = 0
-    inference_state["steps"]["molmopoint"]["latency_ms"] = None
-    inference_state["steps"]["molmopoint"]["grasp_point"] = None
-    inference_state["steps"]["molmo2er"]["state"] = "pending"
-    inference_state["steps"]["molmo2er"]["start_time"] = None
-    inference_state["steps"]["molmo2er"]["elapsed_ms"] = 0
-    inference_state["steps"]["molmo2er"]["latency_ms"] = None
-    inference_state["steps"]["molmo2er"]["approach_angle"] = None
-    inference_state["steps"]["molmo2er"]["surface_type"] = None
-    inference_state["steps"]["molmo2er"]["obstacles"] = None
-    inference_state["steps"]["molmo2er"]["reasoning"] = None
+    with inference_state_lock:
+        inference_state["active"] = False
+        inference_state["current_step"] = None
+        inference_state["error"] = None
+        inference_state["steps"]["molmopoint"]["state"] = "pending"
+        inference_state["steps"]["molmopoint"]["start_time"] = None
+        inference_state["steps"]["molmopoint"]["elapsed_ms"] = 0
+        inference_state["steps"]["molmopoint"]["latency_ms"] = None
+        inference_state["steps"]["molmopoint"]["grasp_point"] = None
+        inference_state["steps"]["molmo2er"]["state"] = "pending"
+        inference_state["steps"]["molmo2er"]["start_time"] = None
+        inference_state["steps"]["molmo2er"]["elapsed_ms"] = 0
+        inference_state["steps"]["molmo2er"]["latency_ms"] = None
+        inference_state["steps"]["molmo2er"]["approach_angle"] = None
+        inference_state["steps"]["molmo2er"]["surface_type"] = None
+        inference_state["steps"]["molmo2er"]["obstacles"] = None
+        inference_state["steps"]["molmo2er"]["reasoning"] = None
 
     # Clear any running state machine
     with global_sm_lock:
