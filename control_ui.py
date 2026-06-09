@@ -18,9 +18,11 @@ import glob
 import subprocess
 from pathlib import Path
 
-# Set Modal endpoints if not already set
+# Set Modal endpoints if not already set.
+# DROPPED_OBJECT_ENDPOINT is the MolmoPoint dropped-object endpoint (consumed by
+# DroppedObjectClient via bot/config.py) — NOT the Molmo2-ER grasp-reasoning app.
 if not os.environ.get("DROPPED_OBJECT_ENDPOINT"):
-    os.environ["DROPPED_OBJECT_ENDPOINT"] = "https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run"
+    os.environ["DROPPED_OBJECT_ENDPOINT"] = "https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run"
 
 from flask import Flask, render_template, jsonify, request, Response
 import time
