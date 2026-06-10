@@ -28,10 +28,18 @@ from flask import Flask, render_template, jsonify, request, Response
 import time
 import threading
 import queue
+import logging
 from dataclasses import dataclass
 from typing import Optional
 import cv2
 import base64
+
+# Configure logging for diagnostic output
+logging.basicConfig(
+    level=logging.DEBUG,
+    format='%(asctime)s [%(levelname)s] %(name)s: %(message)s'
+)
+logger = logging.getLogger(__name__)
 
 from bot.motor_controller import MotorController, CommandStatus
 from bot.video_recorder import VideoRecorder
@@ -459,9 +467,36 @@ def get_inference_state():
     # Update depth reading at grasp point if we have a valid grasp point
     if response_state.get("steps", {}).get("molmopoint", {}).get("grasp_point") is not None:
         grasp_point = response_state["steps"]["molmopoint"]["grasp_point"]
-        depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
-        if depth_at_grasp is not None:
-            response_state["depth_at_grasp_mm"] = depth_at_grasp
+
+        # Refresh camera frame to avoid stale/missing depth frame
+        poll_camera_frames()
+
+        # Diagnostic logging: depth read start
+        depth_read_start_time = time.time()
+        logger.debug(f"[DEPTH_READ_START] timestamp={depth_read_start_time:.3f}, grasp_point=({grasp_point[0]:.1f}, {grasp_point[1]:.1f})")
+
+        # Log frame age if available
+        global latest_depth_frame
+        if latest_depth_frame is not None:
+            frame_age_ms = (depth_read_start_time * 1000) - latest_depth_frame.timestamp_ms
+            logger.debug(f"[DEPTH_FRAME_AGE] frame_id={latest_depth_frame.frame_id}, age_ms={frame_age_ms:.1f}, frame_timestamp_ms={latest_depth_frame.timestamp_ms}")
+        else:
+            logger.debug(f"[DEPTH_FRAME_MISSING] latest_depth_frame is None")
+
+        # Call depth read
+        try:
+            depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
+            depth_read_elapsed_ms = (time.time() - depth_read_start_time) * 1000
+            logger.debug(f"[DEPTH_READ_RESULT] depth_mm={depth_at_grasp}, elapsed_ms={depth_read_elapsed_ms:.1f}")
+
+            if depth_at_grasp is not None:
+                response_state["depth_at_grasp_mm"] = depth_at_grasp
+                logger.debug(f"[DEPTH_WRITTEN] depth_at_grasp_mm={response_state['depth_at_grasp_mm']}")
+            else:
+                logger.debug(f"[DEPTH_NONE] get_depth_at_point returned None")
+        except Exception as e:
+            depth_read_elapsed_ms = (time.time() - depth_read_start_time) * 1000
+            logger.error(f"[DEPTH_EXCEPTION] exception={type(e).__name__}: {e}, elapsed_ms={depth_read_elapsed_ms:.1f}")
 
     return jsonify(response_state)
 
