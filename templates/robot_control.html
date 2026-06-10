@@ -225,7 +225,7 @@
 
     .gripper-grid {
       display:grid;
-      grid-template-columns:1fr 1fr 1fr;
+      grid-template-columns:1fr 1fr;
       gap:5px;
     }
 
@@ -398,7 +398,7 @@
           <span style="font-size:10px;font-weight:700;letter-spacing:.08em;">RGB FEED</span>
           <span style="font-size:10px;color:var(--text-muted);">30 fps</span>
         </div>
-        <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:4px 10px;font-size:10px;font-weight:600;color:var(--cyan);letter-spacing:.06em;">D435i</div>
+        <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:4px 10px;font-size:10px;font-weight:600;color:var(--cyan);letter-spacing:.06em;">Astra Pro</div>
       </div>
 
       <!-- Keyboard shortcuts (bottom-right) -->
@@ -415,16 +415,6 @@
     <!-- Right sidebar -->
     <aside>
       <div id="sidebar-content">
-
-        <!-- TEST IMAGE SELECTOR -->
-        <div style="margin-bottom:14px;">
-          <div class="ab-section-label">
-            <span>TEST IMAGE</span>
-          </div>
-          <select id="image-selector" onchange="selectTestImage(this.value)" style="width:100%;padding:8px 10px;border:1px solid rgba(34,211,238,.3);border-radius:6px;background:rgba(34,211,238,.05);color:var(--text-primary);font-size:11px;margin-bottom:8px;">
-            <option value="">Loading images...</option>
-          </select>
-        </div>
 
         <!-- DETECT button -->
         <div style="margin-bottom:14px;">
@@ -510,9 +500,9 @@
       <!-- TODO: change src to "/api/depth/frame" when live depth camera is available -->
       <img id="depth-feed" src="{{ depth_url }}" style="width:100%;height:100%;object-fit:cover;filter:hue-rotate(200deg) saturate(3) brightness(0.7);">
       <div style="position:absolute;right:12px;bottom:10px;display:flex;align-items:center;gap:7px;background:rgba(8,12,24,.8);padding:4px 10px;border-radius:5px;border:1px solid var(--border);">
-        <span style="font-size:9px;color:var(--text-muted);font-family:monospace;">{{ depth.range_min_mm }}mm</span>
-        <div style="width:64px;height:6px;border-radius:3px;background:linear-gradient(to right,#3b82f6,#22c55e,#eab308,#ef4444);"></div>
-        <span style="font-size:9px;color:var(--text-muted);font-family:monospace;">{{ depth.range_max_mm }}mm</span>
+        <span style="font-size:9px;color:var(--text-muted);font-family:monospace;">0mm</span>
+        <div style="width:64px;height:6px;border-radius:3px;background:linear-gradient(to right,#000,#555,#fff);border:1px solid rgba(255,255,255,.1);"></div>
+        <span style="font-size:9px;color:var(--text-muted);font-family:monospace;">max</span>
       </div>
     </div>
     <!-- Right area: Grasp Plan + Manual Controls (two equal columns) -->
@@ -548,7 +538,7 @@
         </div>
         <div id="manual-panel" class="collapsible-content" style="display:flex;flex-direction:column;gap:4px;flex:1;">
           <!-- Movement -->
-          <div>
+          <div style="display:flex;flex-direction:column;align-items:center;">
             <div style="font-size:8px;color:var(--text-muted);font-weight:700;letter-spacing:.08em;margin-bottom:4px;">MOVEMENT</div>
             <div class="d-pad" style="width:fit-content;margin:0 auto;">
               <div></div>
@@ -570,6 +560,11 @@
               <button class="ab-ctrl" style="background:rgba(248,113,113,.08);border-color:rgba(248,113,113,.3);color:var(--red-soft);padding:4px 6px;font-size:8px;" onclick="gripper('close')">CLOSE</button>
             </div>
           </div>
+          <!-- Version -->
+          <div style="margin-top:auto;padding-top:6px;border-top:1px solid var(--border);text-align:center;">
+            <div style="font-size:10px;font-family:monospace;font-weight:700;color:#4a5c75;letter-spacing:.06em;">AccessBot v2.1</div>
+            <div style="font-size:9px;font-family:monospace;color:#3a4c65;letter-spacing:0.5px;margin-top:2px;">{{ git_hash }}</div>
+          </div>
         </div>
       </div>
     </div>
@@ -578,10 +573,6 @@
       <div style="font-size:10px;color:var(--text-muted);">
         Wifi: {{ system.wifi_ssid }} <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};font-weight:600;">{{ system.wifi_strength }}%</span>
       </div>
-      <!-- Git commit hash -->
-      <div style="font-size:7px;color:#3a4c65;letter-spacing:0.5px;">{{ git_hash }}</div>
-      <!-- Footer text -->
-      <span style="font-size:8px;color:var(--text-muted);">● AI2 · AccessBot v2.1</span>
     </div>
   </footer>
 
@@ -943,40 +934,6 @@
     // Initialize grasp overlay on page load
     // (Disabled - will be updated by real inference via polling)
     // updateGraspOverlay({{ grasp.overlay_cx | default(50) }}, {{ grasp.overlay_cy | default(50) }}, {{ grasp.conf | default(85) }}, "{{ grasp.object_name | default('') }}");
-
-    // ── Test Image Selector ──
-    async function loadTestImages() {
-      try {
-        const resp = await fetch('/api/test-image/list');
-        const data = await resp.json();
-        const selector = document.getElementById('image-selector');
-        selector.innerHTML = '';
-        data.images.forEach(img => {
-          const opt = document.createElement('option');
-          opt.value = img.index;
-          opt.textContent = img.name;
-          opt.selected = img.current;
-          selector.appendChild(opt);
-        });
-        console.log(`[UI] Loaded ${data.total} test images`);
-      } catch (err) {
-        console.error('[UI] Failed to load test images:', err);
-      }
-    }
-
-    async function selectTestImage(idx) {
-      if (!idx) return;
-      try {
-        const resp = await fetch(`/api/test-image/select/${idx}`, { method: 'POST' });
-        const data = await resp.json();
-        console.log('[UI] Selected image:', data.image);
-      } catch (err) {
-        console.error('[UI] Failed to select image:', err);
-      }
-    }
-
-    // Load test images immediately
-    loadTestImages();
 
     // ── Collapsible Panels ──
     function togglePanel(panelId, chevronId) {
@@ -1664,11 +1621,11 @@
         if (resp.status === 409 && data.status === 'already_running') {
           // Backend already has a pipeline running (e.g. another tab)
           console.warn('[API] Search rejected: already running on backend');
-          statusEl.textContent = 'BUSY: SEARCH ALREADY RUNNING';
+          statusEl.textContent = 'Please wait for the current search to finish.';
           statusEl.style.color = '#eab308';
           statusEl.style.animation = 'none';
           setTimeout(() => {
-            if (statusEl.textContent === 'BUSY: SEARCH ALREADY RUNNING') {
+            if (statusEl.textContent === 'Please wait for the current search to finish.') {
               statusEl.textContent = '';
             }
           }, 4000);
@@ -1718,6 +1675,22 @@
         const statusEl = document.getElementById('pipeline-status');
         statusEl.textContent = '';
         statusEl.style.animation = 'none';
+
+        // Clear depth reticle overlay
+        const depthReticle = document.querySelector('[data-depth-reticle]');
+        if (depthReticle) depthReticle.innerHTML = '';
+
+        // Reset grasp state
+        graspState = { cxPct: null, cyPct: null, tgtRangeMm: null };
+
+        // Reset TGT_RANGE display
+        document.getElementById('tgt-readout').textContent = '—';
+        const tgtStatusEl = document.getElementById('tgt-status');
+        if (tgtStatusEl) { tgtStatusEl.textContent = 'NO SIGNAL'; tgtStatusEl.style.color = '#4a5c75'; }
+
+        // Clear search instruction
+        const searchInput = document.getElementById('search-instruction');
+        if (searchInput) { searchInput.value = ''; updateSearchButton(); }
 
         // Reset grasp panel
         document.getElementById('grasp-summary').textContent = 'Ready for grasp analysis...';
