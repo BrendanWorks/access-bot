@@ -910,10 +910,14 @@ def _run_inference_pipeline(image_b64, object_type, image_name):
                     mp_latency = inference_state["steps"]["molmopoint"]["latency_ms"] or 0
                     molmo2er_step["latency_ms"] = max(0, total_latency - mp_latency)
 
-            # Add missing fields to inference_state for frontend consumption
+            # Add fields to inference_state for frontend consumption
             inference_state["steps"]["molmopoint"]["object_type"] = object_type
-            inference_state["steps"]["molmo2er"]["approach_angle"] = result.get("approach_angle")
-            inference_state["steps"]["molmo2er"]["obstacles"] = (result.get("obstacles") or {}).get("value", "")
+            inference_state["steps"]["molmo2er"]["approach_angle"]    = result.get("approach_angle")
+            inference_state["steps"]["molmo2er"]["decision"]          = result.get("decision")
+            inference_state["steps"]["molmo2er"]["scene_complexity"]  = (result.get("scene_complexity")  or {}).get("value", "")
+            inference_state["steps"]["molmo2er"]["object_stability"]  = (result.get("object_stability")  or {}).get("value", "")
+            inference_state["steps"]["molmo2er"]["obstacles"]         = (result.get("obstacles")          or {}).get("value", "")
+            inference_state["steps"]["molmo2er"]["confidence"]        = (result.get("confidence")         or {}).get("value", "")
 
         # Read depth at grasp point immediately while depth subprocess is healthy
         # (camera reads stay outside the lock)
