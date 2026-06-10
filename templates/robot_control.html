@@ -30,6 +30,11 @@
       --cyan: #00ffff; --green: #00ff66; --amber: #ffcc00;
     }
 
+    /* Decision-tree severity colors (green safe / amber warning / red unsafe) */
+    .decision-green { color: #4ade80; font-weight: 600; }
+    .decision-amber { color: #fbbf24; font-weight: 600; }
+    .decision-red   { color: #ff6b6b; font-weight: 600; }
+
     @keyframes spin        { to { transform: rotate(360deg); } }
     @keyframes status-pulse{ 0%,100%{opacity:1} 50%{opacity:.4} }
     @keyframes step-pulse  {
@@ -1472,31 +1477,35 @@
             function normVal(v) { return v ? String(v).toLowerCase().trim() : ''; }
             function cap(str) { return str ? str.charAt(0).toUpperCase() + str.slice(1) : '—'; }
 
-            const sc   = normVal(s.scene_complexity);
-            const obs  = normVal(s.obstacles);
-            const stab = normVal(s.object_stability);
-            const conf = normVal(s.confidence);
-
-            const obsColor  = obs  === 'yes'      ? '#f87171' : obs === 'no' ? '#22c55e' : '#e8edf5';
-            const stabColor = stab === 'unstable'  ? '#f87171' : stab === 'caution' ? '#eab308' : '#22c55e';
-            const confColor = (conf === 'low' || conf === 'very low') ? '#f87171' : conf === 'medium' ? '#eab308' : '#22c55e';
-            const decColor  = s.decision === 'GO'  ? '#22c55e' : s.decision === 'CAUTION' ? '#eab308' : '#f87171';
+            // Severity → CSS class (green safe / amber warning / red unsafe).
+            // Unknown/empty values get no class and fall back to default text.
+            function sevClass(category, raw) {
+              const v = normVal(raw);
+              switch (category) {
+                case 'scene':      return v === 'simple' ? 'decision-green' : v === 'medium'  ? 'decision-amber' : v === 'complex'  ? 'decision-red' : '';
+                case 'obstacles':  return v === 'no'     ? 'decision-green' : v === 'yes'     ? 'decision-red'   : '';
+                case 'stability':  return v === 'stable' ? 'decision-green' : v === 'caution' ? 'decision-amber' : v === 'unstable' ? 'decision-red' : '';
+                case 'confidence': return (v === 'low' || v === 'very low') ? 'decision-red' : (v === 'moderate' || v === 'medium') ? 'decision-amber' : v ? 'decision-green' : '';
+                case 'decision':   return v === 'go'     ? 'decision-green' : v === 'caution' ? 'decision-amber' : 'decision-red';
+                default:           return '';
+              }
+            }
 
             html += `
               <div style="padding:8px 10px;margin-bottom:8px;font-size:11px;font-family:monospace;
                           line-height:2;background:rgba(34,211,238,.04);
                           border:1px solid rgba(34,211,238,.15);border-radius:5px;">
                 <div><span style="color:#4a5c75;display:inline-block;width:140px;">Scene Complexity:</span>
-                     <span style="color:#e8edf5;">${cap(sc)}</span></div>
+                     <span class="${sevClass('scene', s.scene_complexity)}">${cap(normVal(s.scene_complexity))}</span></div>
                 <div><span style="color:#4a5c75;display:inline-block;width:140px;">Obstacles:</span>
-                     <span style="color:${obsColor};">${cap(obs)}</span></div>
+                     <span class="${sevClass('obstacles', s.obstacles)}">${cap(normVal(s.obstacles))}</span></div>
                 <div><span style="color:#4a5c75;display:inline-block;width:140px;">Stability:</span>
-                     <span style="color:${stabColor};">${cap(stab)}</span></div>
+                     <span class="${sevClass('stability', s.object_stability)}">${cap(normVal(s.object_stability))}</span></div>
                 <div><span style="color:#4a5c75;display:inline-block;width:140px;">Confidence:</span>
-                     <span style="color:${confColor};">${cap(conf)}</span></div>
+                     <span class="${sevClass('confidence', s.confidence)}">${cap(normVal(s.confidence))}</span></div>
                 <div style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(34,211,238,.15);">
                      <span style="color:#4a5c75;display:inline-block;width:140px;">Decision:</span>
-                     <span style="color:${decColor};font-weight:700;font-size:13px;letter-spacing:.08em;">${s.decision}</span></div>
+                     <span class="${sevClass('decision', s.decision)}" style="font-weight:700;font-size:13px;letter-spacing:.08em;">${s.decision}</span></div>
               </div>
             `;
           }
