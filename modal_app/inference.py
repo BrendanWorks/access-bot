@@ -193,6 +193,7 @@ class PorchVision:
 
         latency_ms = (time.time() - t0) * 1000
 
+        print(f"[DIAGNOSTIC-2] MolmoPoint raw points: {points}, PIL Image dims: {img.width}x{img.height}", flush=True)
         return {
             "points": points,  # List of [object_id, image_num, x, y]
             "raw_response": generated_text,
@@ -228,6 +229,7 @@ def dropped_object_endpoint(payload: dict) -> dict:
     points = result.get("points", [])
     img_width = result.get("image_width", 640)
     img_height = result.get("image_height", 480)
+    print(f"[DIAGNOSTIC-3] Modal response: image_width={img_width}, image_height={img_height}, (fallback check: result.get('image_width')={result.get('image_width')}, result.get('image_height')={result.get('image_height')})", flush=True)
 
     # Extract grasp point: use first point if available, otherwise default to center
     grasp_point = None
