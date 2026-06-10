@@ -453,6 +453,20 @@ def get_status():
         "timestamp": control_state.timestamp
     })
 
+@app.route("/api/wifi-ssid", methods=["GET"])
+def get_wifi_ssid():
+    """Return the Jetson's currently-connected WiFi SSID via nmcli."""
+    try:
+        result = subprocess.run(['nmcli', '-t', '-f', 'active,ssid', 'dev', 'wifi'],
+                                capture_output=True, text=True, timeout=5)
+        for line in result.stdout.strip().split('\n'):
+            if line.startswith('yes:'):
+                ssid = line[len('yes:'):].strip()
+                return jsonify({'ssid': ssid if ssid else 'No network'})
+        return jsonify({'ssid': 'Not connected'})
+    except Exception as e:
+        return jsonify({'ssid': 'Unknown'})
+
 @app.route("/api/inference/state", methods=["GET"])
 def get_inference_state():
     """Return current inference progress for real-time UI updates."""

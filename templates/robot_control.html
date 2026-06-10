@@ -32,7 +32,6 @@
 
 
     @keyframes spin        { to { transform: rotate(360deg); } }
-    @keyframes status-pulse{ 0%,100%{opacity:1} 50%{opacity:.4} }
     @keyframes step-pulse  {
       0%,100%{ box-shadow: 0 0 10px rgba(34,211,238,.15); }
       50%    { box-shadow: 0 0 22px rgba(34,211,238,.35); }
@@ -114,7 +113,6 @@
       display:flex; align-items:center; justify-content:space-between;
     }
 
-    .ab-live { animation: status-pulse 2s infinite; }
 
     header {
       height:52px;
@@ -296,7 +294,7 @@
       <img src="/static/accessbot_logo.png" style="height:40px;object-fit:contain;flex-shrink:0;background:transparent;filter:drop-shadow(0 0 0.5px rgba(255,255,255,0.1));">
       <div style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;">
         <span id="wifi-status" style="font-size:10px;font-weight:700;letter-spacing:.1em;color:#7a90b0;">READY</span>
-        <span style="font-size:8px;color:var(--text-muted);">{{ system.wifi_ssid }}</span>
+        <span id="wifi-ssid-header" style="font-size:8px;color:var(--text-muted);">{{ system.wifi_ssid }}</span>
       </div>
 
       <!-- Separator -->
@@ -395,7 +393,6 @@
       <!-- Camera badges (top-left) -->
       <div style="position:absolute;top:12px;left:14px;display:flex;gap:7px;">
         <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:4px 10px;display:flex;align-items:center;gap:6px;">
-          <span class="ab-live" style="width:6px;height:6px;border-radius:50%;background:#f87171;display:inline-block;"></span>
           <span style="font-size:10px;font-weight:700;letter-spacing:.08em;">RGB FEED</span>
           <span style="font-size:10px;color:var(--text-muted);">30 fps</span>
         </div>
@@ -585,7 +582,7 @@
     <div style="position:absolute;bottom:4px;right:8px;display:flex;flex-direction:column;align-items:flex-end;gap:3px;">
       <!-- WiFi status indicator -->
       <div style="font-size:10px;color:var(--text-muted);">
-        Wifi: {{ system.wifi_ssid }} <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};font-weight:600;">{{ system.wifi_strength }}%</span>
+        Wifi: <span id="wifi-ssid-footer">{{ system.wifi_ssid }}</span> <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};font-weight:600;">{{ system.wifi_strength }}%</span>
       </div>
     </div>
   </footer>
@@ -609,6 +606,22 @@
       }
     }
     window.addEventListener('load', updateWifiStatus);
+
+    // Fetch the Jetson's actual connected WiFi SSID and keep it current.
+    function updateWifiSsid() {
+      fetch('/api/wifi-ssid')
+        .then(r => r.json())
+        .then(d => {
+          const ssid = d.ssid || 'Unknown';
+          const header = document.getElementById('wifi-ssid-header');
+          const footer = document.getElementById('wifi-ssid-footer');
+          if (header) header.textContent = ssid;
+          if (footer) footer.textContent = ssid;
+        })
+        .catch(e => console.error('[WIFI] SSID fetch failed:', e));
+    }
+    window.addEventListener('load', updateWifiSsid);
+    setInterval(updateWifiSsid, 10000);  // refresh in case the network changes
   </script>
 
   {% raw %}
