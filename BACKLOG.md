@@ -413,3 +413,25 @@ python3 control_ui.py
 - Documented adapter interface (observations → actions)
 - Proof-of-concept that Modal endpoints are callable from LeRobot rollout
 - Decision: publish to hub or keep internal
+
+---
+
+## Control UI
+
+### Remove dummy-data fallback flash for WiFi (June 10, 2026)
+- **Description**: The header and footer WiFi SSID and signal now fetch live from `/api/wifi-ssid`, but `dummy_data.py` still serves `wifi_ssid: "Impala64"` and `wifi_strength: 78` for the initial server render. The stale values flash for a fraction of a second before the first fetch lands.
+- **Options**: Render a neutral placeholder (empty or "..."), or wire `get_system_status()` to call the SSID helper server-side so the first paint is already correct.
+- **Status**: Backlog. Live fetch works; this is cosmetic polish.
+- **Priority**: Low
+
+### Threaded / production WSGI server for control_ui (June 10, 2026)
+- **Description**: The single-threaded Flask dev server briefly stops answering new connections during the roughly two-minute MolmoPoint plus Molmo2-ER inference. The API recovers afterward, but the page can time out mid-inference.
+- **Approach**: Run with a threaded server (e.g., `app.run(threaded=True)`) or a production WSGI server (gunicorn/waitress).
+- **Status**: Backlog. Intermittent, recovers on its own.
+- **Priority**: Medium
+
+### Normalize VQA field values server-side (June 10, 2026)
+- **Description**: The model emits trailing punctuation (e.g., "Low.") and a Low/Medium/High complexity scale. The control UI now strips punctuation and accepts both vocabularies, but the values would be cleaner if normalized at the source.
+- **Approach**: Tighten the prompt or parse in `control_ui.py` so the inference state stores clean tokens.
+- **Status**: Backlog. Frontend already compensates.
+- **Priority**: Low

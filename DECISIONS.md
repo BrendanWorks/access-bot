@@ -739,3 +739,35 @@ Respond with exactly two words -- Very High, High, Medium, Low, or Very Low -- f
 
 ---
 
+## 2026-06-10: Control UI polling uses a session token plus AbortController to block stale writes
+
+**Decision:** The inference state poller (`pollInferenceState` in `templates/robot_control.html`) tags every poll with a monotonic `inferenceSessionId` and reads through a shared `AbortController`. A response whose captured token no longer matches the current token is dropped before any DOM write, and the in-flight fetch is aborted on reset or a new search. A `pollingStopped` latch additionally prevents the async self-reschedule from resurrecting a cleared interval.
+
+**Context:** The 500 ms poll loop is async. Clearing the interval on reset did not stop work that had already started. Two failure modes resulted: a poll caught mid-await would resume after reset and spawn a new untracked interval, and an in-flight fetch begun before reset would resolve afterward and repaint the panels with stale inference data (the "repopulation ghost").
+
+**Rationale:** Stopping a timer cannot cancel a promise that is already in flight, so the guard has to live at the point of the DOM write, not only at the timer. The session token invalidates stale responses at that boundary; the AbortController cancels the network work as defense in depth; the latch closes the reschedule race. The token is bumped only in `runDetect` and `resetPipeline`, never in `clearInferenceUI`, so a run never rejects its own polls.
+
+**Alternatives considered & rejected:**
+- *Only clear the interval:* does not stop in-flight async work; this was the original bug.
+- *Only AbortController:* a fetch that has already resolved still slips through before the abort registers; the token catches that case.
+- *Server-side single-flight lock alone:* the backend already returns 409 for concurrent runs, but that does not address a stale response arriving in one client after that client reset.
+
+**Status:** Complete. Deployed in `8f86584`. See `docs/archive/UI_ASYNC_CLEANUP_2026-06-10.md`.
+
+---
+
+## 2026-06-10: UI shows live device state, not hardcoded dummy values
+
+**Decision:** Status indicators in the control UI must reflect the real device. Replaced the hardcoded WiFi SSID, hardcoded signal strength, and the cosmetic RGB status light with live values from a new `GET /api/wifi-ssid` endpoint (SSID and signal via `nmcli`), and wired the READY/OFFLINE label to the live signal. Removed the fake RGB indicator entirely.
+
+**Context:** Several header and footer indicators were decorative or hardcoded in `dummy_data.py`: a pulsing "RGB" light with no hardware backing, `wifi_ssid: "Impala64"`, and `wifi_strength: 78`. The hardcoded SSID was also simply wrong (the Jetson is on "Arpanet").
+
+**Rationale:** A status light that is always on, or a network name that is always "Impala64", is worse than no indicator because it implies a check that is not happening. Live values build trust in the rest of the panel and surfaced a real configuration fact (wrong SSID) immediately.
+
+**Alternatives considered & rejected:**
+- *Strip the indicators:* simpler, but the data was cheap to obtain live via `nmcli`, and a real signal readout is genuinely useful on a mobile robot.
+
+**Status:** Complete. Deployed across `342edd4`, `88285e5`, `8f86584`. `dummy_data.py` values remain only as the initial server-render fallback (see follow-up in the archive note).
+
+---
+
