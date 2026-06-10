@@ -582,7 +582,7 @@
     <div style="position:absolute;bottom:4px;right:8px;display:flex;flex-direction:column;align-items:flex-end;gap:3px;">
       <!-- WiFi status indicator -->
       <div style="font-size:10px;color:var(--text-muted);">
-        Wifi: <span id="wifi-ssid-footer">{{ system.wifi_ssid }}</span> <span style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};font-weight:600;">{{ system.wifi_strength }}%</span>
+        Wifi: <span id="wifi-ssid-footer">{{ system.wifi_ssid }}</span> <span id="wifi-strength" style="color:{{ '#22c55e' if system.wifi_strength >= 75 else '#eab308' if system.wifi_strength >= 50 else '#f87171' }};font-weight:600;">{{ system.wifi_strength }}%</span>
       </div>
     </div>
   </footer>
@@ -617,6 +617,16 @@
           const footer = document.getElementById('wifi-ssid-footer');
           if (header) header.textContent = ssid;
           if (footer) footer.textContent = ssid;
+
+          // Live signal strength (0-100), color-coded; '—' when unavailable.
+          const strengthEl = document.getElementById('wifi-strength');
+          if (strengthEl) {
+            const sig = (typeof d.signal === 'number') ? d.signal : null;
+            strengthEl.textContent = (sig === null) ? '—' : `${sig}%`;
+            strengthEl.style.color = (sig === null) ? '#7a90b0'
+                                   : (sig >= 75) ? '#22c55e'
+                                   : (sig >= 50) ? '#eab308' : '#f87171';
+          }
         })
         .catch(e => console.error('[WIFI] SSID fetch failed:', e));
     }

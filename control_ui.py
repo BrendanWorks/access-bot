@@ -455,17 +455,22 @@ def get_status():
 
 @app.route("/api/wifi-ssid", methods=["GET"])
 def get_wifi_ssid():
-    """Return the Jetson's currently-connected WiFi SSID via nmcli."""
+    """Return the Jetson's connected WiFi SSID and signal strength (0-100) via nmcli."""
     try:
-        result = subprocess.run(['nmcli', '-t', '-f', 'active,ssid', 'dev', 'wifi'],
+        result = subprocess.run(['nmcli', '-t', '-f', 'active,ssid,signal', 'dev', 'wifi'],
                                 capture_output=True, text=True, timeout=5)
         for line in result.stdout.strip().split('\n'):
             if line.startswith('yes:'):
-                ssid = line[len('yes:'):].strip()
-                return jsonify({'ssid': ssid if ssid else 'No network'})
-        return jsonify({'ssid': 'Not connected'})
+                # Format: "yes:<ssid>:<signal>". rpartition off the trailing
+                # numeric signal so an SSID with colons stays intact.
+                rest = line[len('yes:'):]
+                ssid, _, signal = rest.rpartition(':')
+                ssid = ssid.strip()
+                signal = int(signal) if signal.strip().isdigit() else None
+                return jsonify({'ssid': ssid if ssid else 'No network', 'signal': signal})
+        return jsonify({'ssid': 'Not connected', 'signal': None})
     except Exception as e:
-        return jsonify({'ssid': 'Unknown'})
+        return jsonify({'ssid': 'Unknown', 'signal': None})
 
 @app.route("/api/inference/state", methods=["GET"])
 def get_inference_state():
