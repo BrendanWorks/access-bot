@@ -176,7 +176,7 @@ def get_depth_at_point(pixel_x, pixel_y):
     Uses 5x5 neighborhood search with median filtering to reduce noise.
     """
     import numpy as np
-    global latest_depth_frame
+    global latest_depth_frame, latest_frame
 
     if latest_depth_frame is None:
         return None
@@ -184,8 +184,14 @@ def get_depth_at_point(pixel_x, pixel_y):
     try:
         depth_map = latest_depth_frame.depth_map  # uint16, values in mm
         depth_h, depth_w = depth_map.shape[:2]
-        x = max(0, min(int(pixel_x * depth_w / 640), depth_w - 1))
-        y = max(0, min(int(pixel_y * depth_h / 480), depth_h - 1))
+
+        # Get actual RGB frame dimensions to correctly map coordinates
+        rgb_w, rgb_h = 640, 480  # Default fallback
+        if latest_frame is not None:
+            rgb_h, rgb_w = latest_frame.shape[:2]
+
+        x = max(0, min(int(pixel_x * depth_w / rgb_w), depth_w - 1))
+        y = max(0, min(int(pixel_y * depth_h / rgb_h), depth_h - 1))
 
         # 5x5 neighborhood search around (x, y)
         x_min = max(0, x - 2)
