@@ -1573,6 +1573,42 @@
       }
     }
 
+    // ── Clear all inference UI state before a new search ──
+    function clearInferenceUI() {
+      // Stop any in-flight polling from the previous run
+      if (inferencePollingInterval) {
+        clearInterval(inferencePollingInterval);
+        inferencePollingInterval = null;
+      }
+
+      // Reset grasp state (drives both RGB and depth reticles)
+      graspState = { cxPct: null, cyPct: null, tgtRangeMm: null };
+
+      // RGB camera overlay: clear the reticle SVG
+      document.getElementById('grasp-svg').innerHTML = '';
+
+      // Depth viz: clear the synced depth reticle overlay
+      const depthReticle = document.querySelector('[data-depth-reticle]');
+      if (depthReticle) depthReticle.innerHTML = '';
+
+      // Sidebar AI2 Reasoning panel
+      document.getElementById('ai-steps').innerHTML = '';
+
+      // Header pipeline step badges (MolmoPoint / Molmo2-ER)
+      document.getElementById('header-steps').innerHTML = '';
+
+      // Pipeline status label
+      const statusEl = document.getElementById('pipeline-status');
+      statusEl.textContent = '';
+      statusEl.style.color = '';
+      statusEl.style.animation = 'none';
+
+      // Grasp panel: summary text and approach diagram
+      document.getElementById('grasp-summary').textContent = 'Ready for grasp analysis...';
+      document.getElementById('grasp-diagram').innerHTML =
+        '<text x="0" y="0" text-anchor="middle" dominant-baseline="middle" font-size="11" fill="#4a5c75" font-family="monospace">Awaiting inference...</text>';
+    }
+
     // ── Flask API Calls ──
     async function runDetect() {
       const input = document.getElementById('search-instruction');
@@ -1589,22 +1625,18 @@
         return;
       }
 
+      // Wipe all previous inference results before this search fires
+      clearInferenceUI();
+
       isSearchInProgress = true;
       const btn = document.getElementById('search-btn');
       btn.disabled = true;
-
-      // Clear previous overlay when starting new search
-      document.getElementById('grasp-svg').innerHTML = '';
 
       console.log('[API] Calling /api/inference/search with:', objectType);
 
       // Show status, but do NOT start polling yet — polling begins only after
       // the backend confirms the search started. Otherwise the first poll can
       // see the previous run's active:false and render COMPLETE with stale data.
-      if (inferencePollingInterval) {
-        clearInterval(inferencePollingInterval);
-        inferencePollingInterval = null;
-      }
       const statusEl = document.getElementById('pipeline-status');
       statusEl.textContent = 'IN PROGRESS';
       statusEl.style.color = '#22d3ee';
