@@ -1440,7 +1440,7 @@
             function sevColor(category, raw) {
               const v = normVal(raw);
               switch (category) {
-                case 'scene':      return v === 'simple' ? '#4ade80' : v === 'medium'  ? '#fbbf24' : v === 'complex'  ? '#ff6b6b' : '';
+                case 'scene':      return (v === 'simple' || v === 'low') ? '#4ade80' : (v === 'medium' || v === 'moderate') ? '#fbbf24' : (v === 'complex' || v === 'high') ? '#ff6b6b' : '';
                 case 'obstacles':  return (v === 'no' || v === 'none') ? '#4ade80' : (v === 'yes' || v === 'present') ? '#ff6b6b' : '';
                 case 'stability':  return v === 'stable' ? '#4ade80' : v === 'caution' ? '#fbbf24' : v === 'unstable' ? '#ff6b6b' : '';
                 case 'confidence': return (v === 'low' || v === 'very low') ? '#ff6b6b' : (v === 'moderate' || v === 'medium') ? '#fbbf24' : v ? '#4ade80' : '';
