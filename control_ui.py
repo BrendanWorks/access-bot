@@ -1001,7 +1001,8 @@ def inference_search():
 
             # Encode live frame to JPEG base64
             import cv2
-            print(f"[DIAGNOSTIC-1] Frame before JPEG encode: shape={latest_frame.shape}, dtype={latest_frame.dtype}", flush=True)
+            import hashlib
+            print(f"[DIAGNOSTIC-1] Frame before JPEG encode: shape={latest_frame.shape}, dtype={latest_frame.dtype}, hash={hashlib.md5(latest_frame.tobytes()).hexdigest()[:12]}, mean={round(float(latest_frame.mean()), 2)}", flush=True)
             ret, buffer = cv2.imencode('.jpg', latest_frame)
             if not ret:
                 return jsonify({
