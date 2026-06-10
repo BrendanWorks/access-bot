@@ -1102,6 +1102,13 @@
     // ── Inference State Polling ──
     let inferencePollingInterval = null;
     let inferenceStartTime = null;
+    // Async-ghost guards (merged from phase1): pollingStopped is a hard-stop
+    // latch; inferenceSessionId invalidates in-flight poll responses from a
+    // prior run; pollAbortController cancels their fetches outright. NOTE: let,
+    // not const — runDetect replaces the controller each run.
+    let pollingStopped = false;
+    let inferenceSessionId = 0;
+    let pollAbortController = new AbortController();
 
     function formatLatency(ms) {
       if (ms === null) return null;
@@ -1486,9 +1493,16 @@
       panel.innerHTML = html;
     }
 
-    async function pollInferenceState() {
+    async function pollInferenceState(sessionId) {
+      // Hard-stop latch: bail if polling was stopped (reset / clearInferenceUI).
+      if (pollingStopped) return;
       try {
-        const resp = await fetch(FLASK_CONFIG.inferenceStateUrl);
+        const resp = await fetch(FLASK_CONFIG.inferenceStateUrl, { signal: pollAbortController.signal });
+
+        // Stale-response guard: a newer search or a reset bumped the session
+        // token while this fetch was in flight — drop it before any DOM write.
+        if (sessionId !== inferenceSessionId) return;
+
         const state = await resp.json();
 
         // Update UI only if inference is active
@@ -1501,7 +1515,7 @@
 
           // Keep polling
           if (!inferencePollingInterval) {
-            inferencePollingInterval = setInterval(pollInferenceState, 500);
+            inferencePollingInterval = setInterval(() => pollInferenceState(inferenceSessionId), 500);
           }
         } else {
           // Inference complete, stop polling
@@ -1569,13 +1583,17 @@
           updateSearchButton();
         }
       } catch (err) {
+        // A reset / new search aborted this poll's fetch — expected, not an error.
+        if (err.name === 'AbortError') return;
         console.error('[Polling] Error fetching inference state:', err);
       }
     }
 
     // ── Clear all inference UI state before a new search ──
     function clearInferenceUI() {
-      // Stop any in-flight polling from the previous run
+      // Stop any in-flight polling from the previous run, and latch it off so a
+      // poll caught mid-await can't re-arm the interval afterward (phase1 fix).
+      pollingStopped = true;
       if (inferencePollingInterval) {
         clearInterval(inferencePollingInterval);
         inferencePollingInterval = null;
@@ -1607,6 +1625,16 @@
       document.getElementById('grasp-summary').textContent = 'Ready for grasp analysis...';
       document.getElementById('grasp-diagram').innerHTML =
         '<text x="0" y="0" text-anchor="middle" dominant-baseline="middle" font-size="11" fill="#4a5c75" font-family="monospace">Awaiting inference...</text>';
+
+      // TGT_RANGE readout back to idle (phase1)
+      document.getElementById('tgt-readout').textContent = '—';
+      const tgtStatusEl = document.getElementById('tgt-status');
+      if (tgtStatusEl) tgtStatusEl.textContent = 'NO SIGNAL';
+
+      // Closure-rate history — null so the next run doesn't compute a rate
+      // against the previous object's distance/timestamp (phase1).
+      tgtLastValue = null;
+      tgtLastTime = null;
     }
 
     // ── Flask API Calls ──
@@ -1671,9 +1699,13 @@
         }
 
         console.log('[API] Search started:', data);
-        // Backend confirmed — safe to start polling now. The guard stays
-        // held; pollInferenceState() releases it when the pipeline finishes.
-        inferencePollingInterval = setInterval(pollInferenceState, 500);
+        // Backend confirmed — safe to start polling now. Lift the latch, bump
+        // the session token, and arm with a fresh AbortController so this run's
+        // polls are tagged and its fetches are independently cancelable.
+        pollingStopped = false;
+        inferenceSessionId++;
+        pollAbortController = new AbortController();
+        inferencePollingInterval = setInterval(() => pollInferenceState(inferenceSessionId), 500);
       } catch (err) {
         console.error('[API] Search error:', err);
         statusEl.textContent = 'ERROR';
@@ -1691,6 +1723,13 @@
     async function resetPipeline() {
       console.log('[API] Calling /api/inference/reset...');
       try {
+        // Invalidate every in-flight poll response and cancel their fetches so
+        // nothing can repopulate the UI after we clear it (phase1 async-ghost
+        // fix). clearInferenceUI() also latches pollingStopped + clears interval.
+        inferenceSessionId++;
+        pollAbortController.abort();
+        clearInferenceUI();
+
         // Stop any ongoing polling
         if (inferencePollingInterval) {
           clearInterval(inferencePollingInterval);
