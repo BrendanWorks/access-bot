@@ -30,10 +30,6 @@
       --cyan: #00ffff; --green: #00ff66; --amber: #ffcc00;
     }
 
-    /* Decision-tree severity colors (green safe / amber warning / red unsafe) */
-    .decision-green { color: #4ade80; font-weight: 600; }
-    .decision-amber { color: #fbbf24; font-weight: 600; }
-    .decision-red   { color: #ff6b6b; font-weight: 600; }
 
     @keyframes spin        { to { transform: rotate(360deg); } }
     @keyframes status-pulse{ 0%,100%{opacity:1} 50%{opacity:.4} }
@@ -1477,35 +1473,54 @@
             function normVal(v) { return v ? String(v).toLowerCase().trim() : ''; }
             function cap(str) { return str ? str.charAt(0).toUpperCase() + str.slice(1) : '—'; }
 
-            // Severity → CSS class (green safe / amber warning / red unsafe).
-            // Unknown/empty values get no class and fall back to default text.
-            function sevClass(category, raw) {
+            // Severity → indicator-dot color (green safe / amber warn / red unsafe).
+            // Unknown/empty values return '' (no dot).
+            function sevColor(category, raw) {
               const v = normVal(raw);
               switch (category) {
-                case 'scene':      return v === 'simple' ? 'decision-green' : v === 'medium'  ? 'decision-amber' : v === 'complex'  ? 'decision-red' : '';
-                case 'obstacles':  return v === 'no'     ? 'decision-green' : v === 'yes'     ? 'decision-red'   : '';
-                case 'stability':  return v === 'stable' ? 'decision-green' : v === 'caution' ? 'decision-amber' : v === 'unstable' ? 'decision-red' : '';
-                case 'confidence': return (v === 'low' || v === 'very low') ? 'decision-red' : (v === 'moderate' || v === 'medium') ? 'decision-amber' : v ? 'decision-green' : '';
-                case 'decision':   return v === 'go'     ? 'decision-green' : v === 'caution' ? 'decision-amber' : 'decision-red';
+                case 'scene':      return v === 'simple' ? '#4ade80' : v === 'medium'  ? '#fbbf24' : v === 'complex'  ? '#ff6b6b' : '';
+                case 'obstacles':  return v === 'no'     ? '#4ade80' : v === 'yes'     ? '#ff6b6b' : '';
+                case 'stability':  return v === 'stable' ? '#4ade80' : v === 'caution' ? '#fbbf24' : v === 'unstable' ? '#ff6b6b' : '';
+                case 'confidence': return (v === 'low' || v === 'very low') ? '#ff6b6b' : (v === 'moderate' || v === 'medium') ? '#fbbf24' : v ? '#4ade80' : '';
+                case 'decision':   return v === 'go'     ? '#4ade80' : v === 'caution' ? '#fbbf24' : '#ff6b6b';
                 default:           return '';
               }
             }
 
+            // One field row: muted label (left), white value (center), severity dot (right)
+            function fieldRow(label, category, raw) {
+              const c = sevColor(category, raw);
+              const dot = c
+                ? `<span style="width:12px;height:12px;border-radius:50%;background-color:${c};flex-shrink:0;"></span>`
+                : `<span style="width:12px;height:12px;flex-shrink:0;"></span>`;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+                        <span style="color:#64748b;">${label}</span>
+                        <span style="color:#e8edf5;">${cap(normVal(raw))}</span>
+                        ${dot}
+                      </div>`;
+            }
+
+            const decColor = sevColor('decision', s.decision);
+            const dv = normVal(s.decision);
+            const subtitle = dv === 'go' ? 'Ready to retrieve'
+                           : dv === 'caution' ? 'Proceed with caution'
+                           : 'Not safe to grasp';
+
             html += `
-              <div style="padding:8px 10px;margin-bottom:8px;font-size:11px;font-family:monospace;
-                          line-height:2;background:rgba(34,211,238,.04);
-                          border:1px solid rgba(34,211,238,.15);border-radius:5px;">
-                <div><span style="color:#4a5c75;display:inline-block;width:140px;">Scene Complexity:</span>
-                     <span class="${sevClass('scene', s.scene_complexity)}">${cap(normVal(s.scene_complexity))}</span></div>
-                <div><span style="color:#4a5c75;display:inline-block;width:140px;">Obstacles:</span>
-                     <span class="${sevClass('obstacles', s.obstacles)}">${cap(normVal(s.obstacles))}</span></div>
-                <div><span style="color:#4a5c75;display:inline-block;width:140px;">Stability:</span>
-                     <span class="${sevClass('stability', s.object_stability)}">${cap(normVal(s.object_stability))}</span></div>
-                <div><span style="color:#4a5c75;display:inline-block;width:140px;">Confidence:</span>
-                     <span class="${sevClass('confidence', s.confidence)}">${cap(normVal(s.confidence))}</span></div>
-                <div style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(34,211,238,.15);">
-                     <span style="color:#4a5c75;display:inline-block;width:140px;">Decision:</span>
-                     <span class="${sevClass('decision', s.decision)}" style="font-weight:700;font-size:13px;letter-spacing:.08em;">${s.decision}</span></div>
+              <div style="padding:10px 12px;margin-bottom:8px;font-size:11px;font-family:monospace;
+                          background:rgba(34,211,238,.04);border:1px solid rgba(34,211,238,.15);border-radius:5px;">
+                ${fieldRow('Scene Complexity', 'scene',      s.scene_complexity)}
+                ${fieldRow('Obstacles',        'obstacles',  s.obstacles)}
+                ${fieldRow('Stability',        'stability',  s.object_stability)}
+                ${fieldRow('Confidence',       'confidence', s.confidence)}
+                <div style="margin-top:8px;padding-top:10px;border-top:1px solid rgba(34,211,238,.15);
+                            display:flex;align-items:center;gap:12px;">
+                  <span style="width:32px;height:32px;border-radius:50%;background-color:${decColor};flex-shrink:0;"></span>
+                  <div>
+                    <div style="color:${decColor};font-weight:700;font-size:24px;line-height:1.1;">${s.decision}</div>
+                    <div style="color:#64748b;font-size:12px;">${subtitle}</div>
+                  </div>
+                </div>
               </div>
             `;
           }
