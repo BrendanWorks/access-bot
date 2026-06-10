@@ -293,7 +293,7 @@
     <div style="display:flex;align-items:center;gap:12px;flex-shrink:0;padding:0 12px;">
       <img src="/static/accessbot_logo.png" style="height:40px;object-fit:contain;flex-shrink:0;background:transparent;filter:drop-shadow(0 0 0.5px rgba(255,255,255,0.1));">
       <div style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;">
-        <span id="wifi-status" style="font-size:10px;font-weight:700;letter-spacing:.1em;color:#7a90b0;">READY</span>
+        <span id="wifi-status" data-status-label style="font-size:10px;font-weight:700;letter-spacing:.1em;color:#7a90b0;">READY</span>
         <span id="wifi-ssid-header" style="font-size:8px;color:var(--text-muted);">{{ system.wifi_ssid }}</span>
       </div>
 
@@ -593,26 +593,13 @@
       detectUrl: "{{ url_for('inference_search') }}"
     };
 
-    // Update wifi status display (before raw block to access {{ system.wifi_strength }})
-    function updateWifiStatus() {
-      const wifiStrength = {{ system.wifi_strength }};
-      const statusEl = document.getElementById('wifi-status');
-      if (wifiStrength > 0) {
-        statusEl.textContent = 'READY';
-        statusEl.style.color = '#7a90b0';
-      } else {
-        statusEl.textContent = 'OFFLINE';
-        statusEl.style.color = '#f87171';
-      }
-    }
-    window.addEventListener('load', updateWifiStatus);
-
     // Fetch the Jetson's actual connected WiFi SSID and keep it current.
     function updateWifiSsid() {
       fetch('/api/wifi-ssid')
         .then(r => r.json())
         .then(d => {
           const ssid = d.ssid || 'Unknown';
+          const sig = (typeof d.signal === 'number') ? d.signal : null;
           const header = document.getElementById('wifi-ssid-header');
           const footer = document.getElementById('wifi-ssid-footer');
           if (header) header.textContent = ssid;
@@ -621,11 +608,19 @@
           // Live signal strength (0-100), color-coded; '—' when unavailable.
           const strengthEl = document.getElementById('wifi-strength');
           if (strengthEl) {
-            const sig = (typeof d.signal === 'number') ? d.signal : null;
             strengthEl.textContent = (sig === null) ? '—' : `${sig}%`;
             strengthEl.style.color = (sig === null) ? '#7a90b0'
                                    : (sig >= 75) ? '#22c55e'
                                    : (sig >= 50) ? '#eab308' : '#f87171';
+          }
+
+          // READY/OFFLINE reflects real connectivity: OFFLINE if signal < 30
+          // (or no signal at all), READY otherwise.
+          const statusLabel = document.querySelector('[data-status-label]');
+          if (statusLabel) {
+            const ready = (sig !== null && sig >= 30);
+            statusLabel.textContent = ready ? 'READY' : 'OFFLINE';
+            statusLabel.style.color = ready ? '#22c55e' : '#f87171';
           }
         })
         .catch(e => console.error('[WIFI] SSID fetch failed:', e));
