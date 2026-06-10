@@ -931,6 +931,8 @@ def _run_inference_pipeline(image_b64, object_type, image_name):
 
             # Add fields to inference_state for frontend consumption
             inference_state["steps"]["molmopoint"]["object_type"] = object_type
+            inference_state["steps"]["molmopoint"]["img_width"] = result.get("img_width", 1280)
+            inference_state["steps"]["molmopoint"]["img_height"] = result.get("img_height", 720)
             inference_state["steps"]["molmo2er"]["approach_angle"]    = result.get("approach_angle")
             inference_state["steps"]["molmo2er"]["decision"]          = result.get("decision")
             inference_state["steps"]["molmo2er"]["scene_complexity"]  = (result.get("scene_complexity")  or {}).get("value", "")

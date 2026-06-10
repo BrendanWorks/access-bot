@@ -535,6 +535,8 @@ class GraspExecutor:
             "decision": decision,
             "reason": reason,
             "grasp_point": [grasp_x, grasp_y],
+            "img_width": img_width,
+            "img_height": img_height,
             "approach_angle": approach_angle,
             "scene_complexity": vqa_results.get(1),
             "object_stability": vqa_results.get(2),

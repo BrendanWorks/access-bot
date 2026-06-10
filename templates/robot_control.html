@@ -386,7 +386,8 @@
       <div style="position:absolute;inset:0;background:linear-gradient(to right,transparent 60%,rgba(8,12,24,.55) 100%);pointer-events:none;"></div>
 
       <!-- Grasp overlay SVG -->
-      <svg id="grasp-svg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;">
+      <svg id="grasp-svg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"
+           viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid meet">
       </svg>
 
 
@@ -756,21 +757,27 @@
     };
 
     // ── Grasp Overlay SVG Function ──
-    function updateGraspOverlay(cxPct, cyPct, objectName, isNotFound = false, failureMode = null) {
+    function updateGraspOverlay(grasp_x, grasp_y, img_width, img_height, objectName, isNotFound = false, failureMode = null) {
       const svg = document.getElementById('grasp-svg');
-      const W = svg.clientWidth;
-      const H = svg.clientHeight;
-      console.log(`[updateGraspOverlay] SVG size: ${W}x${H}, input: ${cxPct}%, ${cyPct}%`);
+
+      // Default dimensions if missing
+      const imgW = img_width || 1280;
+      const imgH = img_height || 720;
+
+      // Set SVG viewBox from actual image dimensions
+      svg.setAttribute('viewBox', `0 0 ${imgW} ${imgH}`);
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+
+      console.log(`[updateGraspOverlay] SVG viewBox: ${imgW}x${imgH}, input point: (${grasp_x}, ${grasp_y})`);
 
       // If not found, show centered "Not found" text
       if (isNotFound) {
         graspState = { cxPct: null, cyPct: null, tgtRangeMm: null };
-        const cx = W / 2;
-        const cy = H / 2;
-        svg.setAttribute('width', W);
-        svg.setAttribute('height', H);
+        const cx = imgW / 2;
+        const cy = imgH / 2;
+        const fontSize_notFound = Math.max(imgW * 0.04, 20);
         svg.innerHTML = `
-          <text x="${cx}" y="${cy}" font-size="48" font-weight="bold" fill="#f87171"
+          <text x="${cx}" y="${cy}" font-size="${fontSize_notFound}" font-weight="bold" fill="#f87171"
             text-anchor="middle" dominant-baseline="middle" font-family="monospace">
             Not found
           </text>
@@ -782,12 +789,11 @@
       // If grasp planning failed, show centered "Grasp planning failed" text
       if (failureMode === 'planning_failed') {
         graspState = { cxPct: null, cyPct: null, tgtRangeMm: null };
-        const cx = W / 2;
-        const cy = H / 2;
-        svg.setAttribute('width', W);
-        svg.setAttribute('height', H);
+        const cx = imgW / 2;
+        const cy = imgH / 2;
+        const fontSize_failed = Math.max(imgW * 0.03, 16);
         svg.innerHTML = `
-          <text x="${cx}" y="${cy}" font-size="36" font-weight="bold" fill="#f87171"
+          <text x="${cx}" y="${cy}" font-size="${fontSize_failed}" font-weight="bold" fill="#f87171"
             text-anchor="middle" dominant-baseline="middle" font-family="monospace">
             Grasp planning failed
           </text>
@@ -796,19 +802,17 @@
         return;
       }
 
-      // Normal reticle (object found)
-      const cx = (cxPct / 100) * W;
-      const cy = (cyPct / 100) * H;
+      // Normal reticle (object found) — draw at raw pixel coordinates in viewBox space
+      const cx = grasp_x;
+      const cy = grasp_y;
 
-      const R_OUTER  = 24;
-      const R_MID    = 17;
-      const R_DOT    = 4;
-      const TICK     = 10;
-      const GAP      = 6;
+      // Scale reticle geometry proportional to image width
+      const R_OUTER  = imgW * 0.019;
+      const R_MID    = imgW * 0.013;
+      const R_DOT    = imgW * 0.003;
+      const TICK     = imgW * 0.008;
+      const GAP      = imgW * 0.005;
       const color = '#22c55e';
-
-      svg.setAttribute('width', W);
-      svg.setAttribute('height', H);
 
       svg.innerHTML = `
         <defs>
@@ -818,53 +822,55 @@
         </defs>
 
         <!-- Outer ring (alternating quarters: black, white, black, white) -->
-        <circle cx="${cx}" cy="${cy}" r="${R_OUTER}" fill="none" stroke="#000000" stroke-width="2.5"/>
+        <circle cx="${cx}" cy="${cy}" r="${R_OUTER}" fill="none" stroke="#000000" stroke-width="${imgW * 0.002}"/>
         <path d="M${cx} ${cy-R_OUTER} A${R_OUTER} ${R_OUTER} 0 0 1 ${cx+R_OUTER} ${cy} L${cx} ${cy} Z"
-          fill="none" stroke="#ffffff" stroke-width="2.5"/>
+          fill="none" stroke="#ffffff" stroke-width="${imgW * 0.002}"/>
         <path d="M${cx+R_OUTER} ${cy} A${R_OUTER} ${R_OUTER} 0 0 1 ${cx} ${cy+R_OUTER} L${cx} ${cy} Z"
-          fill="none" stroke="#000000" stroke-width="2.5"/>
+          fill="none" stroke="#000000" stroke-width="${imgW * 0.002}"/>
         <path d="M${cx} ${cy+R_OUTER} A${R_OUTER} ${R_OUTER} 0 0 1 ${cx-R_OUTER} ${cy} L${cx} ${cy} Z"
-          fill="none" stroke="#ffffff" stroke-width="2.5"/>
+          fill="none" stroke="#ffffff" stroke-width="${imgW * 0.002}"/>
         <path d="M${cx-R_OUTER} ${cy} A${R_OUTER} ${R_OUTER} 0 0 1 ${cx} ${cy-R_OUTER} L${cx} ${cy} Z"
-          fill="none" stroke="#000000" stroke-width="2.5"/>
+          fill="none" stroke="#000000" stroke-width="${imgW * 0.002}"/>
 
         <!-- Crosshair ticks: up/left black, down/right white (L-shape pairs) -->
         <line x1="${cx}" y1="${cy - GAP - TICK}" x2="${cx}" y2="${cy - GAP}"
-          stroke="#000000" stroke-width="2"/>
+          stroke="#000000" stroke-width="${imgW * 0.0016}"/>
         <line x1="${cx - GAP - TICK}" y1="${cy}" x2="${cx - GAP}" y2="${cy}"
-          stroke="#000000" stroke-width="2"/>
+          stroke="#000000" stroke-width="${imgW * 0.0016}"/>
         <line x1="${cx}" y1="${cy + GAP}" x2="${cx}" y2="${cy + GAP + TICK}"
-          stroke="#ffffff" stroke-width="2"/>
+          stroke="#ffffff" stroke-width="${imgW * 0.0016}"/>
         <line x1="${cx + GAP}" y1="${cy}" x2="${cx + GAP + TICK}" y2="${cy}"
-          stroke="#ffffff" stroke-width="2"/>
+          stroke="#ffffff" stroke-width="${imgW * 0.0016}"/>
 
         <!-- Center dot (half black, half white) -->
         <circle cx="${cx}" cy="${cy}" r="${R_DOT}" fill="#000000"/>
         <path d="M${cx} ${cy-R_DOT} A${R_DOT} ${R_DOT} 0 0 1 ${cx} ${cy+R_DOT} L${cx} ${cy} Z"
           fill="#ffffff"/>
 
-
         <!-- Object name label -->
-        <rect x="${cx + R_DOT + 6}" y="${cy - 12}" width="120" height="22"
-          rx="4" fill="rgba(0,0,0,.72)"/>
-        <text x="${cx + R_DOT + 12}" y="${cy + 4}" font-size="13"
+        <rect x="${cx + R_DOT + imgW * 0.005}" y="${cy - imgH * 0.016}" width="${imgW * 0.094}" height="${imgH * 0.03}"
+          rx="${imgW * 0.004}" fill="rgba(0,0,0,.72)"/>
+        <text x="${cx + R_DOT + imgW * 0.012}" y="${cy + imgH * 0.004}" font-size="${Math.max(imgW * 0.01, 10)}"
           fill="#ffffff" font-family="monospace" font-weight="bold">
           ${objectName || 'Searching...'}
           ${!objectName ? '<animate attributeName="opacity" values="1;0.3;1" dur="1.5s" repeatCount="indefinite"/>' : ''}
         </text>
 
         <!-- Corner brackets (opposite corners: top-left/bottom-right black, top-right/bottom-left white) -->
-        <path d="M${cx-52} ${cy-28} L${cx-52} ${cy-52} L${cx-28} ${cy-52}"
-          fill="none" stroke="#000000" stroke-width="2"/>
-        <path d="M${cx+28} ${cy-52} L${cx+52} ${cy-52} L${cx+52} ${cy-28}"
-          fill="none" stroke="#ffffff" stroke-width="2"/>
-        <path d="M${cx-52} ${cy+28} L${cx-52} ${cy+52} L${cx-28} ${cy+52}"
-          fill="none" stroke="#ffffff" stroke-width="2"/>
-        <path d="M${cx+28} ${cy+52} L${cx+52} ${cy+52} L${cx+52} ${cy+28}"
-          fill="none" stroke="#000000" stroke-width="2"/>
+        <path d="M${cx-imgW*0.041} ${cy-imgH*0.039} L${cx-imgW*0.041} ${cy-imgH*0.072} L${cx-imgW*0.022} ${cy-imgH*0.072}"
+          fill="none" stroke="#000000" stroke-width="${imgW * 0.0016}"/>
+        <path d="M${cx+imgW*0.022} ${cy-imgH*0.072} L${cx+imgW*0.041} ${cy-imgH*0.072} L${cx+imgW*0.041} ${cy-imgH*0.039}"
+          fill="none" stroke="#ffffff" stroke-width="${imgW * 0.0016}"/>
+        <path d="M${cx-imgW*0.041} ${cy+imgH*0.039} L${cx-imgW*0.041} ${cy+imgH*0.072} L${cx-imgW*0.022} ${cy+imgH*0.072}"
+          fill="none" stroke="#ffffff" stroke-width="${imgW * 0.0016}"/>
+        <path d="M${cx+imgW*0.022} ${cy+imgH*0.072} L${cx+imgW*0.041} ${cy+imgH*0.072} L${cx+imgW*0.041} ${cy+imgH*0.039}"
+          fill="none" stroke="#000000" stroke-width="${imgW * 0.0016}"/>
       `;
 
       // Store grasp state for depth viz syncing
+      // Convert to percentages for depth reticle compatibility
+      const cxPct = (grasp_x / imgW) * 100;
+      const cyPct = (grasp_y / imgH) * 100;
       const tgtRangeMm = document.getElementById('tgt-readout').textContent;
       graspState = {
         cxPct: cxPct,
@@ -1582,17 +1588,15 @@
 
           // Object found - show reticle and update grasp visualization
           if (molmopoint.grasp_point && molmopoint.grasp_point[0] !== null && molmopoint.grasp_point[1] !== null) {
-            const img = document.getElementById('camera-feed');
-            const imgWidth = img.naturalWidth || 1280;
-            const imgHeight = img.naturalHeight || 960;
+            const imgW = state.steps?.molmopoint?.img_width || 1280;
+            const imgH = state.steps?.molmopoint?.img_height || 720;
+            const grasp_x = molmopoint.grasp_point[0];
+            const grasp_y = molmopoint.grasp_point[1];
 
-            const cx = (molmopoint.grasp_point[0] / imgWidth) * 100;
-            const cy = (molmopoint.grasp_point[1] / imgHeight) * 100;
+            console.log(`[Polling] Raw point: [${grasp_x}, ${grasp_y}] | Image: ${imgW}x${imgH}`);
 
-            console.log(`[Polling] Raw point: [${molmopoint.grasp_point[0]}, ${molmopoint.grasp_point[1]}] | Image: ${imgWidth}x${imgHeight} | Percent: ${cx.toFixed(1)}%, ${cy.toFixed(1)}%`);
-
-            // Show reticle (false = success, not failure)
-            updateGraspOverlay(cx, cy, molmopoint.object_type || 'object', false);
+            // Show reticle with raw pixel coords and image dimensions (false = success, not failure)
+            updateGraspOverlay(grasp_x, grasp_y, imgW, imgH, molmopoint.object_type || 'object', false);
 
             // If Molmo2-ER completed with grasp planning, update diagram and summary
             if (molmo2er.state === 'done' && molmo2er.approach_angle !== null) {
@@ -1614,7 +1618,7 @@
           } else {
             // Object not found
             console.log('[Polling] Object not found');
-            updateGraspOverlay(null, null, molmopoint.object_type || 'object', true);
+            updateGraspOverlay(null, null, null, null, molmopoint.object_type || 'object', true);
           }
 
           // Update status to COMPLETE
@@ -1853,18 +1857,22 @@
         .then(data => {
           console.log('[API] Retrieve result:', data);
           if (data.status === 'success') {
-            if (data.grasp_pixel_x !== null && data.grasp_pixel_y !== null) {
+            if (data.grasp_pixel_x != null && data.grasp_pixel_y != null) {
+              const imgW = data.img_width || 1280;
+              const imgH = data.img_height || 720;
               updateGraspOverlay(
-                (data.grasp_pixel_x / 1280) * 100,
-                (data.grasp_pixel_y / 960) * 100,
+                data.grasp_pixel_x,
+                data.grasp_pixel_y,
+                imgW,
+                imgH,
                 data.object_type,
                 false
               );
             } else {
-              updateGraspOverlay(null, null, data.object_type, true);
+              updateGraspOverlay(null, null, null, null, data.object_type, true);
             }
           } else if (data.status === 'grasp_planning_failed') {
-            updateGraspOverlay(null, null, data.object_type, false, 'planning_failed');
+            updateGraspOverlay(null, null, null, null, data.object_type, false, 'planning_failed');
           }
         })
         .catch(err => console.error('[API] Retrieve error:', err));
