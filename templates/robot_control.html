@@ -416,6 +416,19 @@
     <aside>
       <div id="sidebar-content">
 
+        <!-- Status message banner for concurrent-search errors -->
+        <div id="status-banner" style="
+          display: none;
+          padding: 12px 16px;
+          margin-bottom: 16px;
+          background-color: #ff6b6b;
+          color: white;
+          border-radius: 6px;
+          font-size: 14px;
+          text-align: center;
+          font-weight: 500;
+        "></div>
+
         <!-- DETECT button -->
         <div style="margin-bottom:14px;">
           <div class="ab-section-label">
@@ -1637,6 +1650,22 @@
       tgtLastTime = null;
     }
 
+    // ── Status banner (concurrent-search notice; auto-clears) ──
+    function showStatusBanner(message) {
+      const b = document.getElementById('status-banner');
+      if (!b) return;
+      b.textContent = message;
+      b.style.display = 'block';
+      clearTimeout(b._hideTimer);          // don't stack timers on repeat clicks
+      b._hideTimer = setTimeout(() => { b.style.display = 'none'; }, 4000);
+    }
+    function hideStatusBanner() {
+      const b = document.getElementById('status-banner');
+      if (!b) return;
+      clearTimeout(b._hideTimer);
+      b.style.display = 'none';
+    }
+
     // ── Flask API Calls ──
     async function runDetect() {
       const input = document.getElementById('search-instruction');
@@ -1647,9 +1676,12 @@
         return;
       }
 
-      // Prevent multiple concurrent searches
+      // Prevent multiple concurrent searches (same-tab). This guard fires on a
+      // re-click before any POST, so the banner must be raised here too — the
+      // backend 409 below only happens cross-tab/cross-client.
       if (isSearchInProgress) {
         console.warn('[API] Search already in progress');
+        showStatusBanner('Please wait for the current search to finish.');
         return;
       }
 
@@ -1679,16 +1711,13 @@
         const data = await resp.json();
 
         if (resp.status === 409 && data.status === 'already_running') {
-          // Backend already has a pipeline running (e.g. another tab)
+          // Backend already has a pipeline running (e.g. another tab). Route the
+          // notice to the status banner instead of the AI2 pipeline-status label,
+          // and clear the stale 'IN PROGRESS' this tab set before the POST.
           console.warn('[API] Search rejected: already running on backend');
-          statusEl.textContent = 'Please wait for the current search to finish.';
-          statusEl.style.color = '#eab308';
+          showStatusBanner('Please wait for the current search to finish.');
+          statusEl.textContent = '';
           statusEl.style.animation = 'none';
-          setTimeout(() => {
-            if (statusEl.textContent === 'Please wait for the current search to finish.') {
-              statusEl.textContent = '';
-            }
-          }, 4000);
           isSearchInProgress = false;
           updateSearchButton();
           return;
@@ -1699,6 +1728,7 @@
         }
 
         console.log('[API] Search started:', data);
+        hideStatusBanner();   // a search actually started — drop any stale notice
         // Backend confirmed — safe to start polling now. Lift the latch, bump
         // the session token, and arm with a fresh AbortController so this run's
         // polls are tagged and its fetches are independently cancelable.
@@ -1739,6 +1769,9 @@
         // Reset search guard flag
         isSearchInProgress = false;
         updateSearchButton();
+
+        // Clear the concurrent-search status banner if it was showing
+        hideStatusBanner();
 
         // Clear UI elements
         document.getElementById('ai-steps').innerHTML = '';
