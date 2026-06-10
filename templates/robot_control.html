@@ -1429,7 +1429,10 @@
         // If Molmo2-ER is done successfully, show decision tree
         if (s.state === 'done' && s.decision) {
           if (s.scene_complexity || s.object_stability || s.obstacles || s.confidence || s.decision) {
-            function normVal(v) { return v ? String(v).toLowerCase().trim() : ''; }
+            // Lowercase, trim, and strip trailing punctuation ("Low." -> "low",
+            // "No," -> "no") so values display cleanly AND match the sevColor
+            // equality checks below (punctuation would otherwise break the dot).
+            function normVal(v) { return v ? String(v).toLowerCase().trim().replace(/[.,;:!]+$/, '') : ''; }
             function cap(str) { return str ? str.charAt(0).toUpperCase() + str.slice(1) : '—'; }
 
             // Severity → indicator-dot color (green safe / amber warn / red unsafe).
@@ -1451,13 +1454,16 @@
             function fieldRow(label, category, raw, idx) {
               const c = sevColor(category, raw);
               const dot = c
-                ? `<span style="width:10px;height:10px;border-radius:50%;background:${c};flex-shrink:0;"></span>`
-                : `<span style="width:10px;height:10px;flex-shrink:0;"></span>`;
+                ? `<span style="width:12px;height:12px;border-radius:50%;background:${c};flex-shrink:0;"></span>`
+                : `<span style="width:12px;height:12px;flex-shrink:0;"></span>`;
               const band = (idx % 2 === 0) ? 'rgba(255,255,255,.025)' : 'transparent';
-              return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;
-                                  padding:12px 14px;background:${band};">
-                        <span style="color:#64748b;font-size:13px;">${label}</span>
-                        <span style="color:#e8edf5;font-weight:700;font-size:14px;font-family:monospace;">${cap(normVal(raw))}</span>
+              // label: fixed (never shrinks) | value: takes remaining space, right-
+              // aligned, one line (ellipsis if absurdly long) | dot: always visible.
+              return `<div style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:${band};">
+                        <span style="color:#64748b;font-size:13px;flex-shrink:0;">${label}</span>
+                        <span style="color:#e8edf5;font-weight:700;font-size:14px;font-family:monospace;
+                                     flex:1;min-width:0;text-align:right;white-space:nowrap;
+                                     overflow:hidden;text-overflow:ellipsis;">${cap(normVal(raw))}</span>
                         ${dot}
                       </div>`;
             }
@@ -1469,7 +1475,7 @@
                            : 'Not safe to grasp';
             const depthMm = inferenceState.depth_at_grasp_mm;
             const distanceLine = (depthMm !== null && depthMm !== undefined)
-              ? `<div style="color:#64748b;font-size:12px;">Distance: ${Math.round(depthMm)}mm</div>`
+              ? `<span style="color:#64748b;font-size:12px;white-space:nowrap;">Distance: ${Math.round(depthMm)}mm</span>`
               : '';
 
             html += `
@@ -1480,15 +1486,15 @@
                 ${fieldRow('Stability',        'stability',  s.object_stability, 2)}
                 ${fieldRow('Confidence',       'confidence', s.confidence,       3)}
               </div>
-              <div style="display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:10px;
+              <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:10px;
                           background:${decColor}14;border:1.5px solid ${decColor};box-shadow:0 0 12px ${decColor}33;">
-                <span style="width:22px;height:22px;border-radius:50%;background:${decColor};flex-shrink:0;"></span>
-                <div style="display:flex;flex-direction:column;">
+                <span style="width:24px;height:24px;border-radius:50%;background:${decColor};flex-shrink:0;"></span>
+                <div style="display:flex;flex-direction:column;flex-shrink:0;">
                   <span style="color:#64748b;font-size:10px;font-weight:700;letter-spacing:.12em;">DECISION</span>
-                  <span style="color:${decColor};font-weight:800;font-size:26px;line-height:1.05;">${s.decision}</span>
+                  <span style="color:${decColor};font-weight:800;font-size:24px;line-height:1.1;">${s.decision}</span>
                 </div>
-                <div style="margin-left:auto;text-align:right;display:flex;flex-direction:column;gap:3px;">
-                  <div style="color:#64748b;font-size:12px;">${subtitle}</div>
+                <div style="margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex-shrink:0;">
+                  <span style="color:#64748b;font-size:12px;white-space:nowrap;">${subtitle}</span>
                   ${distanceLine}
                 </div>
               </div>
