@@ -1,6 +1,6 @@
-"""Modal inference endpoints: Porch security reasoning + dropped object grasp planning.
+"""Modal inference endpoint: Dropped object grasp planning with MolmoPoint.
 
-Models:
+Model:
 - MolmoPoint-8B: Outputs pixel coordinates [x, y] for precise grasp point localization
 - Used for dropped object retrieval: "Point to the [OBJECT_TYPE]" → [x, y]
 
@@ -8,105 +8,29 @@ Deploy:
     modal deploy modal_app/inference.py
 
 Quick test (uses Modal's local entrypoint):
-    modal run modal_app/inference.py::main --image-path data/test_images/example.jpg --mode dropped-object --object-type mug
+    modal run modal_app/inference.py::main --image-path data/test_images/example.jpg --object-type mug
 
 Test the deployed HTTP endpoint:
-    curl -X POST https://...modal.run/dropped_object \\
-      -H "Content-Type: application/json" \\
+    curl -X POST https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run/ \
+      -H "Content-Type: application/json" \
       -d '{"image_b64": "...", "object_type": "mug"}'
 """
 
 import base64
 import io
-import json
 import os
-import re
 import time
-from dataclasses import dataclass
 from typing import Optional
 
 import modal
 
 
-# Hardcoded classifiers to avoid Modal import issues
-@dataclass
-class DroppedObjectDetection:
-    object_type: str
-    location: str
-    surface_type: str
-    obstacles: str
-    grasp_point: str
-    approach_angle: str
-    confidence: float
-    reasoning: str
-    raw_response: str
-
-
-def parse_dropped_object_response(response: str) -> DroppedObjectDetection:
-    """Parse a dropped object grasp strategy response into structured data."""
-    match = re.search(r"\{.*\}", response, re.DOTALL)
-    parsed = {}
-    if match:
-        try:
-            data = json.loads(match.group(0))
-            parsed = {
-                "object_type": str(data.get("object_type", "unknown")).lower().strip(),
-                "location": str(data.get("location", "")).strip(),
-                "surface_type": str(data.get("surface_type", "unknown")).lower().strip(),
-                "obstacles": str(data.get("obstacles", "")).strip(),
-                "grasp_point": str(data.get("grasp_point", "")).strip(),
-                "approach_angle": str(data.get("approach_angle", "")).strip(),
-                "confidence": float(data.get("confidence", 0.0)),
-                "reasoning": str(data.get("reasoning", "")).strip(),
-            }
-        except (json.JSONDecodeError, ValueError):
-            pass
-
-    return DroppedObjectDetection(
-        object_type=parsed.get("object_type", "unknown"),
-        location=parsed.get("location", ""),
-        surface_type=parsed.get("surface_type", "unknown"),
-        obstacles=parsed.get("obstacles", ""),
-        grasp_point=parsed.get("grasp_point", ""),
-        approach_angle=parsed.get("approach_angle", ""),
-        confidence=parsed.get("confidence", 0.0),
-        reasoning=parsed.get("reasoning", ""),
-        raw_response=response,
-    )
-
-
 APP_NAME = "porch-patrol-inference"
-MODEL_NAME = "allenai/MolmoPoint-8B"  # Switched to MolmoPoint for direct pixel coordinate extraction
+MODEL_NAME = "allenai/MolmoPoint-8B"  # MolmoPoint for direct pixel coordinate extraction
 GPU_TYPE = "A100-40GB"
 KEEP_WARM = 0  # set to 1 during active testing; 0 saves cost
 
-# Prompts hardcoded here (avoids importing modal_app.prompts in Modal container)
-THREAT_ASSESSMENT_PROMPT = """You are analyzing a porch security camera frame to assess delivery vs. theft.
-
-ANALYZE IN THIS ORDER (be very specific):
-1. **Clothing & Appearance**: Describe the person's shirt/jacket color, pants type (jeans, cargo, sweatpants, dress pants?), logos or branding, whether clothing is uniform/matched (same color top and bottom indicates delivery). Flag: hoodie pulled low, face covering, sweatpants, mismatched colors = suspicious.
-2. **Gait & Confidence**: Do they walk directly to the door with purpose, or do they scan/hesitate/look around? Thieves look over their shoulder. Delivery people move with confidence.
-3. **Vehicle Context**: Is there a marked delivery vehicle (UPS truck, Amazon van, USPS vehicle) visible in the driveway or street? This is the strongest delivery signal.
-4. **What they're carrying and how**: Box, package, bag? Held securely or awkwardly? Are they holding a scanner/clipboard (delivery indicator)?
-5. **Interaction with porch**: Do they PLACE a package at the door (delivery) or GRAB a package FROM the porch (pickup/theft)? Do they linger or move quickly?
-
-CRITICAL RULES:
-- If no person is visible in the frame, classify as NORMAL with high confidence. Do not invent a person.
-- Describe only what you can actually see. Do not fabricate uniforms, logos, or details.
-- If person is wearing hoodie pulled low, sweatpants, or mismatched clothing colors → likely SUSPICIOUS.
-- If no delivery vehicle visible and no uniform elements → likely SUSPICIOUS.
-- If they're grabbing a package that's already there → PICKUP or SUSPICIOUS depending on context.
-- If they're placing a new package → DELIVERY (especially if uniform + vehicle present).
-
-Respond in JSON:
-{
-  "description": "detailed observations from steps 1-5 above",
-  "classification": "DELIVERY|PICKUP|NORMAL|SUSPICIOUS",
-  "confidence": 0.0-1.0,
-  "reasoning": "why this classification based on the detailed observations"
-}
-"""
-
+# Prompt for dropped object grasp planning
 DROPPED_OBJECT_PROMPT = """Point to the [OBJECT_TYPE]."""
 
 image = (
@@ -180,7 +104,7 @@ class PorchVision:
         from PIL import Image
         import torch
 
-        prompt_text = prompt or THREAT_ASSESSMENT_PROMPT
+        prompt_text = prompt or DROPPED_OBJECT_PROMPT
 
         # Inject object_type into prompt if provided
         if object_type:
@@ -280,20 +204,6 @@ class PorchVision:
 
 @app.function(image=image)
 @modal.fastapi_endpoint(method="POST")
-def porch_endpoint(payload: dict) -> dict:
-    """HTTPS endpoint for the bot. POST {"image_b64": "<base64 jpeg>"}."""
-    image_b64 = payload.get("image_b64")
-    if not image_b64:
-        return {"error": "missing image_b64"}
-
-    prompt = payload.get("prompt")  # optional override
-
-    vision = PorchVision()
-    return vision.reason.remote(image_b64, prompt)
-
-
-@app.function(image=image)
-@modal.fastapi_endpoint(method="POST")
 def dropped_object_endpoint(payload: dict) -> dict:
     """HTTPS endpoint for dropped object grasp planning with MolmoPoint.
     POST {"image_b64": "<base64 jpeg>", "object_type": "<object name>", "prompt": "<optional custom prompt>"}
@@ -316,12 +226,8 @@ def dropped_object_endpoint(payload: dict) -> dict:
 
     # MolmoPoint returns direct pixel coordinates as list of [object_id, image_num, x, y]
     points = result.get("points", [])
-    raw_response = result.get("raw_response", "")
     img_width = result.get("image_width", 640)
     img_height = result.get("image_height", 480)
-
-    # Also try to parse reasoning from raw response for backward compatibility
-    detection = parse_dropped_object_response(raw_response)
 
     # Extract grasp point: use first point if available, otherwise default to center
     grasp_point = None
@@ -347,54 +253,37 @@ def dropped_object_endpoint(payload: dict) -> dict:
         "grasp_point": grasp_point,
         "bounding_box": bbox,
         "points": points,  # Raw point data from MolmoPoint
-        "location": detection.location,
-        "surface_type": detection.surface_type,
-        "obstacles": detection.obstacles,
-        "confidence": detection.confidence,
-        "reasoning": detection.reasoning,
         "latency_ms": result["latency_ms"],
     }
 
 
 @app.local_entrypoint()
-def main(image_path: str, mode: str = "porch", object_type: str = ""):
+def main(image_path: str, object_type: str = ""):
     """CLI for ad-hoc testing.
 
-    Usage (porch detection):
-        modal run modal_app/inference.py::main --image-path data/test_images/example.jpg
-
     Usage (dropped object grasp planning):
-        modal run modal_app/inference.py::main --image-path data/test_images/example.jpg --mode dropped-object --object-type mug
+        modal run modal_app/inference.py::main --image-path data/test_images/example.jpg --object-type mug
     """
+    if not object_type:
+        print("Error: --object-type required")
+        return
+
     with open(image_path, "rb") as f:
         image_b64 = base64.b64encode(f.read()).decode("ascii")
 
     vision = PorchVision()
+    result = vision.reason.remote(image_b64, DROPPED_OBJECT_PROMPT, object_type)
 
-    if mode == "dropped-object":
-        if not object_type:
-            print("Error: --object-type required for dropped-object mode")
-            return
+    points = result.get("points", [])
+    print("\n=== Dropped Object Grasp Planning Result ===")
+    print(f"Object Type:    {object_type}")
+    print(f"Points:         {points}")
+    print(f"Latency:        {result['latency_ms']}ms")
 
-        result = vision.reason.remote(image_b64, DROPPED_OBJECT_PROMPT, object_type)
-        detection = parse_dropped_object_response(result["raw_response"])
-
-        print("\n=== Dropped Object Grasp Planning Result ===")
-        print(f"Object Type:    {detection.object_type}")
-        print(f"Location:       {detection.location}")
-        print(f"Surface Type:   {detection.surface_type}")
-        print(f"Obstacles:      {detection.obstacles}")
-        print(f"Grasp Point:    {detection.grasp_point}")
-        print(f"Approach Angle: {detection.approach_angle}")
-        print(f"Confidence:     {detection.confidence}")
-        print(f"Reasoning:      {detection.reasoning}")
-        print(f"Latency:        {result['latency_ms']}ms")
+    if points and len(points) > 0:
+        grasp_x, grasp_y = int(points[0][2]), int(points[0][3])
+        print(f"Grasp Point:    ({grasp_x}, {grasp_y})")
     else:
-        result = vision.reason.remote(image_b64)
-
-        print("\n=== Porch Security Result ===")
-        print(f"Latency:        {result['latency_ms']}ms")
-        print(f"\nRaw response:\n{result['raw_response']}")
-        return
+        print(f"Grasp Point:    None")
 
     print(f"\nRaw response:\n{result['raw_response']}")
