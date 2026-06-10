@@ -223,11 +223,14 @@ def call_molmopoint(image_b64: str, object_type: str) -> Tuple[bool, Optional[fl
 def calculate_approach_angle(grasp_x: float, grasp_y: float, image_width: int, image_height: int) -> float:
     """Calculate approach angle using deterministic atan2.
 
+    Image coordinates have y pointing down; negate dy to convert to standard math
+    convention (y pointing up) for grip mapping.
+
     Returns angle in degrees (0-359):
     - 0° = front (approaching from left, target to the right)
     - 90° = right side
     - 180° = back
-    - 270° = left side
+    - 270° = down (below center)
 
     Args:
         grasp_x: Grasp point X coordinate
@@ -243,7 +246,7 @@ def calculate_approach_angle(grasp_x: float, grasp_y: float, image_width: int, i
     dx = grasp_x - center_x
     dy = grasp_y - center_y
 
-    angle_rad = math.atan2(dy, dx)
+    angle_rad = math.atan2(-dy, dx)
     angle_deg = math.degrees(angle_rad)
 
     # Normalize to [0, 360)
