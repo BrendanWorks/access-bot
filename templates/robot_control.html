@@ -1391,80 +1391,39 @@
         return seconds >= 1 ? `${seconds.toFixed(1)}s` : `${Math.round(ms)}ms`;
       }
 
+      // ── Pipeline step pill (MolmoPoint / Molmo2-ER) ──
+      function stepPill(name, state, latencyMs) {
+        const dotColor = state === 'done' ? '#4ade80' : state === 'failed' ? '#ff6b6b' : '#22d3ee';
+        const status   = state === 'running' ? 'Running' : state === 'done' ? 'Successful' : state === 'failed' ? 'Unsuccessful' : '';
+        const lat      = latencyMs != null ? formatLatency(latencyMs) : (state === 'running' ? '…' : '');
+        const glow     = state === 'running' ? `box-shadow:0 0 6px ${dotColor};` : '';
+        return `
+          <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;margin-bottom:8px;
+                      background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:10px;">
+            <span style="width:10px;height:10px;border-radius:50%;background:${dotColor};flex-shrink:0;${glow}"></span>
+            <span style="color:#e8edf5;font-weight:700;letter-spacing:.04em;font-size:13px;white-space:nowrap;">${name}</span>
+            <span style="color:#64748b;font-size:13px;">${status}</span>
+            <span style="margin-left:auto;color:#64748b;font-size:13px;font-family:monospace;flex-shrink:0;">${lat}</span>
+          </div>`;
+      }
+
       // MolmoPoint step
       if (molmoPointStep && molmoPointStep.state !== 'pending') {
         const s = molmoPointStep;
-        const latency = formatLatency(s.latency_ms);
-        const objectName = s.object_type ? s.object_type.charAt(0).toUpperCase() + s.object_type.slice(1) : 'Object';
-
-        let statusText = '';
-        if (s.state === 'running') {
-          statusText = `MolmoPoint: Searching ${latency}`;
-        } else if (s.state === 'done' && s.grasp_point) {
-          const img = document.getElementById('camera-feed');
-          const imgWidth = img?.naturalWidth || 1280;
-          const imgHeight = img?.naturalHeight || 960;
-          const coords = normalizeCoordinates(s.grasp_point[0], s.grasp_point[1], imgWidth, imgHeight);
-          statusText = `MolmoPoint: Successful ${latency}`;
-
-          html += `
-            <div style="padding:8px 10px;margin-bottom:6px;font-size:10px;color:#22c55e;font-family:monospace;">
-              ${statusText}
-            </div>
-          `;
-          html += `
-            <div style="padding:8px 10px;margin-bottom:8px;font-size:10px;color:#e8edf5;font-family:monospace;">
-              Found: ${objectName} <span style="color:#22d3ee;">( ${String(coords.x).padStart(4, ' ')}, ${String(coords.y).padStart(4, ' ')})</span>
-            </div>
-          `;
-        } else if (s.state === 'done') {
-          statusText = `MolmoPoint: Unsuccessful ${latency}`;
-          html += `
-            <div style="padding:8px 10px;margin-bottom:6px;font-size:10px;color:#f87171;font-family:monospace;">
-              ${statusText}
-            </div>
-          `;
-          if (s.error) {
-            html += `
-              <div style="padding:8px 10px;margin-bottom:8px;font-size:9px;color:#f87171;font-family:monospace;">
-                ${s.error}
-              </div>
-            `;
-          }
+        html += stepPill('MOLMOPOINT', s.state, s.latency_ms);
+        if (s.state === 'done' && !s.grasp_point && s.error) {
+          html += `<div style="padding:4px 14px 8px;font-size:10px;color:#ff6b6b;font-family:monospace;">${s.error}</div>`;
         }
       }
 
       // Molmo2-ER step (VQA reasoning)
       if (molmo2erStep && molmo2erStep.state !== 'pending') {
         const s = molmo2erStep;
-        const latency = formatLatency(s.latency_ms);
-
-        let statusText = '';
-        const textColor = s.state === 'done' ? '#22c55e' : s.state === 'failed' ? '#f87171' : '#22d3ee';
-
-        if (s.state === 'running') {
-          statusText = `Molmo2-ER: Planning ${latency}`;
-        } else if (s.state === 'done') {
-          statusText = `Molmo2-ER: Successful ${latency}`;
-        } else if (s.state === 'failed') {
-          statusText = `Molmo2-ER: Unsuccessful ${latency}`;
-        }
-
-        if (statusText) {
-          html += `
-            <div style="padding:8px 10px;margin-bottom:6px;font-size:10px;color:${textColor};font-family:monospace;">
-              ${statusText}
-            </div>
-          `;
-        }
+        html += stepPill('MOLMO2-ER', s.state, s.latency_ms);
 
         // Show error if Molmo2-ER failed
         if (s.state === 'failed' && s.error) {
-          html += `
-            <div style="padding:8px 10px;margin-bottom:8px;font-size:9px;color:#f87171;font-family:monospace;">
-              ${s.error}
-            </div>
-          `;
+          html += `<div style="padding:4px 14px 8px;font-size:10px;color:#ff6b6b;font-family:monospace;">${s.error}</div>`;
         }
 
         // If Molmo2-ER is done successfully, show decision tree
@@ -1479,7 +1438,7 @@
               const v = normVal(raw);
               switch (category) {
                 case 'scene':      return v === 'simple' ? '#4ade80' : v === 'medium'  ? '#fbbf24' : v === 'complex'  ? '#ff6b6b' : '';
-                case 'obstacles':  return v === 'no'     ? '#4ade80' : v === 'yes'     ? '#ff6b6b' : '';
+                case 'obstacles':  return (v === 'no' || v === 'none') ? '#4ade80' : (v === 'yes' || v === 'present') ? '#ff6b6b' : '';
                 case 'stability':  return v === 'stable' ? '#4ade80' : v === 'caution' ? '#fbbf24' : v === 'unstable' ? '#ff6b6b' : '';
                 case 'confidence': return (v === 'low' || v === 'very low') ? '#ff6b6b' : (v === 'moderate' || v === 'medium') ? '#fbbf24' : v ? '#4ade80' : '';
                 case 'decision':   return v === 'go'     ? '#4ade80' : v === 'caution' ? '#fbbf24' : '#ff6b6b';
@@ -1487,15 +1446,18 @@
               }
             }
 
-            // One field row: muted label (left), white value (center), severity dot (right)
-            function fieldRow(label, category, raw) {
+            // One field row: muted label (left), white value (center), severity dot
+            // (right). Rows zebra-band inside a rounded container.
+            function fieldRow(label, category, raw, idx) {
               const c = sevColor(category, raw);
               const dot = c
-                ? `<span style="width:12px;height:12px;border-radius:50%;background-color:${c};flex-shrink:0;"></span>`
-                : `<span style="width:12px;height:12px;flex-shrink:0;"></span>`;
-              return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
-                        <span style="color:#64748b;">${label}</span>
-                        <span style="color:#e8edf5;">${cap(normVal(raw))}</span>
+                ? `<span style="width:10px;height:10px;border-radius:50%;background:${c};flex-shrink:0;"></span>`
+                : `<span style="width:10px;height:10px;flex-shrink:0;"></span>`;
+              const band = (idx % 2 === 0) ? 'rgba(255,255,255,.025)' : 'transparent';
+              return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;
+                                  padding:12px 14px;background:${band};">
+                        <span style="color:#64748b;font-size:13px;">${label}</span>
+                        <span style="color:#e8edf5;font-weight:700;font-size:14px;font-family:monospace;">${cap(normVal(raw))}</span>
                         ${dot}
                       </div>`;
             }
@@ -1505,21 +1467,29 @@
             const subtitle = dv === 'go' ? 'Ready to retrieve'
                            : dv === 'caution' ? 'Proceed with caution'
                            : 'Not safe to grasp';
+            const depthMm = inferenceState.depth_at_grasp_mm;
+            const distanceLine = (depthMm !== null && depthMm !== undefined)
+              ? `<div style="color:#64748b;font-size:12px;">Distance: ${Math.round(depthMm)}mm</div>`
+              : '';
 
             html += `
-              <div style="padding:10px 12px;margin-bottom:8px;font-size:11px;font-family:monospace;
-                          background:rgba(34,211,238,.04);border:1px solid rgba(34,211,238,.15);border-radius:5px;">
-                ${fieldRow('Scene Complexity', 'scene',      s.scene_complexity)}
-                ${fieldRow('Obstacles',        'obstacles',  s.obstacles)}
-                ${fieldRow('Stability',        'stability',  s.object_stability)}
-                ${fieldRow('Confidence',       'confidence', s.confidence)}
-                <div style="margin-top:8px;padding-top:10px;border-top:1px solid rgba(34,211,238,.15);
-                            display:flex;align-items:center;gap:12px;">
-                  <span style="width:32px;height:32px;border-radius:50%;background-color:${decColor};flex-shrink:0;"></span>
-                  <div>
-                    <div style="color:${decColor};font-weight:700;font-size:24px;line-height:1.1;">${s.decision}</div>
-                    <div style="color:#64748b;font-size:12px;">${subtitle}</div>
-                  </div>
+              <div style="margin-bottom:8px;border-radius:10px;overflow:hidden;
+                          background:rgba(20,28,46,.45);border:1px solid rgba(255,255,255,.05);">
+                ${fieldRow('Scene complexity', 'scene',      s.scene_complexity, 0)}
+                ${fieldRow('Obstacles',        'obstacles',  s.obstacles,        1)}
+                ${fieldRow('Stability',        'stability',  s.object_stability, 2)}
+                ${fieldRow('Confidence',       'confidence', s.confidence,       3)}
+              </div>
+              <div style="display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:10px;
+                          background:${decColor}14;border:1.5px solid ${decColor};box-shadow:0 0 12px ${decColor}33;">
+                <span style="width:22px;height:22px;border-radius:50%;background:${decColor};flex-shrink:0;"></span>
+                <div style="display:flex;flex-direction:column;">
+                  <span style="color:#64748b;font-size:10px;font-weight:700;letter-spacing:.12em;">DECISION</span>
+                  <span style="color:${decColor};font-weight:800;font-size:26px;line-height:1.05;">${s.decision}</span>
+                </div>
+                <div style="margin-left:auto;text-align:right;display:flex;flex-direction:column;gap:3px;">
+                  <div style="color:#64748b;font-size:12px;">${subtitle}</div>
+                  ${distanceLine}
                 </div>
               </div>
             `;
