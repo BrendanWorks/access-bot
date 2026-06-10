@@ -142,7 +142,7 @@
     #camera-feed {
       width:100%;
       height:100%;
-      object-fit:cover;
+      object-fit:contain;
       opacity:.9;
       display:block;
     }
@@ -194,7 +194,7 @@
     #depth-feed {
       width:100%;
       height:100%;
-      object-fit:cover;
+      object-fit:contain;
     }
 
     .collapsible {
@@ -380,7 +380,7 @@
     <!-- Camera feed -->
     <div id="camera-container">
       <!-- TODO: change src to "/api/camera/frame" when live camera is available -->
-      <img id="camera-feed" src="{{ camera_url }}" style="width:100%;height:100%;object-fit:cover;opacity:.9;display:block;">
+      <img id="camera-feed" src="{{ camera_url }}" style="width:100%;height:100%;object-fit:contain;opacity:.9;display:block;">
 
       <!-- Gradient fade toward sidebar -->
       <div style="position:absolute;inset:0;background:linear-gradient(to right,transparent 60%,rgba(8,12,24,.55) 100%);pointer-events:none;"></div>
@@ -509,7 +509,7 @@
     <div class="center-col">
       <div style="position:absolute;top:10px;left:12px;z-index:2;font-size:9px;font-weight:700;color:var(--text-muted);background:rgba(8,12,24,.65);padding:3px 8px;border-radius:4px;border:1px solid var(--border);">DEPTH VIZ</div>
       <!-- TODO: change src to "/api/depth/frame" when live depth camera is available -->
-      <img id="depth-feed" src="{{ depth_url }}" style="width:100%;height:100%;object-fit:cover;filter:hue-rotate(200deg) saturate(3) brightness(0.7);">
+      <img id="depth-feed" src="{{ depth_url }}" style="width:100%;height:100%;object-fit:contain;filter:hue-rotate(200deg) saturate(3) brightness(0.7);">
       <div style="position:absolute;right:12px;bottom:10px;display:flex;align-items:center;gap:7px;background:rgba(8,12,24,.8);padding:4px 10px;border-radius:5px;border:1px solid var(--border);">
         <span style="font-size:9px;color:var(--text-muted);font-family:monospace;">0mm</span>
         <div style="width:64px;height:6px;border-radius:3px;background:linear-gradient(to right,#000,#555,#fff);border:1px solid rgba(255,255,255,.1);"></div>
@@ -760,6 +760,7 @@
       const svg = document.getElementById('grasp-svg');
       const W = svg.clientWidth;
       const H = svg.clientHeight;
+      console.log(`[updateGraspOverlay] SVG size: ${W}x${H}, input: ${cxPct}%, ${cyPct}%`);
 
       // If not found, show centered "Not found" text
       if (isNotFound) {
@@ -1128,6 +1129,19 @@
         input.addEventListener('focus', () => {
           input.select();
         });
+      }
+
+      // Log camera feed image dimensions when loaded
+      const cameraFeed = document.getElementById('camera-feed');
+      if (cameraFeed) {
+        const logImageDimensions = () => {
+          console.log(`[Camera Feed] Loaded: naturalWidth=${cameraFeed.naturalWidth}, naturalHeight=${cameraFeed.naturalHeight}, displayWidth=${cameraFeed.offsetWidth}, displayHeight=${cameraFeed.offsetHeight}`);
+        };
+        if (cameraFeed.complete) {
+          logImageDimensions();
+        } else {
+          cameraFeed.addEventListener('load', logImageDimensions);
+        }
       }
     });
 
@@ -1575,7 +1589,7 @@
             const cx = (molmopoint.grasp_point[0] / imgWidth) * 100;
             const cy = (molmopoint.grasp_point[1] / imgHeight) * 100;
 
-            console.log(`[Polling] Found at ${cx.toFixed(1)}%, ${cy.toFixed(1)}%`);
+            console.log(`[Polling] Raw point: [${molmopoint.grasp_point[0]}, ${molmopoint.grasp_point[1]}] | Image: ${imgWidth}x${imgHeight} | Percent: ${cx.toFixed(1)}%, ${cy.toFixed(1)}%`);
 
             // Show reticle (false = success, not failure)
             updateGraspOverlay(cx, cy, molmopoint.object_type || 'object', false);
