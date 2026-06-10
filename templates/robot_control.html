@@ -1357,27 +1357,25 @@
       svg.innerHTML = svg_content;
     }
 
-    function updateGraspSummary(objectType, approachAngle, sceneComplexity, obstacles) {
+    function updateGraspSummary(objectType, approachAngle, sceneComplexity, obstacles, confidence, decision) {
       const summaryEl = document.getElementById('grasp-summary');
 
-      // Format the summary line
-      const obstacleText = (obstacles && String(obstacles).toLowerCase() !== 'none' && obstacles !== '')
-        ? String(obstacles).replace(/\.$/, '') // Remove trailing period if present
-        : 'No obstacles';
+      const obs  = String(obstacles  || '').toLowerCase().trim();
+      const conf = String(confidence || '').toLowerCase().trim();
+      const name = objectType ? objectType.charAt(0).toUpperCase() + objectType.slice(1) : 'Object';
 
-      // Format approach angle (now numeric, 0-359 degrees)
-      let angleText = '';
-      if (typeof approachAngle === 'number') {
-        const angle = approachAngle.toFixed(0);
-        angleText = `${angle}° approach`;
+      let sentence;
+      if (obs === 'yes') {
+        sentence = `${name} detected. Obstacles present, cannot proceed.`;
+      } else if (conf === 'low' || conf === 'very low') {
+        sentence = `${name} detected. Low confidence, awaiting retry.`;
+      } else if (typeof approachAngle === 'number') {
+        sentence = `${name} detected. Approach from ${approachAngle.toFixed(0)}°. No obstacles. Ready to grasp.`;
       } else {
-        angleText = `Approaching ${approachAngle}`;
+        sentence = `${name} detected. Ready to grasp.`;
       }
 
-      const summary = `${objectType} detected. ` +
-        `${angleText}. ${obstacleText}.`;
-
-      summaryEl.textContent = summary;
+      summaryEl.textContent = sentence;
 
       // Infer grip style from numeric approach angle (0-359 degrees)
       let inferredGripStyle = 'standard grip';
@@ -1491,36 +1489,39 @@
           `;
         }
 
-        // If Molmo2-ER is done successfully, show decision and VQA results
+        // If Molmo2-ER is done successfully, show decision tree
         if (s.state === 'done' && s.decision) {
-          // Decision banner
-          const decisionColor = s.decision === 'GO' ? '#22c55e' : '#f87171';
-          html += `
-            <div style="padding:10px;margin-bottom:8px;font-size:12px;font-weight:700;color:#fff;background:${decisionColor};border-radius:5px;text-align:center;letter-spacing:.05em;">
-              ${s.decision}
-            </div>
-          `;
+          if (s.scene_complexity || s.object_stability || s.obstacles || s.confidence || s.decision) {
+            function normVal(v) { return v ? String(v).toLowerCase().trim() : ''; }
+            function cap(str) { return str ? str.charAt(0).toUpperCase() + str.slice(1) : '—'; }
 
-          // VQA results (Q1-Q3, Q5)
-          if (s.scene_complexity || s.object_stability || s.obstacles || s.confidence) {
+            const sc   = normVal(s.scene_complexity);
+            const obs  = normVal(s.obstacles);
+            const stab = normVal(s.object_stability);
+            const conf = normVal(s.confidence);
+
+            const obsColor  = obs  === 'yes'      ? '#f87171' : obs === 'no' ? '#22c55e' : '#e8edf5';
+            const stabColor = stab === 'unstable'  ? '#f87171' : stab === 'caution' ? '#eab308' : '#22c55e';
+            const confColor = (conf === 'low' || conf === 'very low') ? '#f87171' : conf === 'medium' ? '#eab308' : '#22c55e';
+            const decColor  = s.decision === 'GO'  ? '#22c55e' : s.decision === 'CAUTION' ? '#eab308' : '#f87171';
+
             html += `
-              <div style="padding:8px 10px;margin-bottom:8px;font-size:9px;color:#e8edf5;background:rgba(34,211,238,.05);border:1px solid rgba(34,211,238,.2);border-radius:5px;line-height:1.6;">
+              <div style="padding:8px 10px;margin-bottom:8px;font-size:11px;font-family:monospace;
+                          line-height:2;background:rgba(34,211,238,.04);
+                          border:1px solid rgba(34,211,238,.15);border-radius:5px;">
+                <div><span style="color:#4a5c75;display:inline-block;width:140px;">Scene Complexity:</span>
+                     <span style="color:#e8edf5;">${cap(sc)}</span></div>
+                <div><span style="color:#4a5c75;display:inline-block;width:140px;">Obstacles:</span>
+                     <span style="color:${obsColor};">${cap(obs)}</span></div>
+                <div><span style="color:#4a5c75;display:inline-block;width:140px;">Stability:</span>
+                     <span style="color:${stabColor};">${cap(stab)}</span></div>
+                <div><span style="color:#4a5c75;display:inline-block;width:140px;">Confidence:</span>
+                     <span style="color:${confColor};">${cap(conf)}</span></div>
+                <div style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(34,211,238,.15);">
+                     <span style="color:#4a5c75;display:inline-block;width:140px;">Decision:</span>
+                     <span style="color:${decColor};font-weight:700;font-size:13px;letter-spacing:.08em;">${s.decision}</span></div>
+              </div>
             `;
-
-            if (s.scene_complexity) {
-              html += `<div style="margin-bottom:3px;"><span style="color:#4a5c75;">Q1 Scene:</span> ${s.scene_complexity}</div>`;
-            }
-            if (s.object_stability) {
-              html += `<div style="margin-bottom:3px;"><span style="color:#4a5c75;">Q2 Stability:</span> ${s.object_stability}</div>`;
-            }
-            if (s.obstacles) {
-              html += `<div style="margin-bottom:3px;"><span style="color:#4a5c75;">Q3 Obstacles:</span> ${s.obstacles}</div>`;
-            }
-            if (s.confidence) {
-              html += `<div style="margin-bottom:3px;"><span style="color:#4a5c75;">Q5 Confidence:</span> ${s.confidence}</div>`;
-            }
-
-            html += `</div>`;
           }
         }
       }
@@ -1583,7 +1584,9 @@
                 molmopoint.object_type || 'object',
                 molmo2er.approach_angle,
                 molmo2er.scene_complexity,
-                molmo2er.obstacles
+                molmo2er.obstacles,
+                molmo2er.confidence,
+                molmo2er.decision
               );
             } else if (molmo2er.state === 'failed') {
               // Grasp planning failed - show failure message in diagram
