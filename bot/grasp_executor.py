@@ -181,12 +181,14 @@ def encode_image(image_b64_or_path: str) -> str:
         return image_b64_or_path
 
 
-def call_molmopoint(image_b64: str, object_type: str) -> Tuple[bool, Optional[float], Optional[float], dict, int, int]:
+def call_molmopoint(image_b64: str, object_type: str, frame_width: int = 1280, frame_height: int = 720) -> Tuple[bool, Optional[float], Optional[float], dict, int, int]:
     """Call MolmoPoint endpoint to locate object.
 
     Args:
         image_b64: Base64-encoded image
         object_type: Type of object to find (e.g., "keys", "remote control")
+        frame_width: Actual encoded frame width (defaults to 1280)
+        frame_height: Actual encoded frame height (defaults to 720)
 
     Returns:
         (success, grasp_x, grasp_y, raw_data, image_width, image_height)
@@ -207,8 +209,9 @@ def call_molmopoint(image_b64: str, object_type: str) -> Tuple[bool, Optional[fl
         print(f"[DIAGNOSTIC-RAW] Modal MolmoPoint raw response: {data}", flush=True)
 
         points = data.get("points", [])
-        img_width = data.get("image_width", 640)
-        img_height = data.get("image_height", 480)
+        # Use passed-in frame dimensions as source of truth; Modal response lacks image_width/height
+        img_width = frame_width
+        img_height = frame_height
 
         if points and len(points) > 0:
             x = float(points[0][2])
@@ -218,7 +221,7 @@ def call_molmopoint(image_b64: str, object_type: str) -> Tuple[bool, Optional[fl
             return False, None, None, data, img_width, img_height
 
     except Exception as e:
-        return False, None, None, {"error": str(e)}, 640, 480
+        return False, None, None, {"error": str(e)}, frame_width, frame_height
 
 
 def calculate_approach_angle(grasp_x: float, grasp_y: float, image_width: int, image_height: int) -> float:
@@ -354,11 +357,13 @@ class GraspExecutor:
                         If provided, will be updated with step state and timing info.
     """
 
-    def __init__(self, inference_state=None):
+    def __init__(self, inference_state=None, frame_width=1280, frame_height=720):
         self.start_time = None
         self.vqa_questions = None
         self.inference_state = inference_state
         self.molmopoint_start = None
+        self.frame_width = frame_width
+        self.frame_height = frame_height
 
     def execute(self, image_b64: str, object_type: str) -> dict:
         """Execute full grasp reasoning pipeline.
@@ -382,7 +387,7 @@ class GraspExecutor:
 
         print(f"[grasp] Stage 1: MolmoPoint localization...", flush=True)
         self.molmopoint_start = time.time()
-        mp_success, grasp_x, grasp_y, mp_data, img_width, img_height = call_molmopoint(image_b64, object_type)
+        mp_success, grasp_x, grasp_y, mp_data, img_width, img_height = call_molmopoint(image_b64, object_type, self.frame_width, self.frame_height)
         print(f"[DIAGNOSTIC-4a] call_molmopoint returned: grasp=({grasp_x:.1f}, {grasp_y:.1f}), img_width={img_width}, img_height={img_height}", flush=True)
 
         # Update inference state at MolmoPoint completion

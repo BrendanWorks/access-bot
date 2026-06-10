@@ -882,7 +882,7 @@ def start_autonomy():
 # Inference Pipeline Background Thread
 # =============================================================================
 
-def _run_inference_pipeline(image_b64, object_type, image_name):
+def _run_inference_pipeline(image_b64, object_type, image_name, frame_w=1280, frame_h=720):
     """Run inference pipeline in background thread.
 
     Updates inference_state in real-time as each stage progresses.
@@ -901,7 +901,7 @@ def _run_inference_pipeline(image_b64, object_type, image_name):
             inference_state["steps"]["molmopoint"]["start_time"] = molmopoint_start
 
         # Initialize executor with inference_state reference
-        executor = GraspExecutor(inference_state=inference_state)
+        executor = GraspExecutor(inference_state=inference_state, frame_width=frame_w, frame_height=frame_h)
 
         # Execute pipeline (this will update state at the transition point).
         # Runs outside the lock — it makes long network calls.
@@ -1002,6 +1002,7 @@ def inference_search():
             # Encode live frame to JPEG base64
             import cv2
             import hashlib
+            frame_h, frame_w = latest_frame.shape[:2]
             print(f"[DIAGNOSTIC-1] Frame before JPEG encode: shape={latest_frame.shape}, dtype={latest_frame.dtype}, hash={hashlib.md5(latest_frame.tobytes()).hexdigest()[:12]}, mean={round(float(latest_frame.mean()), 2)}", flush=True)
             ret, buffer = cv2.imencode('.jpg', latest_frame)
             if not ret:
@@ -1053,7 +1054,7 @@ def inference_search():
         # Launch inference pipeline in background thread
         inference_thread = threading.Thread(
             target=_run_inference_pipeline,
-            args=(image_b64, object_type, image_name),
+            args=(image_b64, object_type, image_name, frame_w, frame_h),
             daemon=True,
             name="InferencePipelineThread"
         )
