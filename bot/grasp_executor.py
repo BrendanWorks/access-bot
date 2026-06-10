@@ -204,6 +204,7 @@ def call_molmopoint(image_b64: str, object_type: str) -> Tuple[bool, Optional[fl
         )
         response.raise_for_status()
         data = response.json()
+        print(f"[DIAGNOSTIC-RAW] Modal MolmoPoint raw response: {data}", flush=True)
 
         points = data.get("points", [])
         img_width = data.get("image_width", 640)
