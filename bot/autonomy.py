@@ -18,6 +18,7 @@ import time
 import logging
 import threading
 import base64
+import traceback
 
 from .robot_controller import RobotController
 from .inference_client import DroppedObjectClient, DroppedObjectResult
@@ -202,6 +203,7 @@ class AutonomyStateMachine:
                     )
             except Exception as e:
                 self._log(f"⚠️  Depth read failed: {e}")
+                traceback.print_exc()
 
         self.last_reading = reading
         return reading
@@ -312,12 +314,14 @@ class AutonomyStateMachine:
                     self.robot.open_gripper()
                 except Exception as e:
                     self._log(f"⚠️  Failed to open gripper during stop: {e}")
+                    traceback.print_exc()
 
             self._log("🛑 Stop requested, stopping motors and returning to IDLE")
             try:
                 self.robot.stop()
             except Exception as e:
                 self._log(f"⚠️  Failed to stop motors: {e}")
+                traceback.print_exc()
 
             self._stop_requested.clear()
             self._enter_state(AutonomyState.IDLE)
@@ -514,6 +518,7 @@ class AutonomyStateMachine:
 
         except Exception as e:
             self._log(f"  ❌ Re-detection failed: {e}")
+            traceback.print_exc()
             self._enter_state(AutonomyState.ERROR)
 
     def _step_align(self, reading: SensorReading):
@@ -691,12 +696,14 @@ class AutonomyStateMachine:
                 )
             except Exception as e:
                 self._log(f"⚠️  Failed to log grasp result to CSV: {e}")
+                traceback.print_exc()
 
             # Proceed to retreat (whether successful or failed)
             self._enter_state(AutonomyState.RETREAT)
 
         except Exception as e:
             self._log(f"❌ Grasp error: {e}")
+            traceback.print_exc()
             self._grasp_attempts += 1
             if self._grasp_attempts < GRASP_RETRY_ATTEMPTS + 1:
                 self._log(f"↻ Retrying grasp after error (attempt {self._grasp_attempts + 1})")
@@ -788,6 +795,7 @@ class AutonomyStateMachine:
 
         except Exception as e:
             self._log(f"  ❌ Re-detection failed: {e}")
+            traceback.print_exc()
             self._enter_state(AutonomyState.ERROR)
 
     def _step_deliver(self, reading: SensorReading):
@@ -802,6 +810,7 @@ class AutonomyStateMachine:
             self.robot.stop()
         except Exception as e:
             self._log(f"⚠️  Stop motors failed: {e}")
+            traceback.print_exc()
 
         self._log(f"📍 Navigating to home position...")
         # TODO: AprilTag-based home navigation to be implemented
@@ -825,6 +834,7 @@ class AutonomyStateMachine:
             self._enter_state(AutonomyState.IDLE)
         except Exception as e:
             self._log(f"⚠️  Gripper open error: {e}")
+            traceback.print_exc()
             # Still transition to IDLE, gripper may be open enough
             self._enter_state(AutonomyState.IDLE)
 

@@ -29,6 +29,7 @@ import time
 import threading
 import queue
 import logging
+import traceback
 from dataclasses import dataclass
 from typing import Optional
 import cv2
