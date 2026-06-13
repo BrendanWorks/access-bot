@@ -190,6 +190,9 @@ def get_depth_at_point(pixel_x, pixel_y, rgb_width, rgb_height):
         depth_map = latest_depth_frame.depth_map  # uint16, values in mm
         depth_h, depth_w = depth_map.shape[:2]
 
+        # Log depth frame statistics
+        logger.debug(f"[DEPTH_MAP_STATS] shape={depth_map.shape}, min={depth_map.min()}, max={depth_map.max()}, non_zero_count={np.count_nonzero(depth_map)}, dtype={depth_map.dtype}")
+
         # Log input parameters
         logger.debug(f"[DEPTH_DEBUG] Input: pixel=({pixel_x:.1f}, {pixel_y:.1f}), rgb=({rgb_width}×{rgb_height})")
 
