@@ -1879,11 +1879,33 @@
     }
 
     async function emergencyStop() {
-      console.log('[API] Calling /api/command/emergency-stop...');
       try {
-        const resp = await fetch('/api/command/emergency-stop', { method: 'POST' });
+        // Get current e-stop state
+        const statusResp = await fetch('/api/status');
+        const status = await statusResp.json();
+        const isEmergencyStopped = status.emergency_stopped;
+
+        // Toggle: if stopped, resume; if running, stop
+        const endpoint = isEmergencyStopped ? '/api/command/resume' : '/api/command/emergency-stop';
+        console.log(`[API] Emergency stop toggle: ${isEmergencyStopped ? 'resuming' : 'stopping'}...`);
+
+        const resp = await fetch(endpoint, { method: 'POST' });
         const data = await resp.json();
         console.log('[API] Emergency stop result:', data);
+
+        // Update button visual state
+        const stopButton = document.querySelector('.ab-stop');
+        if (stopButton) {
+          if (isEmergencyStopped) {
+            // Was stopped, now resuming - clear red style
+            stopButton.style.background = '';
+            stopButton.style.border = '2px solid rgba(255,255,255,0.3)';
+          } else {
+            // Was running, now stopping - make it red
+            stopButton.style.background = 'linear-gradient(135deg,#dc2626,#b91c1c)';
+            stopButton.style.border = '2px solid #f87171';
+          }
+        }
       } catch (err) {
         console.error('[API] Emergency stop error:', err);
       }
