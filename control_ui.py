@@ -811,9 +811,15 @@ global_sm_lock = threading.Lock()
 def start_autonomy():
     """Start autonomous retrieval sequence"""
     print("[START_AUTONOMY] Function entered", flush=True)
-    global motor_controller, motor_controller_available, global_sm, global_sm_lock
+    global motor_controller, motor_controller_available, global_sm, global_sm_lock, inference_state
 
     try:
+        # Get object_type from inference_state (populated by SEARCH)
+        # Fallback to "object" if SEARCH hasn't been run yet
+        with inference_state_lock:
+            object_type = inference_state.get("steps", {}).get("molmopoint", {}).get("object_type", "object")
+        print(f"[AUTONOMY] Object type: {object_type}", flush=True)
+
         # Initialize hardware
         print("\n[AUTONOMY] Starting autonomous sequence...")
 
@@ -821,11 +827,13 @@ def start_autonomy():
         inference = DroppedObjectClient()
         depth_cam = concurrent_capture
 
-        # Create state machine
+        # Create state machine with inference callback
         sm = AutonomyStateMachine(
             robot_controller=robot,
             inference_client=inference,
             depth_camera=depth_cam,
+            object_type=object_type,
+            inference_callback=run_inference_sync,
             verbose=True,
         )
 
@@ -926,6 +934,46 @@ def start_autonomy():
             "final_state": "ERROR",
             "message": str(e)
         }), 500
+
+# =============================================================================
+# Synchronous Inference Helper for Autonomy State Machine
+# =============================================================================
+
+def run_inference_sync(image_b64, object_type, frame_w=1280, frame_h=720):
+    """Synchronous inference pipeline for autonomy state machine.
+
+    Calls GraspExecutor directly without threading or state tracking.
+    Used by autonomy._step_scan() to detect objects and plan grasps.
+
+    Args:
+        image_b64: Base64-encoded image
+        object_type: Type of object (e.g., "prescription bottle")
+        frame_w: Image width (default 1280)
+        frame_h: Image height (default 720)
+
+    Returns:
+        dict with grasp_point, approach_angle, decision, etc.
+        Returns {"error": str, "decision": "NO_GO"} on failure
+    """
+    try:
+        print(f"[AUTONOMY-INFERENCE] Running synchronous pipeline for: {object_type}", flush=True)
+
+        executor = GraspExecutor(inference_state=None, frame_width=frame_w, frame_height=frame_h)
+        result = executor.execute(image_b64, object_type)
+
+        print(f"[AUTONOMY-INFERENCE] ✓ Pipeline complete: decision={result.get('decision')}", flush=True)
+        return result
+
+    except Exception as e:
+        print(f"[AUTONOMY-INFERENCE] ✗ Error: {e}", flush=True)
+        traceback.print_exc()
+        return {
+            "error": str(e),
+            "decision": "NO_GO",
+            "reason": "inference_error",
+            "grasp_point": None,
+            "approach_angle": None,
+        }
 
 # =============================================================================
 # Inference Pipeline Background Thread

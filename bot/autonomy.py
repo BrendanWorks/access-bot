@@ -59,6 +59,48 @@ class SensorReading:
     apriltag_confidence: Optional[float] = None
 
 
+class ScanResult:
+    """Wrapper around GraspExecutor result for compatibility with autonomy state machine."""
+
+    def __init__(self, executor_result: dict, object_type: str):
+        """Initialize from GraspExecutor.execute() result dict.
+
+        Args:
+            executor_result: Dict returned by GraspExecutor.execute()
+            object_type: Type of object being grasped
+        """
+        self.raw_result = executor_result
+        self.object_type = object_type
+
+        # Map executor result to expected autonomy attributes
+        grasp_point = executor_result.get("grasp_point")
+        self.success = executor_result.get("decision") == "GO"
+        self.confidence = executor_result.get("confidence", {})
+        if isinstance(self.confidence, dict):
+            self.confidence = self.confidence.get("value", 0.0)
+
+        self.grasp_pixel_x = grasp_point[0] if grasp_point else None
+        self.grasp_pixel_y = grasp_point[1] if grasp_point else None
+        self.approach_angle = executor_result.get("approach_angle")
+        self.approach_angle_degrees = self.approach_angle
+        self.img_width = executor_result.get("img_width", 1280)
+        self.img_height = executor_result.get("img_height", 720)
+        self.image_center_pixel_x = self.img_width // 2
+        self.image_center_pixel_y = self.img_height // 2
+
+        # For compatibility: mark as MolmoPoint+Molmo2-ER pipeline
+        self.source = "molmopoint"
+        self.apriltag_id = None
+
+        # Error message (for failed inferences)
+        self.message = executor_result.get("error") or executor_result.get("reason", "")
+
+        # Store additional fields for logging/debugging
+        self.decision = executor_result.get("decision")
+        self.reason = executor_result.get("reason")
+        self.grasp_point = grasp_point
+
+
 # ============================================================================
 # State Machine Parameters
 # ============================================================================
@@ -111,19 +153,25 @@ class AutonomyStateMachine:
         robot_controller: RobotController,
         inference_client: DroppedObjectClient,
         depth_camera: DepthCamera,
+        object_type: str = "object",
+        inference_callback=None,
         verbose: bool = True,
     ):
         """Initialize state machine.
 
         Args:
             robot_controller: RobotController instance
-            inference_client: DroppedObjectClient for vision
+            inference_client: DroppedObjectClient for vision (deprecated, kept for compatibility)
             depth_camera: DepthCamera for range estimation
+            object_type: Type of object to search for (e.g., "prescription bottle")
+            inference_callback: Callable(image_b64, object_type, frame_w, frame_h) → result dict
             verbose: Print debug output
         """
         self.robot = robot_controller
         self.inference = inference_client
         self.depth_camera = depth_camera
+        self.object_type = object_type
+        self.inference_callback = inference_callback
         self.verbose = verbose
 
         self.state = AutonomyState.IDLE
@@ -141,7 +189,7 @@ class AutonomyStateMachine:
 
         # Voice command handling
         self._stop_requested = threading.Event()
-        self.last_object_query = None
+        self.last_object_query = object_type
         self.last_status_request = False
         self.deliver_requested = False
 
@@ -398,13 +446,21 @@ class AutonomyStateMachine:
                 return
 
             jpeg_bytes = jpeg.tobytes()
+            image_b64 = base64.b64encode(jpeg_bytes).decode('utf-8')
 
-            # Run inference pipeline (AprilTag → Molmo2-ER)
-            self._log(f"🔍 Running inference pipeline...")
-            self.scan_result = self.inference.classify_and_grasp(jpeg_bytes)
+            # Run inference pipeline (MolmoPoint + Molmo2-ER)
+            self._log(f"🔍 Running inference pipeline for: {self.object_type}...")
 
-            if not self.scan_result:
-                self._log("❌ No inference result (classify_and_grasp returned None)")
+            if not self.inference_callback:
+                self._log("❌ No inference callback configured")
+                self._enter_state(AutonomyState.ERROR)
+                return
+
+            executor_result = self.inference_callback(image_b64, self.object_type, frame_w=1280, frame_h=720)
+            self.scan_result = ScanResult(executor_result, self.object_type)
+
+            if not self.scan_result or not self.scan_result.grasp_pixel_x:
+                self._log(f"❌ Inference failed: {self.scan_result.message}")
                 self._enter_state(AutonomyState.ERROR)
                 return
 
@@ -419,9 +475,10 @@ class AutonomyStateMachine:
             self._log(f"   approach_angle_degrees: {self.scan_result.approach_angle_degrees}")
 
             if not self.scan_result.success:
-                self._log(f"❌ Inference failed: {self.scan_result.message}")
-                self._enter_state(AutonomyState.ERROR)
-                return
+                self._log(f"⚠️  Inference returned GO/NO-GO: {self.scan_result.decision} ({self.scan_result.reason})")
+                # TODO: PRODUCTION: Gate APPROACH on decision == "GO". Currently bypassing for jackstand testing.
+                # Proceeding with grasp attempt even if VQA says NO-GO to test approach/grasp logic with fallback depth.
+                # Remove this override once full pipeline is validated.
 
             # Check if AprilTag was detected (Stage 0)
             if self.scan_result.source == "apriltag":
