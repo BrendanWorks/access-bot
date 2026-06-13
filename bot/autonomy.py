@@ -840,5 +840,5 @@ class AutonomyStateMachine:
         """Clean up resources."""
         self.robot.cleanup()
         if self.depth_camera:
-            self.depth_camera.close()
+            self.depth_camera.cleanup()
         self._log("✓ Autonomy cleanup complete")
