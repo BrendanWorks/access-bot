@@ -170,13 +170,18 @@ def poll_camera_frames():
     except Exception as e:
         print(f"⚠ Frame poll error: {e}")
 
-def get_depth_at_point(pixel_x, pixel_y):
+def get_depth_at_point(pixel_x, pixel_y, rgb_width, rgb_height):
     """Get depth value (in mm) at specific pixel coordinates from latest depth frame.
 
-    Uses 5x5 neighborhood search with median filtering to reduce noise.
+    Uses adaptive neighborhood search (5x5 first, then 7x7 if needed) with median filtering.
+    Allows up to 50% invalid pixels in neighborhood before expanding search area.
+
+    Args:
+        pixel_x, pixel_y: Grasp point coordinates in RGB frame space
+        rgb_width, rgb_height: RGB frame dimensions (e.g., 1280x720)
     """
     import numpy as np
-    global latest_depth_frame, latest_frame
+    global latest_depth_frame
 
     if latest_depth_frame is None:
         return None
@@ -185,15 +190,11 @@ def get_depth_at_point(pixel_x, pixel_y):
         depth_map = latest_depth_frame.depth_map  # uint16, values in mm
         depth_h, depth_w = depth_map.shape[:2]
 
-        # Get actual RGB frame dimensions to correctly map coordinates
-        rgb_w, rgb_h = 640, 480  # Default fallback
-        if latest_frame is not None:
-            rgb_h, rgb_w = latest_frame.shape[:2]
+        # Map RGB coordinates to depth frame coordinates
+        x = max(0, min(int(pixel_x * depth_w / rgb_width), depth_w - 1))
+        y = max(0, min(int(pixel_y * depth_h / rgb_height), depth_h - 1))
 
-        x = max(0, min(int(pixel_x * depth_w / rgb_w), depth_w - 1))
-        y = max(0, min(int(pixel_y * depth_h / rgb_h), depth_h - 1))
-
-        # 5x5 neighborhood search around (x, y)
+        # Try 5x5 neighborhood first
         x_min = max(0, x - 2)
         x_max = min(depth_w - 1, x + 2)
         y_min = max(0, y - 2)
@@ -202,11 +203,27 @@ def get_depth_at_point(pixel_x, pixel_y):
         neighborhood = depth_map[y_min:y_max+1, x_min:x_max+1]
         non_zero_values = neighborhood[neighborhood > 0]
 
-        if len(non_zero_values) == 0:
-            return None
+        # If 5x5 has at least 50% valid values, use it
+        if len(non_zero_values) >= (neighborhood.size * 0.5):
+            depth_mm = int(np.median(non_zero_values))
+            return depth_mm if depth_mm > 0 else None
 
-        depth_mm = int(np.median(non_zero_values))
-        return depth_mm if depth_mm > 0 else None
+        # Otherwise, try 7x7 neighborhood (more permissive)
+        x_min = max(0, x - 3)
+        x_max = min(depth_w - 1, x + 3)
+        y_min = max(0, y - 3)
+        y_max = min(depth_h - 1, y + 3)
+
+        neighborhood = depth_map[y_min:y_max+1, x_min:x_max+1]
+        non_zero_values = neighborhood[neighborhood > 0]
+
+        # If 7x7 has at least 25% valid values, use it
+        if len(non_zero_values) >= (neighborhood.size * 0.25):
+            depth_mm = int(np.median(non_zero_values))
+            return depth_mm if depth_mm > 0 else None
+
+        # No valid depth in either neighborhood
+        return None
     except Exception as e:
         print(f"⚠ Depth read error at ({pixel_x}, {pixel_y}): {e}")
         return None
@@ -508,9 +525,11 @@ def get_inference_state():
         else:
             logger.debug(f"[DEPTH_FRAME_MISSING] latest_depth_frame is None")
 
-        # Call depth read
+        # Call depth read with RGB frame dimensions from inference result
         try:
-            depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
+            img_width = response_state.get("steps", {}).get("molmopoint", {}).get("img_width", 1280)
+            img_height = response_state.get("steps", {}).get("molmopoint", {}).get("img_height", 720)
+            depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1], img_width, img_height)
             depth_read_elapsed_ms = (time.time() - depth_read_start_time) * 1000
             logger.debug(f"[DEPTH_READ_RESULT] depth_mm={depth_at_grasp}, elapsed_ms={depth_read_elapsed_ms:.1f}")
 
@@ -944,7 +963,9 @@ def _run_inference_pipeline(image_b64, object_type, image_name, frame_w=1280, fr
         # (camera reads stay outside the lock)
         if grasp_point:
             poll_camera_frames()
-            depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1])
+            img_width = result.get("img_width", 1280)
+            img_height = result.get("img_height", 720)
+            depth_at_grasp = get_depth_at_point(grasp_point[0], grasp_point[1], img_width, img_height)
             if depth_at_grasp is not None:
                 with inference_state_lock:
                     inference_state["depth_at_grasp_mm"] = depth_at_grasp
