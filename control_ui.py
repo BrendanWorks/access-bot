@@ -44,7 +44,15 @@ logger = logging.getLogger(__name__)
 
 from bot.motor_controller import MotorController, CommandStatus
 from bot.video_recorder import VideoRecorder
-from bot.autonomy import AutonomyStateMachine, AutonomyState
+
+# Wrap autonomy import to catch import-time failures
+try:
+    from bot.autonomy import AutonomyStateMachine, AutonomyState
+except Exception as e:
+    print(f"[IMPORT ERROR] Failed to import bot.autonomy: {e}", flush=True)
+    traceback.print_exc()
+    raise
+
 from bot.robot_controller import RobotController
 from bot.inference_client import DroppedObjectClient
 from bot.depth_camera_orbbecsdk import DepthCamera
@@ -802,6 +810,7 @@ global_sm_lock = threading.Lock()
 @app.route("/api/autonomy/start", methods=["POST"])
 def start_autonomy():
     """Start autonomous retrieval sequence"""
+    print("[START_AUTONOMY] Function entered", flush=True)
     global motor_controller, motor_controller_available, global_sm, global_sm_lock
 
     try:
@@ -1124,6 +1133,7 @@ def inference_search():
 @app.route("/api/inference/retrieve", methods=["POST"])
 def inference_retrieve():
     """Full retrieval sequence (calls existing /api/autonomy/start logic)."""
+    print("[RETRIEVE] Endpoint called", flush=True)
     # Just delegate to the existing autonomy start endpoint
     return start_autonomy()
 
