@@ -191,7 +191,7 @@ class AutonomyStateMachine:
         reading = SensorReading()
 
         # Read depth camera (blocking)
-        if self.depth_camera._backend:
+        if self.depth_camera.depth_reader:
             try:
                 reading.depth_frame = self.depth_camera.capture_depth()
                 if reading.depth_frame:
