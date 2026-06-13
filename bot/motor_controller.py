@@ -290,10 +290,10 @@ class DriveTrain:
         if self.verbose:
             print(f"\n[drivetrain] FORWARD @ {speed:.1%} speed")
 
-        self.left_front.set_speed(MotorDirection.FORWARD, speed)
-        self.left_rear.set_speed(MotorDirection.FORWARD, speed)
-        self.right_front.set_speed(MotorDirection.FORWARD, speed)
-        self.right_rear.set_speed(MotorDirection.FORWARD, speed)
+        self.left_front.set_speed(MotorDirection.BACKWARD, speed)
+        self.left_rear.set_speed(MotorDirection.BACKWARD, speed)
+        self.right_front.set_speed(MotorDirection.BACKWARD, speed)
+        self.right_rear.set_speed(MotorDirection.BACKWARD, speed)
 
         return DriveCommand(
             success=True,
@@ -314,10 +314,10 @@ class DriveTrain:
         if self.verbose:
             print(f"\n[drivetrain] BACKWARD @ {speed:.1%} speed")
 
-        self.left_front.set_speed(MotorDirection.BACKWARD, speed)
-        self.left_rear.set_speed(MotorDirection.BACKWARD, speed)
-        self.right_front.set_speed(MotorDirection.BACKWARD, speed)
-        self.right_rear.set_speed(MotorDirection.BACKWARD, speed)
+        self.left_front.set_speed(MotorDirection.FORWARD, speed)
+        self.left_rear.set_speed(MotorDirection.FORWARD, speed)
+        self.right_front.set_speed(MotorDirection.FORWARD, speed)
+        self.right_rear.set_speed(MotorDirection.FORWARD, speed)
 
         return DriveCommand(
             success=True,
