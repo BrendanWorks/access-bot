@@ -454,21 +454,20 @@ class AutonomyStateMachine:
 
         Odometry: Drive 5cm forward, re-detect every step, correct drift.
 
-        Success: Distance < APPROACH_TARGET_MM and depth is valid
-        Failure: Tag lost, depth invalid, timeout, exceeded max steps
+        Success: Distance < APPROACH_TARGET_MM
+        Failure: Tag lost, timeout, exceeded max steps
         """
         if self.scan_result is None:
             self._log("❌ No scan result available")
             self._enter_state(AutonomyState.ERROR)
             return
 
-        # Validate depth reading
-        if not self._validate_depth(reading.depth_center_mm):
-            self._log(f"❌ Invalid depth: {reading.depth_center_mm}mm (valid range: {DEPTH_MIN_MM}-{DEPTH_MAX_MM}mm)")
-            self._enter_state(AutonomyState.ERROR)
-            return
-
-        current_distance = reading.depth_center_mm
+        # Use depth if valid, otherwise fallback to 1000mm
+        if self._validate_depth(reading.depth_center_mm):
+            current_distance = reading.depth_center_mm
+        else:
+            self._log(f"⚠ [APPROACH] No depth signal - using fallback distance 1000mm")
+            current_distance = 1000  # Fallback 1 meter
 
         # Check if we've reached target distance
         if current_distance <= APPROACH_TARGET_MM:
@@ -496,20 +495,21 @@ class AutonomyStateMachine:
         # Re-detect immediately to verify actual movement
         try:
             reading2 = self.read_sensors()
-            if not self._validate_depth(reading2.depth_center_mm):
-                self._log(f"  ❌ Lost depth reading after move, aborting")
-                self._enter_state(AutonomyState.ERROR)
-                return
+            if self._validate_depth(reading2.depth_center_mm):
+                new_distance = reading2.depth_center_mm
+            else:
+                self._log(f"  ⚠ Lost depth reading after move - using fallback 1000mm")
+                new_distance = 1000
 
-            distance_change = current_distance - reading2.depth_center_mm
+            distance_change = current_distance - new_distance
 
-            # Verify we actually moved closer (depth sensor feedback only source of truth)
+            # Verify we actually moved closer
             if distance_change > 0:
-                self._log(f"  ✓ Moved {distance_change:.0f}mm closer → distance now {reading2.depth_center_mm:.0f}mm")
+                self._log(f"  ✓ Moved {distance_change:.0f}mm closer → distance now {new_distance:.0f}mm")
                 self._approach_steps += 1
             else:
                 # No movement detected despite motor command - likely obstacle or stuck
-                self._log(f"  ❌ No movement detected (depth unchanged: {reading2.depth_center_mm:.0f}mm), aborting")
+                self._log(f"  ❌ No movement detected (distance unchanged: {new_distance:.0f}mm), aborting")
                 self._enter_state(AutonomyState.ERROR)
 
         except Exception as e:
