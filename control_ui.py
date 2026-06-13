@@ -190,9 +190,14 @@ def get_depth_at_point(pixel_x, pixel_y, rgb_width, rgb_height):
         depth_map = latest_depth_frame.depth_map  # uint16, values in mm
         depth_h, depth_w = depth_map.shape[:2]
 
+        # Log input parameters
+        logger.debug(f"[DEPTH_DEBUG] Input: pixel=({pixel_x:.1f}, {pixel_y:.1f}), rgb=({rgb_width}×{rgb_height})")
+
         # Map RGB coordinates to depth frame coordinates
         x = max(0, min(int(pixel_x * depth_w / rgb_width), depth_w - 1))
         y = max(0, min(int(pixel_y * depth_h / rgb_height), depth_h - 1))
+
+        logger.debug(f"[DEPTH_DEBUG] Mapped: depth_coord=({x}, {y}), depth_shape={depth_map.shape}")
 
         # Try 5x5 neighborhood first
         x_min = max(0, x - 2)
@@ -200,12 +205,17 @@ def get_depth_at_point(pixel_x, pixel_y, rgb_width, rgb_height):
         y_min = max(0, y - 2)
         y_max = min(depth_h - 1, y + 2)
 
-        neighborhood = depth_map[y_min:y_max+1, x_min:x_max+1]
-        non_zero_values = neighborhood[neighborhood > 0]
+        neighborhood_5x5 = depth_map[y_min:y_max+1, x_min:x_max+1]
+        non_zero_5x5 = neighborhood_5x5[neighborhood_5x5 > 0]
+        threshold_5x5 = int(neighborhood_5x5.size * 0.5)
+        passed_5x5 = len(non_zero_5x5) >= neighborhood_5x5.size * 0.5
+
+        logger.debug(f"[DEPTH_DEBUG] 5×5 neighborhood: size={neighborhood_5x5.size}, non_zero_count={len(non_zero_5x5)}, threshold={threshold_5x5}, passed={passed_5x5}")
 
         # If 5x5 has at least 50% valid values, use it
-        if len(non_zero_values) >= (neighborhood.size * 0.5):
-            depth_mm = int(np.median(non_zero_values))
+        if passed_5x5:
+            depth_mm = int(np.median(non_zero_5x5))
+            logger.debug(f"[DEPTH_DEBUG] 5×5 SUCCESS: median={depth_mm}mm")
             return depth_mm if depth_mm > 0 else None
 
         # Otherwise, try 7x7 neighborhood (more permissive)
@@ -214,17 +224,24 @@ def get_depth_at_point(pixel_x, pixel_y, rgb_width, rgb_height):
         y_min = max(0, y - 3)
         y_max = min(depth_h - 1, y + 3)
 
-        neighborhood = depth_map[y_min:y_max+1, x_min:x_max+1]
-        non_zero_values = neighborhood[neighborhood > 0]
+        neighborhood_7x7 = depth_map[y_min:y_max+1, x_min:x_max+1]
+        non_zero_7x7 = neighborhood_7x7[neighborhood_7x7 > 0]
+        threshold_7x7 = int(neighborhood_7x7.size * 0.25)
+        passed_7x7 = len(non_zero_7x7) >= neighborhood_7x7.size * 0.25
+
+        logger.debug(f"[DEPTH_DEBUG] 7×7 neighborhood: size={neighborhood_7x7.size}, non_zero_count={len(non_zero_7x7)}, threshold={threshold_7x7}, passed={passed_7x7}")
 
         # If 7x7 has at least 25% valid values, use it
-        if len(non_zero_values) >= (neighborhood.size * 0.25):
-            depth_mm = int(np.median(non_zero_values))
+        if passed_7x7:
+            depth_mm = int(np.median(non_zero_7x7))
+            logger.debug(f"[DEPTH_DEBUG] 7×7 SUCCESS: median={depth_mm}mm")
             return depth_mm if depth_mm > 0 else None
 
         # No valid depth in either neighborhood
+        logger.debug(f"[DEPTH_DEBUG] FAIL: Both 5×5 and 7×7 neighborhoods have insufficient valid depth")
         return None
     except Exception as e:
+        logger.error(f"[DEPTH_DEBUG] EXCEPTION at ({pixel_x}, {pixel_y}): {type(e).__name__}: {e}")
         print(f"⚠ Depth read error at ({pixel_x}, {pixel_y}): {e}")
         return None
 
