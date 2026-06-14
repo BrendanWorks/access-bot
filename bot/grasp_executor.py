@@ -392,7 +392,9 @@ class GraspExecutor:
         print(f"[grasp] Stage 1: MolmoPoint localization...", flush=True)
         self.molmopoint_start = time.time()
         mp_success, grasp_x, grasp_y, mp_data, img_width, img_height = call_molmopoint(image_b64, object_type, self.frame_width, self.frame_height)
-        print(f"[DIAGNOSTIC-4a] call_molmopoint returned: grasp=({grasp_x:.1f}, {grasp_y:.1f}), img_width={img_width}, img_height={img_height}", flush=True)
+        # None-safe: grasp_x/grasp_y are None when MolmoPoint finds no object. Using
+        # :.1f here crashed before the graceful "not mp_success" return below could run.
+        print(f"[DIAGNOSTIC-4a] call_molmopoint returned: success={mp_success}, grasp=({grasp_x}, {grasp_y}), img_width={img_width}, img_height={img_height}", flush=True)
 
         # Update inference state at MolmoPoint completion
         if self.inference_state is not None:
