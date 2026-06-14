@@ -827,13 +827,14 @@ def start_autonomy():
         inference = DroppedObjectClient()
         depth_cam = concurrent_capture
 
-        # Create state machine with inference callback
+        # Create state machine with inference + depth-at-point callbacks
         sm = AutonomyStateMachine(
             robot_controller=robot,
             inference_client=inference,
             depth_camera=depth_cam,
             object_type=object_type,
             inference_callback=run_inference_sync,
+            depth_at_point_callback=depth_at_point_sync,
             verbose=True,
         )
 
@@ -974,6 +975,21 @@ def run_inference_sync(image_b64, object_type, frame_w=1280, frame_h=720):
             "grasp_point": None,
             "approach_angle": None,
         }
+
+
+def depth_at_point_sync(pixel_x, pixel_y, rgb_width=1280, rgb_height=720):
+    """Read depth (mm) at a grasp point for the autonomy state machine.
+
+    Refreshes the latest depth frame, then delegates to get_depth_at_point() — the
+    same neighborhood-median read the inference pipeline uses. Reading at the object's
+    grasp point (instead of the frame center) avoids the false "no signal" caused by
+    the center pixel landing on a no-return region.
+
+    Returns:
+        Depth in mm, or None if no valid depth at that point.
+    """
+    poll_camera_frames()  # refresh global latest_depth_frame
+    return get_depth_at_point(pixel_x, pixel_y, rgb_width, rgb_height)
 
 # =============================================================================
 # Inference Pipeline Background Thread

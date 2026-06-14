@@ -155,6 +155,7 @@ class AutonomyStateMachine:
         depth_camera: DepthCamera,
         object_type: str = "object",
         inference_callback=None,
+        depth_at_point_callback=None,
         verbose: bool = True,
     ):
         """Initialize state machine.
@@ -165,6 +166,9 @@ class AutonomyStateMachine:
             depth_camera: DepthCamera for range estimation
             object_type: Type of object to search for (e.g., "prescription bottle")
             inference_callback: Callable(image_b64, object_type, frame_w, frame_h) → result dict
+            depth_at_point_callback: Callable(pixel_x, pixel_y, rgb_w, rgb_h) → depth_mm or None.
+                Reads depth at the object's grasp point (RGB coords) using the same
+                neighborhood-median path the inference pipeline trusts.
             verbose: Print debug output
         """
         self.robot = robot_controller
@@ -172,6 +176,7 @@ class AutonomyStateMachine:
         self.depth_camera = depth_camera
         self.object_type = object_type
         self.inference_callback = inference_callback
+        self.depth_at_point_callback = depth_at_point_callback
         self.verbose = verbose
 
         self.state = AutonomyState.IDLE
@@ -243,8 +248,28 @@ class AutonomyStateMachine:
         if self.depth_camera.depth_reader:
             try:
                 _, reading.depth_frame = self.depth_camera.get_frames()
-                if reading.depth_frame:
-                    # Get depth at image center
+
+                # Prefer reading depth at the object's grasp point rather than the frame
+                # center. The center pixel often reads 0 (no return) when the object is
+                # off-center, producing a false "no signal". The grasp point is where the
+                # object actually is — this reuses the same neighborhood-median path the
+                # inference pipeline trusts (returned a stable 122mm at the object).
+                scan = self.scan_result
+                if (
+                    self.depth_at_point_callback is not None
+                    and scan is not None
+                    and scan.grasp_pixel_x is not None
+                    and scan.grasp_pixel_y is not None
+                ):
+                    reading.depth_center_mm = self.depth_at_point_callback(
+                        scan.grasp_pixel_x,
+                        scan.grasp_pixel_y,
+                        getattr(scan, "img_width", 1280),
+                        getattr(scan, "img_height", 720),
+                    )
+                elif reading.depth_frame:
+                    # Fallback (e.g. during SCAN before a grasp point exists): center pixel.
+                    print(f"[autonomy:sensors] ⚠ No grasp point available, reading center pixel (fallback)", flush=True)
                     h, w = reading.depth_frame.depth_map.shape
                     reading.depth_center_mm = float(
                         reading.depth_frame.depth_map[h // 2, w // 2]
