@@ -14,6 +14,7 @@ import requests
 import time
 import math
 import csv
+import string
 from pathlib import Path
 from datetime import datetime
 
@@ -326,7 +327,7 @@ def extract_vqa_response(reasoning: str) -> Tuple[str, str]:
         reasoning: Full reasoning text from Molmo2-ER
 
     Returns:
-        (first_token, rationale_sentence)
+        (first_token, rationale_sentence) with first_token normalized (punctuation and case stripped)
     """
     if not reasoning:
         return "", ""
@@ -334,6 +335,9 @@ def extract_vqa_response(reasoning: str) -> Tuple[str, str]:
     parts = reasoning.split(None, 1)  # Split on first whitespace
     first_token = parts[0] if parts else ""
     rationale = parts[1].strip() if len(parts) > 1 else ""
+
+    # Normalize first_token: strip punctuation and lowercase for consistent gate comparisons
+    first_token = first_token.strip(string.punctuation).lower()
 
     return first_token, rationale
 
@@ -491,28 +495,28 @@ class GraspExecutor:
 
         print(f"[grasp] Decision tree...", flush=True)
 
-        obstacles_value = vqa_results.get(3, {}).get("value", "").lower()
+        obstacles_value = vqa_results.get(3, {}).get("value", "")
         if obstacles_value == "yes":
             decision = "NO_GO"
             reason = "path_blocked"
             print(f"[grasp] Decision: NO_GO (path_blocked)", flush=True)
 
         else:
-            stability_value = vqa_results.get(2, {}).get("value", "").lower()
+            stability_value = vqa_results.get(2, {}).get("value", "")
             if stability_value == "unstable":
                 decision = "CAUTION"
                 reason = "unstable_object"
                 print(f"[grasp] Decision: CAUTION (unstable_object)", flush=True)
 
             else:
-                confidence_value = vqa_results.get(5, {}).get("value", "").lower()
+                confidence_value = vqa_results.get(5, {}).get("value", "")
                 if confidence_value in ["low", "very low"]:
                     decision = "NO_GO"
                     reason = "low_confidence"
                     print(f"[grasp] Decision: NO_GO (low_confidence)", flush=True)
 
                 else:
-                    go_no_go_value = vqa_results.get(6, {}).get("value", "").lower()
+                    go_no_go_value = vqa_results.get(6, {}).get("value", "")
                     if go_no_go_value == "nogo":
                         decision = "NO_GO"
                         reason = "model_no_go"
