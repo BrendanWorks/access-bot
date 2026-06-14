@@ -255,18 +255,32 @@ class AutonomyStateMachine:
                 # object actually is — this reuses the same neighborhood-median path the
                 # inference pipeline trusts (returned a stable 122mm at the object).
                 scan = self.scan_result
+                # DIAGNOSTIC: show why we take (or skip) the grasp-point branch
+                print(
+                    f"[read_sensors] branch check: callback={self.depth_at_point_callback is not None}, "
+                    f"scan={scan is not None}, "
+                    f"grasp_x={getattr(scan, 'grasp_pixel_x', None)}, "
+                    f"grasp_y={getattr(scan, 'grasp_pixel_y', None)}",
+                    flush=True,
+                )
                 if (
                     self.depth_at_point_callback is not None
                     and scan is not None
                     and scan.grasp_pixel_x is not None
                     and scan.grasp_pixel_y is not None
                 ):
-                    reading.depth_center_mm = self.depth_at_point_callback(
-                        scan.grasp_pixel_x,
-                        scan.grasp_pixel_y,
-                        getattr(scan, "img_width", 1280),
-                        getattr(scan, "img_height", 720),
+                    grasp_x = scan.grasp_pixel_x
+                    grasp_y = scan.grasp_pixel_y
+                    rgb_w = getattr(scan, "img_width", 1280)
+                    rgb_h = getattr(scan, "img_height", 720)
+                    print(
+                        f"[read_sensors] Calling callback with: grasp_x={grasp_x}, grasp_y={grasp_y}, "
+                        f"rgb_w={rgb_w}, rgb_h={rgb_h}",
+                        flush=True,
                     )
+                    depth_mm_from_callback = self.depth_at_point_callback(grasp_x, grasp_y, rgb_w, rgb_h)
+                    print(f"[read_sensors] Callback returned: depth_mm={depth_mm_from_callback}", flush=True)
+                    reading.depth_center_mm = depth_mm_from_callback
                 elif reading.depth_frame:
                     # Fallback (e.g. during SCAN before a grasp point exists): center pixel.
                     print(f"[autonomy:sensors] ⚠ No grasp point available, reading center pixel (fallback)", flush=True)
@@ -274,6 +288,11 @@ class AutonomyStateMachine:
                     reading.depth_center_mm = float(
                         reading.depth_frame.depth_map[h // 2, w // 2]
                     )
+
+                # DIAGNOSTIC: show the value and how _validate_depth() will judge it
+                print(f"[read_sensors] Before validation: depth_mm={reading.depth_center_mm}", flush=True)
+                is_valid = self._validate_depth(reading.depth_center_mm)
+                print(f"[read_sensors] After validation: is_valid={is_valid}", flush=True)
             except Exception as e:
                 self._log(f"⚠️  Depth read failed: {e}")
                 traceback.print_exc()
