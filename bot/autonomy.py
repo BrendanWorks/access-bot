@@ -556,7 +556,8 @@ class AutonomyStateMachine:
         # Re-detect immediately to verify actual movement
         try:
             reading2 = self.read_sensors()
-            if self._validate_depth(reading2.depth_center_mm):
+            depth_is_valid = self._validate_depth(reading2.depth_center_mm)
+            if depth_is_valid:
                 new_distance = reading2.depth_center_mm
             else:
                 self._log(f"  ⚠ Lost depth reading after move - using fallback 1000mm")
@@ -564,14 +565,22 @@ class AutonomyStateMachine:
 
             distance_change = current_distance - new_distance
 
-            # Verify we actually moved closer
-            if distance_change > 0:
-                self._log(f"  ✓ Moved {distance_change:.0f}mm closer → distance now {new_distance:.0f}mm")
-                self._approach_steps += 1
+            # Only validate movement via depth feedback when depth is actually valid.
+            # With a constant fallback (1000→1000) distance_change is always 0, so the
+            # gate is meaningless and would abort on the first step — skip it instead.
+            if depth_is_valid:
+                if distance_change > 0:
+                    self._log(f"  ✓ Moved {distance_change:.0f}mm closer → distance now {new_distance:.0f}mm")
+                    self._approach_steps += 1
+                else:
+                    # No movement detected despite motor command - likely obstacle or stuck
+                    self._log(f"  ❌ No movement detected (distance unchanged: {new_distance:.0f}mm), aborting")
+                    self._enter_state(AutonomyState.ERROR)
             else:
-                # No movement detected despite motor command - likely obstacle or stuck
-                self._log(f"  ❌ No movement detected (distance unchanged: {new_distance:.0f}mm), aborting")
-                self._enter_state(AutonomyState.ERROR)
+                # Depth invalid: the movement check can't be trusted. Don't abort —
+                # advance the step counter and pulse again on the next step().
+                print(f"[autonomy:approach] ⚠ Skipping movement check (depth invalid)", flush=True)
+                self._approach_steps += 1
 
         except Exception as e:
             self._log(f"  ❌ Re-detection failed: {e}")
