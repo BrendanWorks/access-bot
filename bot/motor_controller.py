@@ -481,6 +481,7 @@ Use DriveTrain for mock/simulation or GPIO-based control.
 from dataclasses import dataclass
 from enum import Enum
 import time
+import traceback
 
 # Optional import for serial-based motor control
 try:
@@ -535,29 +536,44 @@ class MotorController:
         self.serial = None
 
         try:
+            print(f"[MotorController] Attempting to open {port} at {baudrate} baud", flush=True)
             self.serial = serial.Serial(
                 port=port, baudrate=baudrate, timeout=timeout, write_timeout=timeout
             )
+            print(f"[MotorController] ✓ Serial port opened, waiting 1.0s for Arduino startup", flush=True)
             time.sleep(1.0)  # Wait for Mega to be ready
 
             # Read initial READY message from Mega (with retry)
             ready_received = False
+            last_response = ""
             for attempt in range(5):
+                print(f"[MotorController] Attempt {attempt+1}/5: checking in_waiting={self.serial.in_waiting}", flush=True)
                 if self.serial.in_waiting > 0:
-                    response = self.serial.readline().decode("utf-8", errors="ignore").strip()
+                    raw_bytes = self.serial.in_waiting
+                    print(f"[MotorController] Raw bytes: {raw_bytes} bytes available", flush=True)
+                    response_bytes = self.serial.readline()
+                    response = response_bytes.decode("utf-8", errors="ignore").strip()
+                    hex_repr = response_bytes.hex()
+                    print(f"[MotorController] Received: {hex_repr} → '{response}'", flush=True)
+                    last_response = response
                     if response == "READY":
                         ready_received = True
-                        print(f"✓ Arduino READY message received")
+                        print(f"[MotorController] ✓ READY received on attempt {attempt+1}", flush=True)
                         break
                     else:
-                        print(f"Discarding: {response}")
+                        print(f"[MotorController] Discarding: {response}", flush=True)
                 time.sleep(0.1)
 
             if not ready_received:
-                print("Warning: No READY message from Mega (may not be connected)")
+                print(f"[MotorController] ✗ No READY after 5 attempts. Last response was: {last_response}", flush=True)
 
         except serial.SerialException as e:
+            print(f"[MotorController] ✗ Serial exception: {e}", flush=True)
             raise RuntimeError(f"Failed to open motor controller on {port}: {e}")
+        except Exception as e:
+            print(f"[MotorController] ✗ Unexpected error: {e}", flush=True)
+            traceback.print_exc()
+            raise RuntimeError(f"Failed to initialize motor controller: {e}")
 
     def _send_command(self, command: str) -> CommandResult:
         """Send command to Mega and wait for response.
