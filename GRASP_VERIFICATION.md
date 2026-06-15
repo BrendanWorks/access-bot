@@ -75,38 +75,36 @@ Complete Arduino code provided in the planning docs above (search for `runGraspV
 
 When the claw closes and first contacts an object, the microswitch lever may bounce or chatter as it settles into a firm press. We need to verify the switch is held stable, not just momentarily triggered.
 
-Update to `runGraspVerification()`: replace the simple contact check with a stability requirement.
+Update to `runGraspVerification()`: replace the simple contact check with a stability requirement. The final version uses a fixed-count sampling loop so the stability check runs in a deterministic ~50ms (no unbounded `millis()` reset on bounce).
 
 ```cpp
 bool readSwitchStable(int stabilityWindowMs = 50) {
-  // Check if switch has been held LOW for at least stabilityWindowMs
-  unsigned long start = millis();
-  int stableCount = 0;
+  // Calculate how many 5ms samples we need
+  int requiredSamples = stabilityWindowMs / 5; // e.g., 10 samples for 50ms
+  int consecutiveLow = 0;
 
-  while (millis() - start < stabilityWindowMs) {
+  // Fixed loop: runs exactly requiredSamples times, takes ~50ms total
+  for (int i = 0; i < requiredSamples; i++) {
     if (digitalRead(SWITCH_PIN) == LOW) {
-      stableCount++;
+      consecutiveLow++;
     } else {
-      // If it goes HIGH before window ends, reset
-      stableCount = 0;
-      start = millis();
+      consecutiveLow = 0; // Reset counter if switch bounces back HIGH
     }
     delay(5);
   }
 
-  // Must have been LOW for entire stability window
-  return (stableCount >= (stabilityWindowMs / 5) * 0.8);
+  // Success if switch held LOW for at least 80% of the window
+  return (consecutiveLow >= requiredSamples * 0.8);
 }
 
 void runGraspVerification() {
-  // ... existing close and sample code ...
+  // ... existing servo close and sample code (800ms) ...
 
-  // At the END of the 800ms sampling window, check if switch is stably pressed
-  delay(100); // Let mechanical vibration settle
+  // After the claw settles, check for stable contact
+  delay(100);
 
-  bool switchStable = readSwitchStable(50); // Requires 50ms of stable LOW
+  bool switchStable = readSwitchStable(50); // Deterministic 50ms check
 
-  // Report based on stable contact, not transient bounce
   if (switchStable) {
     Serial.println("GRASP_OK switch=1");
   } else {
@@ -115,7 +113,7 @@ void runGraspVerification() {
 }
 ```
 
-**Key change:** We're not looking for "switch went LOW sometime during close." We're checking at the end: "Is the switch still being pressed with stable contact?" That filters out bounce and only confirms a real grasp.
+**Key change:** We're not looking for "switch went LOW sometime during close." We're checking at the end: "Is the switch still being pressed with stable contact?" That filters out bounce and only confirms a real grasp. The fixed-count loop also guarantees the check returns in a bounded ~50ms, so it can't stall if the lever keeps chattering.
 
 ## Part 4: Jetson Integration
 
