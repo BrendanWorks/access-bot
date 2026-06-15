@@ -71,6 +71,52 @@ Logic:
 
 Complete Arduino code provided in the planning docs above (search for `runGraspVerification()`).
 
+### Mechanical Bounce Fix
+
+When the claw closes and first contacts an object, the microswitch lever may bounce or chatter as it settles into a firm press. We need to verify the switch is held stable, not just momentarily triggered.
+
+Update to `runGraspVerification()`: replace the simple contact check with a stability requirement.
+
+```cpp
+bool readSwitchStable(int stabilityWindowMs = 50) {
+  // Check if switch has been held LOW for at least stabilityWindowMs
+  unsigned long start = millis();
+  int stableCount = 0;
+
+  while (millis() - start < stabilityWindowMs) {
+    if (digitalRead(SWITCH_PIN) == LOW) {
+      stableCount++;
+    } else {
+      // If it goes HIGH before window ends, reset
+      stableCount = 0;
+      start = millis();
+    }
+    delay(5);
+  }
+
+  // Must have been LOW for entire stability window
+  return (stableCount >= (stabilityWindowMs / 5) * 0.8);
+}
+
+void runGraspVerification() {
+  // ... existing close and sample code ...
+
+  // At the END of the 800ms sampling window, check if switch is stably pressed
+  delay(100); // Let mechanical vibration settle
+
+  bool switchStable = readSwitchStable(50); // Requires 50ms of stable LOW
+
+  // Report based on stable contact, not transient bounce
+  if (switchStable) {
+    Serial.println("GRASP_OK switch=1");
+  } else {
+    Serial.println("GRASP_FAIL switch=0");
+  }
+}
+```
+
+**Key change:** We're not looking for "switch went LOW sometime during close." We're checking at the end: "Is the switch still being pressed with stable contact?" That filters out bounce and only confirms a real grasp.
+
 ## Part 4: Jetson Integration
 
 Jetson sends simple serial commands:
