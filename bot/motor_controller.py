@@ -513,9 +513,12 @@ class MotorController:
     to the Mega. Mega executes motor control; this class provides the command API.
     """
 
-    # Firmware the Jetson expects the Mega to be running.
-    # 3 = fixed fwd/back directions + fixed turns (sketch prints "FIRMWARE_VERSION:3" after READY)
-    EXPECTED_FIRMWARE_VERSION = "3"
+    # Firmware the Jetson expects the Mega to be running. Reference only — runtime
+    # version validation was removed because the Mega's DTR-reset behavior meant the
+    # post-READY handshake often didn't fire over /dev/ttyACM0, so the check produced
+    # false warnings and couldn't be relied on.
+    # 4 = fixed fwd/back directions + fixed turn DIRECTION (sketch prints "FIRMWARE_VERSION:4")
+    EXPECTED_FIRMWARE_VERSION = "4"
 
     def __init__(self, port: str = "/dev/ttyACM0", baudrate: int = 9600, timeout: float = 5.0):
         """Initialize motor controller.
@@ -571,37 +574,10 @@ class MotorController:
             if not ready_received:
                 print(f"[MotorController] ✗ No READY after 5 attempts. Last response was: {last_response}", flush=True)
 
-            # Verify firmware version (Mega prints "FIRMWARE_VERSION:N" right after READY).
-            # Informational only — a mismatch is logged but does not fail init.
-            #
-            # CAVEAT: this only runs when the READY handshake above succeeds. Over the
-            # Jetson's /dev/ttyACM0 the Mega frequently does NOT send READY (it only
-            # prints READY/FIRMWARE_VERSION once in setup(), and the Jetson's port-open
-            # does not toggle DTR to reset the board — unlike the Mac Arduino IDE). When
-            # that happens self.firmware_version stays None even if the firmware is v2.
-            # This is a pre-existing serial/DTR issue, not a versioning bug; the check
-            # will work reliably once the Mega is made to reset on port-open.
-            self.firmware_version = None
-            if ready_received:
-                try:
-                    # The version line may still be arriving just after READY.
-                    for _ in range(10):
-                        if self.serial.in_waiting > 0:
-                            break
-                        time.sleep(0.05)
-                    version_line = self.serial.readline().decode("utf-8", errors="ignore").strip()
-                    if version_line.startswith("FIRMWARE_VERSION:"):
-                        self.firmware_version = version_line.split(":", 1)[1].strip()
-                        if self.firmware_version == self.EXPECTED_FIRMWARE_VERSION:
-                            print(f"[MotorController] ✓ Firmware version {self.firmware_version} OK", flush=True)
-                        else:
-                            print(f"[MotorController] ⚠ Firmware version MISMATCH: got '{self.firmware_version}', "
-                                  f"expected '{self.EXPECTED_FIRMWARE_VERSION}' — reflash the sketch", flush=True)
-                    else:
-                        print(f"[MotorController] ⚠ No FIRMWARE_VERSION after READY (got '{version_line}') — "
-                              f"firmware may predate versioning", flush=True)
-                except Exception as ver_e:
-                    print(f"[MotorController] ⚠ Firmware version check failed: {ver_e}", flush=True)
+            # Firmware version check removed (see EXPECTED_FIRMWARE_VERSION above):
+            # the Mega's DTR-reset behavior made the post-READY handshake unreliable
+            # over /dev/ttyACM0, so the version validation was dropped to avoid false
+            # warnings. It never gated init, and does not now.
 
         except serial.SerialException as e:
             print(f"[MotorController] ✗ Serial exception: {e}", flush=True)

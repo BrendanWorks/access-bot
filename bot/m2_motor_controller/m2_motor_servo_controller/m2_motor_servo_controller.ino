@@ -27,9 +27,9 @@
  */
 
 /*
- * FIRMWARE VERSION: 3
+ * FIRMWARE VERSION: 4
  * - Fixed forward/backward motor directions (was reversed in v2)
- * - Fixed left/right turn (counter-rotate both sides)
+ * - Fixed left/right turn DIRECTION (left/right were swapped in v3)
  */
 
 #include <Servo.h>
@@ -109,21 +109,21 @@ void go_back(int speed) {
 }
 
 void left_turn(int speed) {
-  // Spin in place: left side backward, right side forward.
+  // v4: left side forward, right side backward (swapped from v3 — turns were reversed).
   // (Driving only one side stalls — the un-driven gearmotors aren't
   //  backdrivable and act as a locked pivot the base can't rotate around.)
-  RL_bck(speed);
-  FL_bck(speed);
-  RR_fwd(speed);
-  FR_fwd(speed);
-}
-
-void right_turn(int speed) {
-  // Spin in place: left side forward, right side backward.
   RL_fwd(speed);
   FL_fwd(speed);
   RR_bck(speed);
   FR_bck(speed);
+}
+
+void right_turn(int speed) {
+  // v4: left side backward, right side forward (swapped from v3).
+  RL_bck(speed);
+  FL_bck(speed);
+  RR_fwd(speed);
+  FR_fwd(speed);
 }
 
 void FR_fwd(int speed) {
@@ -351,7 +351,7 @@ void setup() {
   // Initialize serial
   Serial.begin(9600);
   Serial.println("READY");
-  Serial.println("FIRMWARE_VERSION:3");  // 3 = fixed fwd/back directions + fixed turns
+  Serial.println("FIRMWARE_VERSION:4");  // 4 = fixed fwd/back + fixed turn DIRECTION
 }
 
 // ============================================================================
