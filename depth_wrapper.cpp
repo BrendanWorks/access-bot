@@ -30,7 +30,8 @@ void write_frame(uint32_t width, uint32_t height, const uint16_t* data) {
     uint32_t data_size = width * height * 2;
     const uint8_t* data_bytes = (const uint8_t*)data;
 
-    // Calculate CRC32 of the depth data
+    // Stream type: 0 = DEPTH
+    uint32_t stream_type = 0;
     uint32_t crc32_value = calculate_crc32(data_bytes, data_size);
 
     // Flush stderr before writing binary data to stdout
@@ -38,6 +39,7 @@ void write_frame(uint32_t width, uint32_t height, const uint16_t* data) {
 
     // Write frame marker (synchronization point)
     fwrite(&FRAME_MARKER, 4, 1, stdout);
+    fwrite(&stream_type, 4, 1, stdout);
 
     // Write width, height, size (all little-endian uint32)
     fwrite(&width, 4, 1, stdout);
