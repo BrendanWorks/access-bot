@@ -343,6 +343,7 @@ void setup() {
   // Initialize serial
   Serial.begin(9600);
   Serial.println("READY");
+  Serial.println("FIRMWARE_VERSION:2");  // 2 = fixed movement + fixed turns
 }
 
 // ============================================================================
