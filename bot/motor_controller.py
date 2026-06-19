@@ -514,8 +514,8 @@ class MotorController:
     """
 
     # Firmware the Jetson expects the Mega to be running.
-    # 2 = fixed movement + fixed turns (sketch prints "FIRMWARE_VERSION:2" after READY)
-    EXPECTED_FIRMWARE_VERSION = "2"
+    # 3 = fixed fwd/back directions + fixed turns (sketch prints "FIRMWARE_VERSION:3" after READY)
+    EXPECTED_FIRMWARE_VERSION = "3"
 
     def __init__(self, port: str = "/dev/ttyACM0", baudrate: int = 9600, timeout: float = 5.0):
         """Initialize motor controller.

@@ -26,6 +26,12 @@
  *   READY     - Startup complete
  */
 
+/*
+ * FIRMWARE VERSION: 3
+ * - Fixed forward/backward motor directions (was reversed in v2)
+ * - Fixed left/right turn (counter-rotate both sides)
+ */
+
 #include <Servo.h>
 
 // ============================================================================
@@ -87,17 +93,19 @@ int bufferIndex = 0;
 // ============================================================================
 
 void go_advance(int speed) {
-  RL_fwd(speed);
-  RR_fwd(speed);
-  FR_fwd(speed);
-  FL_fwd(speed);
-}
-
-void go_back(int speed) {
+  // v3: wheel "_fwd" physically drove the base backward, so forward uses _bck.
   RL_bck(speed);
   RR_bck(speed);
   FR_bck(speed);
   FL_bck(speed);
+}
+
+void go_back(int speed) {
+  // v3: swapped to _fwd to match the corrected forward direction above.
+  RL_fwd(speed);
+  RR_fwd(speed);
+  FR_fwd(speed);
+  FL_fwd(speed);
 }
 
 void left_turn(int speed) {
@@ -343,7 +351,7 @@ void setup() {
   // Initialize serial
   Serial.begin(9600);
   Serial.println("READY");
-  Serial.println("FIRMWARE_VERSION:2");  // 2 = fixed movement + fixed turns
+  Serial.println("FIRMWARE_VERSION:3");  // 3 = fixed fwd/back directions + fixed turns
 }
 
 // ============================================================================
