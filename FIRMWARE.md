@@ -87,6 +87,16 @@ turn_right_fast        // Speed 180
 stop                   // Cuts all motor power
 ```
 
+**Turn behavior:** Turns are **in-place rotations** — the two sides counter-rotate
+(left turn = left side backward, right side forward; right turn mirrored). Both sides
+are driven at the turn speed.
+
+> Note: an earlier version drove only one side and set the inside wheels to PWM 0,
+> intending a pivot around the stationary side. That doesn't work on this base — the
+> gearmotors aren't backdrivable, so the un-driven side acts as a locked pivot and the
+> robot stalls instead of turning. Fixed in `left_turn()`/`right_turn()` to counter-rotate
+> both sides (commit `8e04c6e`, verified on hardware).
+
 ### Servo Commands
 
 All servo commands return a response confirming the action.
