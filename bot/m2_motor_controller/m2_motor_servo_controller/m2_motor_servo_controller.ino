@@ -101,17 +101,21 @@ void go_back(int speed) {
 }
 
 void left_turn(int speed) {
-  RL_bck(0);
+  // Spin in place: left side backward, right side forward.
+  // (Driving only one side stalls — the un-driven gearmotors aren't
+  //  backdrivable and act as a locked pivot the base can't rotate around.)
+  RL_bck(speed);
+  FL_bck(speed);
   RR_fwd(speed);
   FR_fwd(speed);
-  FL_bck(0);
 }
 
 void right_turn(int speed) {
+  // Spin in place: left side forward, right side backward.
   RL_fwd(speed);
-  RR_bck(0);
-  FR_bck(0);
   FL_fwd(speed);
+  RR_bck(speed);
+  FR_bck(speed);
 }
 
 void FR_fwd(int speed) {
