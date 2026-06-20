@@ -658,9 +658,9 @@ def move_command():
             elif direction == "back":
                 motor_result = motor_controller.move_backward()
             elif direction == "left":
-                motor_result = motor_controller.turn_left()
+                motor_result = motor_controller.turn_left_fast()
             elif direction == "right":
-                motor_result = motor_controller.turn_right()
+                motor_result = motor_controller.turn_right_fast()
             elif direction == "stop":
                 motor_result = motor_controller.stop()
 
