@@ -714,6 +714,20 @@ class MotorController:
         """Stop all motors."""
         return self._send_command("stop")
 
+    def open_claw(self) -> CommandResult:
+        """Open claw — sends OPEN over the shared serial connection."""
+        return self._send_command("OPEN")
+
+    def close_claw(self) -> CommandResult:
+        """Close claw — sends CLOSE over the shared serial connection."""
+        return self._send_command("CLOSE")
+
+    def move_servo(self, angle: int) -> CommandResult:
+        """Move pan servo to angle (0-180°) via S0:<angle>."""
+        if angle < 0 or angle > 180:
+            raise ValueError(f"Angle must be 0-180, got {angle}")
+        return self._send_command(f"S0:{angle}")
+
     def close(self) -> None:
         """Close serial connection."""
         if self.serial and self.serial.is_open:

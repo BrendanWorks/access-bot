@@ -101,6 +101,7 @@ class RobotController:
         right_front_pin: int = 22,
         right_rear_pin: int = 23,
         verbose: bool = True,
+        motor_controller=None,
     ):
         """Initialize robot controller.
 
@@ -112,6 +113,8 @@ class RobotController:
             right_front_pin: GPIO pin for right front motor PWM
             right_rear_pin: GPIO pin for right rear motor PWM
             verbose: Print debug output
+            motor_controller: Optional existing MotorController to reuse
+                (shares Flask's serial connection instead of opening a new one)
         """
         self.verbose = verbose
         self.mode = RobotMode.IDLE
@@ -127,16 +130,24 @@ class RobotController:
         # Hardware object (single connection for motors + servo)
         self._arduino = None
 
-        # Initialize unified Arduino controller (motors + servo on same /dev/ttyACM0)
-        try:
-            self._arduino = ArduinoUnified()
+        # Initialize unified Arduino controller (motors + servo on same Arduino)
+        if motor_controller is not None:
+            # Reuse the existing connection from Flask (e.g. /dev/ttyACM1) instead
+            # of opening a second connection to the same Arduino.
+            self._arduino = motor_controller
             self._has_arduino = True
             if self.verbose:
-                print("[robot] Unified Arduino controller initialized (motors + servo)")
-        except Exception as e:
-            if self.verbose:
-                print(f"[robot] Arduino init failed, using mock: {e}")
-            self._has_arduino = False
+                print("[robot] Reusing existing MotorController connection (no new Arduino connection opened)")
+        else:
+            try:
+                self._arduino = ArduinoUnified()
+                self._has_arduino = True
+                if self.verbose:
+                    print("[robot] Unified Arduino controller initialized (motors + servo)")
+            except Exception as e:
+                if self.verbose:
+                    print(f"[robot] Arduino init failed, using mock: {e}")
+                self._has_arduino = False
 
     def move_forward(self, speed: float = 0.5) -> MovementCommand:
         """Move robot forward."""

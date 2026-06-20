@@ -829,7 +829,7 @@ def start_autonomy():
         # Initialize hardware
         print("\n[AUTONOMY] Starting autonomous sequence...")
 
-        robot = RobotController(verbose=True) if motor_controller_available else None
+        robot = RobotController(verbose=True, motor_controller=motor_controller) if motor_controller_available else None
         inference = DroppedObjectClient()
         depth_cam = concurrent_capture
 
