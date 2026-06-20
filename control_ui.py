@@ -145,8 +145,13 @@ try:
         print(f"⚠ Safety startup issue: {e}")
 
 except Exception as e:
-    print(f"⚠ Motor controller unavailable: {e}")
+    import traceback
+    print(f"⚠ Motor controller unavailable: {type(e).__name__}: {e}")
+    traceback.print_exc()
     print("  Web UI will still work, but movement commands will log only (no motor execution)")
+
+# Resolved value of the availability flag at startup
+print(f"[INIT] motor_controller_available = {motor_controller_available}", flush=True)
 
 # =============================================================================
 # Camera Capture (ConcurrentCapture for Astra Pro RGB+Depth)
@@ -812,6 +817,7 @@ def start_autonomy():
     """Start autonomous retrieval sequence"""
     print("[START_AUTONOMY] Function entered", flush=True)
     global motor_controller, motor_controller_available, global_sm, global_sm_lock, inference_state
+    print(f"[START_AUTONOMY] motor_controller_available = {motor_controller_available}", flush=True)
 
     try:
         # Get object_type from inference_state (populated by SEARCH)
