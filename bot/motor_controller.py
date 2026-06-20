@@ -517,8 +517,8 @@ class MotorController:
     # version validation was removed because the Mega's DTR-reset behavior meant the
     # post-READY handshake often didn't fire over /dev/ttyACM0, so the check produced
     # false warnings and couldn't be relied on.
-    # 4 = fixed fwd/back directions + fixed turn DIRECTION (sketch prints "FIRMWARE_VERSION:4")
-    EXPECTED_FIRMWARE_VERSION = "4"
+    # 4.1 = v4 (fixed fwd/back + turn direction) + raised turn PWM (sketch prints "FIRMWARE_VERSION:4.1")
+    EXPECTED_FIRMWARE_VERSION = "4.1"
 
     def __init__(self, port: str = "/dev/ttyACM0", baudrate: int = 9600, timeout: float = 5.0):
         """Initialize motor controller.

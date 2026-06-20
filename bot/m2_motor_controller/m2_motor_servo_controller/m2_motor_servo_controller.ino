@@ -27,9 +27,11 @@
  */
 
 /*
- * FIRMWARE VERSION: 4
+ * FIRMWARE VERSION: 4.1
  * - Fixed forward/backward motor directions (was reversed in v2)
  * - Fixed left/right turn DIRECTION (left/right were swapped in v3)
+ * - v4.1: raised turn PWM (slow 50->80, normal 100->160, fast 180->240)
+ *         so in-place turns have enough torque to overcome friction
  */
 
 #include <Servo.h>
@@ -69,9 +71,9 @@
 #define SPEED_NORMAL 130
 #define SPEED_FAST 220
 
-#define TURN_SPEED_SLOW 50
-#define TURN_SPEED_NORMAL 100
-#define TURN_SPEED_FAST 180
+#define TURN_SPEED_SLOW 80
+#define TURN_SPEED_NORMAL 160
+#define TURN_SPEED_FAST 240
 
 // ============================================================================
 // SERVO OBJECT
@@ -351,7 +353,7 @@ void setup() {
   // Initialize serial
   Serial.begin(9600);
   Serial.println("READY");
-  Serial.println("FIRMWARE_VERSION:4");  // 4 = fixed fwd/back + fixed turn DIRECTION
+  Serial.println("FIRMWARE_VERSION:4.1");  // 4.1 = v4 + raised turn PWM (slow80/normal160/fast240)
 }
 
 // ============================================================================
