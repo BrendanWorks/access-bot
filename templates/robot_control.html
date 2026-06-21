@@ -38,6 +38,7 @@
     }
     @keyframes dot-pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
     @keyframes progress-pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+    @keyframes estop-pulse { 0%,100%{box-shadow:0 0 14px rgba(220,38,38,.55)} 50%{box-shadow:0 0 22px rgba(220,38,38,.95)} }
     @keyframes detect-ready{
       0%,100%{ box-shadow: 0 0 20px rgba(34,197,94,.3); }
       50%    { box-shadow: 0 0 40px rgba(34,197,94,.55); }
@@ -369,6 +370,10 @@
       </button>
       <div style="width:1px;height:20px;background:var(--border);"></div>
       <div style="width:1px;height:20px;background:var(--border);"></div>
+      <!-- Emergency-stop indicator: hidden until emergency_stopped is true -->
+      <div id="estop-indicator" style="display:none;align-items:center;gap:6px;padding:7px 13px;border-radius:7px;background:linear-gradient(135deg,#dc2626,#b91c1c);border:1px solid #f87171;color:#fff;font-size:11px;font-weight:800;letter-spacing:.08em;font-family:monospace;box-shadow:0 0 14px rgba(220,38,38,.55);animation:estop-pulse 1.2s ease-in-out infinite;flex-shrink:0;">
+        🛑 ALL STOP
+      </div>
       <button class="ab-stop" style="width:44px;height:44px;border-radius:50%;padding:0;border:2px solid rgba(255,255,255,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:9px;font-weight:800;letter-spacing:0.1em;color:#fff;cursor:pointer;flex-shrink:0;" onclick="emergencyStop()">
         ■
         <span style="font-size:8px;">STOP</span>
@@ -1573,6 +1578,31 @@
       });
     }
 
+    // Show/hide the emergency-stop indicator from the polled emergency_stopped flag.
+    function updateEstopIndicator(emergencyStopped) {
+      const el = document.getElementById('estop-indicator');
+      if (!el) return;
+      el.style.display = emergencyStopped ? 'flex' : 'none';
+    }
+
+    // Always-on emergency-stop poller. Independent of the inference/retrieve poll
+    // loop so the badge stays live even when the robot is idle (e.g. an e-stop
+    // from another tab or by voice). Uses the lightweight /api/status endpoint —
+    // it carries emergency_stopped and skips the depth read that
+    // /api/inference/state does, so it's cheap to hit once a second forever.
+    let estopPollInterval = null;
+    function startEstopPoller() {
+      if (estopPollInterval) return;
+      const tick = () => {
+        fetch('/api/status')
+          .then(r => r.json())
+          .then(s => updateEstopIndicator(s.emergency_stopped))
+          .catch(() => {});
+      };
+      tick();  // immediate first check on load
+      estopPollInterval = setInterval(tick, 1000);
+    }
+
     async function pollInferenceState(sessionId) {
       // Hard-stop latch: bail if polling was stopped (reset / clearInferenceUI).
       if (pollingStopped) return;
@@ -1587,6 +1617,7 @@
 
         // Highlight the live autonomy-state chip (runs regardless of inference.active)
         updateAutonomyState(state.autonomy_state);
+        updateEstopIndicator(state.emergency_stopped);
 
         // During an autonomy/retrieve run, inference.active is false but we keep
         // the poll loop alive purely to animate the state chips. Skip the
@@ -1962,10 +1993,12 @@
             // Was stopped, now resuming - clear red style
             stopButton.style.background = '';
             stopButton.style.border = '2px solid rgba(255,255,255,0.3)';
+            updateEstopIndicator(false);
           } else {
             // Was running, now stopping - make it red
             stopButton.style.background = 'linear-gradient(135deg,#dc2626,#b91c1c)';
             stopButton.style.border = '2px solid #f87171';
+            updateEstopIndicator(true);
           }
         }
       } catch (err) {
@@ -2023,6 +2056,7 @@
     window.addEventListener('load', () => {
       setInterval(refreshCameraFeed, 200);
       setInterval(refreshDepthFeed, 200);
+      startEstopPoller();
     });
 
     // ── Pre-populate grasp overlay on page load ──

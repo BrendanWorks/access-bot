@@ -579,6 +579,7 @@ def get_inference_state():
     # Expose live autonomy state so the frontend state-chip row can track it
     # (control_state.status is written each step by start_autonomy()).
     response_state["autonomy_state"] = control_state.status
+    response_state["emergency_stopped"] = control_state.emergency_stopped
 
     return jsonify(response_state)
 
