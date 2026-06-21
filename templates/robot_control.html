@@ -308,39 +308,40 @@
 
     <!-- Center: Pipeline State Visualization -->
     <div style="display:flex;align-items:center;justify-content:center;gap:0px;flex:1;">
+      <!-- Autonomy state chips — IDs + .state-chip + data-state drive JS highlighting -->
       <!-- IDLE -->
-      <div style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:{{ 'rgba(255,255,255,1)' if system.robot_state|lower == 'idle' else 'rgba(122,144,176,0.5)' }};transition:all 0.3s ease;min-width:55px;text-align:center;">
+      <div id="state-chip-idle" class="state-chip" data-state="idle" style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:rgba(255,255,255,1);transition:all 0.3s ease;min-width:55px;text-align:center;">
         IDLE
       </div>
-      <!-- Arrow 1 -->
       <span style="color:rgba(122,144,176,0.4);font-size:18px;margin:0 3px;font-weight:300;">→</span>
-      <!-- DETECT -->
-      <div style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:{{ 'rgba(255,255,255,1)' if system.robot_state|lower in ['scan', 'detect'] else 'rgba(122,144,176,0.5)' }};transition:all 0.3s ease;min-width:65px;text-align:center;">
-        DETECT
+      <!-- SCAN -->
+      <div id="state-chip-scan" class="state-chip" data-state="scan" style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:rgba(122,144,176,0.5);transition:all 0.3s ease;min-width:55px;text-align:center;">
+        SCAN
       </div>
-      <!-- Arrow 2 -->
-      <span style="color:rgba(122,144,176,0.4);font-size:18px;margin:0 3px;font-weight:300;">→</span>
-      <!-- PLAN -->
-      <div style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:{{ 'rgba(255,255,255,1)' if system.robot_state|lower == 'plan' else 'rgba(122,144,176,0.5)' }};transition:all 0.3s ease;min-width:50px;text-align:center;">
-        PLAN
-      </div>
-      <!-- Arrow 3 -->
       <span style="color:rgba(122,144,176,0.4);font-size:18px;margin:0 3px;font-weight:300;">→</span>
       <!-- APPROACH -->
-      <div style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:{{ 'rgba(255,255,255,1)' if system.robot_state|lower == 'approach' else 'rgba(122,144,176,0.5)' }};transition:all 0.3s ease;min-width:70px;text-align:center;">
+      <div id="state-chip-approach" class="state-chip" data-state="approach" style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:rgba(122,144,176,0.5);transition:all 0.3s ease;min-width:70px;text-align:center;">
         APPROACH
       </div>
-      <!-- Arrow 4 -->
+      <span style="color:rgba(122,144,176,0.4);font-size:18px;margin:0 3px;font-weight:300;">→</span>
+      <!-- ALIGN -->
+      <div id="state-chip-align" class="state-chip" data-state="align" style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:rgba(122,144,176,0.5);transition:all 0.3s ease;min-width:55px;text-align:center;">
+        ALIGN
+      </div>
       <span style="color:rgba(122,144,176,0.4);font-size:18px;margin:0 3px;font-weight:300;">→</span>
       <!-- GRASP -->
-      <div style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:{{ 'rgba(255,255,255,1)' if system.robot_state|lower == 'grasp' else 'rgba(122,144,176,0.5)' }};transition:all 0.3s ease;min-width:55px;text-align:center;">
+      <div id="state-chip-grasp" class="state-chip" data-state="grasp" style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:rgba(122,144,176,0.5);transition:all 0.3s ease;min-width:55px;text-align:center;">
         GRASP
       </div>
-      <!-- Arrow 5 -->
       <span style="color:rgba(122,144,176,0.4);font-size:18px;margin:0 3px;font-weight:300;">→</span>
-      <!-- DONE -->
-      <div style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:{{ 'rgba(255,255,255,1)' if system.robot_state|lower in ['done', 'complete'] else 'rgba(122,144,176,0.5)' }};transition:all 0.3s ease;min-width:50px;text-align:center;">
-        DONE
+      <!-- RETREAT -->
+      <div id="state-chip-retreat" class="state-chip" data-state="retreat" style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:rgba(122,144,176,0.5);transition:all 0.3s ease;min-width:70px;text-align:center;">
+        RETREAT
+      </div>
+      <span style="color:rgba(122,144,176,0.4);font-size:18px;margin:0 3px;font-weight:300;">→</span>
+      <!-- ERROR -->
+      <div id="state-chip-error" class="state-chip" data-state="error" style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:monospace;letter-spacing:.06em;padding:6px 12px;border-radius:5px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.2);color:rgba(122,144,176,0.5);transition:all 0.3s ease;min-width:55px;text-align:center;">
+        ERROR
       </div>
     </div>
 
@@ -1161,6 +1162,10 @@
     let pollingStopped = false;
     let inferenceSessionId = 0;
     let pollAbortController = new AbortController();
+    // True while an autonomy/retrieve run is in flight. inference.active is
+    // false during autonomy, so this keeps the poll loop alive purely to
+    // animate the state chips, and gates the inference-completion path off.
+    let isRetrieveInProgress = false;
 
     function formatLatency(ms) {
       if (ms === null) return null;
@@ -1544,6 +1549,30 @@
       panel.innerHTML = html;
     }
 
+    // Highlight the active autonomy-state chip from /api/inference/state's
+    // autonomy_state field. Case-insensitive; ERROR gets a red treatment.
+    function updateAutonomyState(autonomyState) {
+      if (!autonomyState) return;
+      const active = String(autonomyState).toLowerCase();
+      document.querySelectorAll('.state-chip').forEach(chip => {
+        const isActive = chip.dataset.state === active;
+        const isError = chip.dataset.state === 'error';
+        if (isActive && isError) {
+          chip.style.color = '#ff6b6b';
+          chip.style.background = 'rgba(255,107,107,0.15)';
+          chip.style.border = '1px solid rgba(255,107,107,0.5)';
+        } else if (isActive) {
+          chip.style.color = 'rgba(255,255,255,1)';
+          chip.style.background = 'rgba(34,211,238,0.1)';
+          chip.style.border = '1px solid rgba(34,211,238,0.2)';
+        } else {
+          chip.style.color = 'rgba(122,144,176,0.5)';
+          chip.style.background = 'rgba(34,211,238,0.1)';
+          chip.style.border = '1px solid rgba(34,211,238,0.2)';
+        }
+      });
+    }
+
     async function pollInferenceState(sessionId) {
       // Hard-stop latch: bail if polling was stopped (reset / clearInferenceUI).
       if (pollingStopped) return;
@@ -1555,6 +1584,14 @@
         if (sessionId !== inferenceSessionId) return;
 
         const state = await resp.json();
+
+        // Highlight the live autonomy-state chip (runs regardless of inference.active)
+        updateAutonomyState(state.autonomy_state);
+
+        // During an autonomy/retrieve run, inference.active is false but we keep
+        // the poll loop alive purely to animate the state chips. Skip the
+        // inference-completion path; retrieve() tears the loop down when done.
+        if (isRetrieveInProgress) return;
 
         // Update UI only if inference is active
         if (state.active) {
@@ -1852,6 +1889,18 @@
 
     function retrieve() {
       console.log('[API] Calling /api/inference/retrieve...');
+
+      // The retrieve POST blocks until the whole autonomy sequence completes,
+      // and inference.active stays false throughout — so without an explicit
+      // poll loop the state chips would never animate. Start one here and tear
+      // it down when the sequence ends.
+      isRetrieveInProgress = true;
+      pollingStopped = false;
+      inferenceSessionId++;
+      pollAbortController = new AbortController();
+      if (inferencePollingInterval) clearInterval(inferencePollingInterval);
+      inferencePollingInterval = setInterval(() => pollInferenceState(inferenceSessionId), 500);
+
       fetch('/api/inference/retrieve', { method: 'POST' })
         .then(r => r.json())
         .then(data => {
@@ -1875,7 +1924,20 @@
             updateGraspOverlay(null, null, null, null, data.object_type, false, 'planning_failed');
           }
         })
-        .catch(err => console.error('[API] Retrieve error:', err));
+        .catch(err => console.error('[API] Retrieve error:', err))
+        .finally(() => {
+          // Autonomy sequence finished — stop the chip poll loop, then do one
+          // last fetch so the final state (idle / error) is reflected.
+          isRetrieveInProgress = false;
+          if (inferencePollingInterval) {
+            clearInterval(inferencePollingInterval);
+            inferencePollingInterval = null;
+          }
+          fetch(FLASK_CONFIG.inferenceStateUrl)
+            .then(r => r.json())
+            .then(s => updateAutonomyState(s.autonomy_state))
+            .catch(() => {});
+        });
     }
 
     async function emergencyStop() {

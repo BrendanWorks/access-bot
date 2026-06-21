@@ -576,6 +576,10 @@ def get_inference_state():
             depth_read_elapsed_ms = (time.time() - depth_read_start_time) * 1000
             logger.error(f"[DEPTH_EXCEPTION] exception={type(e).__name__}: {e}, elapsed_ms={depth_read_elapsed_ms:.1f}")
 
+    # Expose live autonomy state so the frontend state-chip row can track it
+    # (control_state.status is written each step by start_autonomy()).
+    response_state["autonomy_state"] = control_state.status
+
     return jsonify(response_state)
 
 # =============================================================================
