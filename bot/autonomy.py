@@ -106,7 +106,7 @@ class ScanResult:
 # ============================================================================
 
 APPROACH_TARGET_MM = 300  # Stop at this distance (mm) — Astra Pro minimum range
-APPROACH_BASELINE_SPEED_MM_S = 360  # Measured baseline speed at motor speed=0.3
+APPROACH_BASELINE_SPEED_MM_S = 180  # Measured baseline speed at normal motor speed
 APPROACH_STEP_CM = 5  # (deprecated, kept for reference)
 APPROACH_MAX_STEPS = 30  # (deprecated, kept for reference)
 
