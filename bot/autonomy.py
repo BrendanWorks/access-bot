@@ -598,28 +598,27 @@ class AutonomyStateMachine:
 
             if depth_is_valid:
                 new_distance = reading2.depth_center_mm
+                distance_change = current_distance - new_distance
+                self._log(f"  ✓ Moved {distance_change:.0f}mm → distance now {new_distance:.0f}mm")
+
+                # Check arrival
+                if new_distance <= APPROACH_TARGET_MM:
+                    self._log(
+                        f"✓ Reached target: {new_distance:.0f}mm "
+                        f"(target: {APPROACH_TARGET_MM}mm)"
+                    )
+                    self._enter_state(AutonomyState.ALIGN)
+                elif distance_change <= 0:
+                    self._log(f"  ❌ No movement detected, aborting")
+                    self._enter_state(AutonomyState.ERROR)
+                else:
+                    # Moved but undershot target — single pulse didn't reach
+                    self._log(f"  ❌ Undershot by {APPROACH_TARGET_MM - new_distance:.0f}mm, aborting")
+                    self._enter_state(AutonomyState.ERROR)
             else:
-                self._log(f"  ⚠ Lost depth reading after move, aborting")
-                self._enter_state(AutonomyState.ERROR)
-                return
-
-            distance_change = current_distance - new_distance
-            self._log(f"  ✓ Moved {distance_change:.0f}mm → distance now {new_distance:.0f}mm")
-
-            # Check arrival
-            if new_distance <= APPROACH_TARGET_MM:
-                self._log(
-                    f"✓ Reached target: {new_distance:.0f}mm "
-                    f"(target: {APPROACH_TARGET_MM}mm)"
-                )
+                # Depth lost after move: assume success and proceed to ALIGN
+                self._log(f"  ⚠️  Lost depth reading after move, assuming success → ALIGN")
                 self._enter_state(AutonomyState.ALIGN)
-            elif distance_change <= 0:
-                self._log(f"  ❌ No movement detected, aborting")
-                self._enter_state(AutonomyState.ERROR)
-            else:
-                # Moved but undershot target — single pulse didn't reach
-                self._log(f"  ❌ Undershot by {APPROACH_TARGET_MM - new_distance:.0f}mm, aborting")
-                self._enter_state(AutonomyState.ERROR)
 
         except Exception as e:
             self._log(f"  ❌ Re-detection failed: {e}")
