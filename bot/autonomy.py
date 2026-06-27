@@ -106,8 +106,9 @@ class ScanResult:
 # ============================================================================
 
 APPROACH_TARGET_MM = 300  # Stop at this distance (mm) — Astra Pro minimum range
-APPROACH_STEP_CM = 5  # Drive this far before re-detection (cm) — SHORT STEPS to avoid overshoot
-APPROACH_MAX_STEPS = 30  # Max 30 steps = ~150cm total distance
+APPROACH_BASELINE_SPEED_MM_S = 360  # Measured baseline speed at motor speed=0.3
+APPROACH_STEP_CM = 5  # (deprecated, kept for reference)
+APPROACH_MAX_STEPS = 30  # (deprecated, kept for reference)
 
 ALIGN_ANGLE_TOLERANCE = 10.0  # ±degrees
 ALIGN_POSITION_TOLERANCE_CM = 2.0  # ±cm
@@ -432,9 +433,7 @@ class AutonomyStateMachine:
         self.state_start_time = time.time()
 
         # Reset state-specific counters (only on entry, not every step)
-        if new_state == AutonomyState.APPROACH:
-            self._approach_steps = 0
-        elif new_state == AutonomyState.GRASP:
+        if new_state == AutonomyState.GRASP:
             self._grasp_attempts = 0
         elif new_state == AutonomyState.RETREAT:
             self._retreat_steps = 0
@@ -536,26 +535,27 @@ class AutonomyStateMachine:
             self._enter_state(AutonomyState.ERROR)
 
     def _step_approach(self, reading: SensorReading):
-        """APPROACH: Drive toward object until 150mm distance.
+        """APPROACH: Calculate single long pulse to reach target distance.
 
-        Odometry: Drive 5cm forward, re-detect every step, correct drift.
+        Uses 360mm/s baseline to estimate pulse duration.
+        One pulse → read depth → transition to ALIGN if successful.
 
-        Success: Distance < APPROACH_TARGET_MM
-        Failure: Tag lost, timeout, exceeded max steps
+        Success: Distance <= APPROACH_TARGET_MM after single pulse
+        Failure: No movement detected or didn't reach target
         """
         if self.scan_result is None:
             self._log("❌ No scan result available")
             self._enter_state(AutonomyState.ERROR)
             return
 
-        # Use depth if valid, otherwise fallback to 1000mm
+        # Use depth if valid, otherwise fallback
         if self._validate_depth(reading.depth_center_mm):
             current_distance = reading.depth_center_mm
         else:
             self._log(f"⚠ [APPROACH] No depth signal - using fallback distance 1000mm")
-            current_distance = 1000  # Fallback 1 meter
+            current_distance = 1000
 
-        # Check if we've reached target distance
+        # Check if already at target
         if current_distance <= APPROACH_TARGET_MM:
             self._log(
                 f"✓ Reached target distance: {current_distance:.0f}mm "
@@ -564,48 +564,50 @@ class AutonomyStateMachine:
             self._enter_state(AutonomyState.ALIGN)
             return
 
-        # Track approach steps to prevent infinite loops
-        if self._approach_steps >= APPROACH_MAX_STEPS:
-            self._log(f"❌ Exceeded max approach steps ({APPROACH_MAX_STEPS}), aborting")
-            self._enter_state(AutonomyState.ERROR)
-            return
+        # Calculate single long pulse based on distance to target
+        distance_to_target = current_distance - APPROACH_TARGET_MM
+        pulse_time = distance_to_target / APPROACH_BASELINE_SPEED_MM_S
 
-        # Still too far, drive forward with SHORT PULSE + DEPTH FEEDBACK
-        self._log(f"📍 Step {self._approach_steps + 1}/{APPROACH_MAX_STEPS}: Distance {current_distance:.0f}mm, pulsing motor 0.2s...")
+        self._log(
+            f"📍 Distance: {current_distance:.0f}mm (target: {APPROACH_TARGET_MM}mm) "
+            f"→ one pulse: {pulse_time:.2f}s"
+        )
 
+        # Execute single calculated approach pulse
         self.robot.move_forward(speed=0.3)
-        time.sleep(0.2)  # SHORT pulse (0.2s), not estimated duration
+        time.sleep(pulse_time)
         self.robot.stop()
         time.sleep(MOTOR_STOP_TIME)
 
-        # Re-detect immediately to verify actual movement
+        # Re-detect to verify arrival
         try:
             reading2 = self.read_sensors()
             depth_is_valid = self._validate_depth(reading2.depth_center_mm)
+
             if depth_is_valid:
                 new_distance = reading2.depth_center_mm
             else:
-                self._log(f"  ⚠ Lost depth reading after move - using fallback 1000mm")
-                new_distance = 1000
+                self._log(f"  ⚠ Lost depth reading after move, aborting")
+                self._enter_state(AutonomyState.ERROR)
+                return
 
             distance_change = current_distance - new_distance
+            self._log(f"  ✓ Moved {distance_change:.0f}mm → distance now {new_distance:.0f}mm")
 
-            # Only validate movement via depth feedback when depth is actually valid.
-            # With a constant fallback (1000→1000) distance_change is always 0, so the
-            # gate is meaningless and would abort on the first step — skip it instead.
-            if depth_is_valid:
-                if distance_change > 0:
-                    self._log(f"  ✓ Moved {distance_change:.0f}mm closer → distance now {new_distance:.0f}mm")
-                    self._approach_steps += 1
-                else:
-                    # No movement detected despite motor command - likely obstacle or stuck
-                    self._log(f"  ❌ No movement detected (distance unchanged: {new_distance:.0f}mm), aborting")
-                    self._enter_state(AutonomyState.ERROR)
+            # Check arrival
+            if new_distance <= APPROACH_TARGET_MM:
+                self._log(
+                    f"✓ Reached target: {new_distance:.0f}mm "
+                    f"(target: {APPROACH_TARGET_MM}mm)"
+                )
+                self._enter_state(AutonomyState.ALIGN)
+            elif distance_change <= 0:
+                self._log(f"  ❌ No movement detected, aborting")
+                self._enter_state(AutonomyState.ERROR)
             else:
-                # Depth invalid: the movement check can't be trusted. Don't abort —
-                # advance the step counter and pulse again on the next step().
-                print(f"[autonomy:approach] ⚠ Skipping movement check (depth invalid)", flush=True)
-                self._approach_steps += 1
+                # Moved but undershot target — single pulse didn't reach
+                self._log(f"  ❌ Undershot by {APPROACH_TARGET_MM - new_distance:.0f}mm, aborting")
+                self._enter_state(AutonomyState.ERROR)
 
         except Exception as e:
             self._log(f"  ❌ Re-detection failed: {e}")
