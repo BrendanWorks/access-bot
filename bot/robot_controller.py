@@ -162,18 +162,11 @@ class RobotController:
 
         self.mode = RobotMode.MOVING
 
-        # Send motor command via Arduino (map speed to command)
+        # Send motor command via Arduino
         message = ""
         if self._has_arduino:
-            if speed <= 0.4:
-                success = self._arduino.move_forward_slow()
-                message = "Moving forward (slow)"
-            elif speed <= 0.7:
-                success = self._arduino.move_forward_normal()
-                message = "Moving forward (normal)"
-            else:
-                success = self._arduino.move_forward_fast()
-                message = "Moving forward (fast)"
+            success = self._arduino.move_forward()
+            message = "Moving forward" if success else "Forward command failed"
         else:
             if self.verbose:
                 print(f"[robot:mock] forward speed={speed:.1%}")
@@ -204,18 +197,11 @@ class RobotController:
 
         self.mode = RobotMode.MOVING
 
-        # Send motor command via Arduino (map speed to command)
+        # Send motor command via Arduino
         message = ""
         if self._has_arduino:
-            if speed <= 0.4:
-                success = self._arduino.move_backward_slow()
-                message = "Moving backward (slow)"
-            elif speed <= 0.7:
-                success = self._arduino.move_backward_normal()
-                message = "Moving backward (normal)"
-            else:
-                success = self._arduino.move_backward_fast()
-                message = "Moving backward (fast)"
+            success = self._arduino.move_backward()
+            message = "Moving backward" if success else "Backward command failed"
         else:
             if self.verbose:
                 print(f"[robot:mock] backward speed={speed:.1%}")
