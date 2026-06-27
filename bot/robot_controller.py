@@ -311,6 +311,123 @@ class RobotController:
             message=message,
         )
 
+    def open_claw(self) -> GraspCommand:
+        """Open claw (release gripper).
+
+        Returns:
+            GraspCommand with success status
+        """
+        if self.emergency_stopped:
+            return GraspCommand(
+                success=False,
+                message="Emergency stop active",
+            )
+
+        if self._has_arduino:
+            try:
+                result = self._arduino.open_claw()
+                if self.verbose:
+                    print("[robot] Claw opened")
+                return GraspCommand(
+                    success=result.success if hasattr(result, 'success') else result,
+                    message=result.message if hasattr(result, 'message') else "Claw opened",
+                )
+            except Exception as e:
+                if self.verbose:
+                    print(f"[robot] Claw open error: {e}")
+                return GraspCommand(
+                    success=False,
+                    message=f"Claw open error: {e}",
+                )
+        else:
+            if self.verbose:
+                print("[robot:mock] Claw opened")
+            return GraspCommand(
+                success=True,
+                message="Claw opened (mock mode)",
+            )
+
+    def close_claw(self) -> GraspCommand:
+        """Close claw (grip object).
+
+        Returns:
+            GraspCommand with success status
+        """
+        if self.emergency_stopped:
+            return GraspCommand(
+                success=False,
+                message="Emergency stop active",
+            )
+
+        if self._has_arduino:
+            try:
+                result = self._arduino.close_claw()
+                if self.verbose:
+                    print("[robot] Claw closed")
+                return GraspCommand(
+                    success=result.success if hasattr(result, 'success') else result,
+                    message=result.message if hasattr(result, 'message') else "Claw closed",
+                )
+            except Exception as e:
+                if self.verbose:
+                    print(f"[robot] Claw close error: {e}")
+                return GraspCommand(
+                    success=False,
+                    message=f"Claw close error: {e}",
+                )
+        else:
+            if self.verbose:
+                print("[robot:mock] Claw closed")
+            return GraspCommand(
+                success=True,
+                message="Claw closed (mock mode)",
+            )
+
+    def move_servo(self, angle: int) -> GraspCommand:
+        """Move pan servo to angle (0-180°).
+
+        Args:
+            angle: Target angle in degrees (0-180)
+
+        Returns:
+            GraspCommand with success status
+        """
+        if self.emergency_stopped:
+            return GraspCommand(
+                success=False,
+                message="Emergency stop active",
+            )
+
+        if angle < 0 or angle > 180:
+            return GraspCommand(
+                success=False,
+                message=f"Angle must be 0-180, got {angle}",
+            )
+
+        if self._has_arduino:
+            try:
+                result = self._arduino.move_servo(angle)
+                if self.verbose:
+                    print(f"[robot] Servo moved to {angle}°")
+                return GraspCommand(
+                    success=result.success if hasattr(result, 'success') else result,
+                    message=result.message if hasattr(result, 'message') else f"Servo moved to {angle}°",
+                )
+            except Exception as e:
+                if self.verbose:
+                    print(f"[robot] Servo move error: {e}")
+                return GraspCommand(
+                    success=False,
+                    message=f"Servo move error: {e}",
+                )
+        else:
+            if self.verbose:
+                print(f"[robot:mock] Servo moved to {angle}°")
+            return GraspCommand(
+                success=True,
+                message=f"Servo moved to {angle}° (mock mode)",
+            )
+
     def open_gripper(self) -> GraspCommand:
         """Open gripper fully (claw to 180°).
 
