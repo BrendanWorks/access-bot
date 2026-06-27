@@ -548,6 +548,18 @@ class AutonomyStateMachine:
             self._enter_state(AutonomyState.ERROR)
             return
 
+        # Open claw before approaching
+        self._log("🦾 Opening claw for approach...")
+        try:
+            result = self.robot.open_claw()
+            if result.success:
+                self._log("  ✓ Claw opened")
+            else:
+                self._log(f"  ⚠️  Claw open may have failed: {result.message}")
+        except Exception as e:
+            self._log(f"  ⚠️  Claw open error: {e}")
+            traceback.print_exc()
+
         # Use depth if valid, otherwise fallback
         if self._validate_depth(reading.depth_center_mm):
             current_distance = reading.depth_center_mm
