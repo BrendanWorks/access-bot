@@ -640,10 +640,14 @@ class AutonomyStateMachine:
             self._enter_state(AutonomyState.ERROR)
             return
 
-        if not self._validate_depth(reading.depth_center_mm):
-            self._log(f"❌ Invalid depth at align: {reading.depth_center_mm}mm")
-            self._enter_state(AutonomyState.ERROR)
-            return
+        # Capture depth at grasp point for later success detection
+        if self._validate_depth(reading.depth_center_mm):
+            self.depth_at_approach = reading.depth_center_mm
+        else:
+            self._log(f"  ⚠️  Invalid depth at align, using fallback 1000mm")
+            self.depth_at_approach = 1000
+
+        self._log(f"📊 Depth at approach point: {self.depth_at_approach:.0f}mm")
 
         # Parse approach angle from Molmo result
         approach_angle_deg = parse_approach_angle(self.scan_result.approach_angle)
@@ -653,10 +657,6 @@ class AutonomyStateMachine:
         # In production, you'd use IMU/encoders to measure actual angle and correct.
         # For now, log and proceed.
         self._log(f"✓ Alignment check passed (demo: no IMU available)")
-
-        # Capture depth at grasp point for later success detection
-        self.depth_at_approach = reading.depth_center_mm
-        self._log(f"📊 Depth at approach point: {self.depth_at_approach:.0f}mm")
 
         # Transition to grasp (counters reset in _enter_state)
         self._enter_state(AutonomyState.GRASP)
