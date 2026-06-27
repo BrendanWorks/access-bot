@@ -578,15 +578,17 @@ class AutonomyStateMachine:
 
         # Calculate single long pulse based on distance to target
         distance_to_target = current_distance - APPROACH_TARGET_MM
-        pulse_time = distance_to_target / APPROACH_BASELINE_SPEED_MM_S
+        approach_speed = 0.3  # Motor speed (30%)
+        actual_speed_mm_s = APPROACH_BASELINE_SPEED_MM_S * approach_speed
+        pulse_time = distance_to_target / actual_speed_mm_s
 
         self._log(
             f"📍 Distance: {current_distance:.0f}mm (target: {APPROACH_TARGET_MM}mm) "
-            f"→ one pulse: {pulse_time:.2f}s"
+            f"→ one pulse: {pulse_time:.2f}s @ {actual_speed_mm_s:.0f}mm/s"
         )
 
         # Execute single calculated approach pulse
-        self.robot.move_forward(speed=0.3)
+        self.robot.move_forward(speed=approach_speed)
         time.sleep(pulse_time)
         self.robot.stop()
         time.sleep(MOTOR_STOP_TIME)
