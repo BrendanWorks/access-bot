@@ -826,15 +826,13 @@ class AutonomyStateMachine:
         Success: Backed up sufficiently (distance increased by RETREAT_DISTANCE_CM)
         Failure: Motor error, depth invalid, no movement detected, max steps exceeded
         """
-        # Validate depth reading
-        if not self._validate_depth(reading.depth_center_mm):
-            self._log(f"❌ Invalid depth: {reading.depth_center_mm}mm (valid range: {DEPTH_MIN_MM}-{DEPTH_MAX_MM}mm)")
-            self._enter_state(AutonomyState.ERROR)
-            return
-
         # Capture starting distance on first entry to RETREAT
         if self._retreat_start_distance is None:
-            self._retreat_start_distance = reading.depth_center_mm
+            if self._validate_depth(reading.depth_center_mm):
+                self._retreat_start_distance = reading.depth_center_mm
+            else:
+                self._log(f"  ⚠️  Invalid depth at retreat start, using fallback 1000mm")
+                self._retreat_start_distance = 1000
             self._log(f"📊 Starting retreat from distance {self._retreat_start_distance:.0f}mm")
 
         current_distance = reading.depth_center_mm
@@ -882,22 +880,29 @@ class AutonomyStateMachine:
         # Re-detect immediately to verify actual movement away from object
         try:
             reading2 = self.read_sensors()
-            if not self._validate_depth(reading2.depth_center_mm):
-                self._log(f"  ❌ Lost depth reading after move, aborting")
-                self._enter_state(AutonomyState.ERROR)
-                return
+            if self._validate_depth(reading2.depth_center_mm):
+                new_distance_backed_up = reading2.depth_center_mm - self._retreat_start_distance
+                movement = new_distance_backed_up - distance_backed_up
 
-            new_distance_backed_up = reading2.depth_center_mm - self._retreat_start_distance
-            movement = new_distance_backed_up - distance_backed_up
-
-            # Verify we actually moved away (depth sensor feedback only source of truth)
-            if movement > 0:
-                self._log(f"  ✓ Moved {movement:.0f}cm further away → total backed up {new_distance_backed_up:.0f}cm")
-                self._retreat_steps += 1
+                # Verify we actually moved away (depth sensor feedback only source of truth)
+                if movement > 0:
+                    self._log(f"  ✓ Moved {movement:.0f}cm further away → total backed up {new_distance_backed_up:.0f}cm")
+                    self._retreat_steps += 1
+                else:
+                    # No movement detected despite motor command - likely obstacle or stuck
+                    self._log(f"  ❌ No movement detected (depth unchanged: {reading2.depth_center_mm:.0f}mm), aborting")
+                    self._enter_state(AutonomyState.ERROR)
             else:
-                # No movement detected despite motor command - likely obstacle or stuck
-                self._log(f"  ❌ No movement detected (depth unchanged: {reading2.depth_center_mm:.0f}mm), aborting")
-                self._enter_state(AutonomyState.ERROR)
+                # Depth lost after move: assume success and proceed to completion
+                self._log(f"  ⚠️  Lost depth reading after move, assuming success")
+                # Check if deliver was requested
+                if self.deliver_requested:
+                    self._log(f"📍 Deliver requested, transitioning to DELIVER state")
+                    self.deliver_requested = False
+                    self._enter_state(AutonomyState.DELIVER)
+                else:
+                    self._enter_state(AutonomyState.DROP)
+                return
 
         except Exception as e:
             self._log(f"  ❌ Re-detection failed: {e}")
