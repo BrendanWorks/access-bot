@@ -578,7 +578,7 @@ class AutonomyStateMachine:
 
         # Calculate single long pulse based on distance to target
         distance_to_target = current_distance - APPROACH_TARGET_MM
-        approach_speed = 0.3  # Motor speed (30%)
+        approach_speed = 0.5  # Motor speed (50%, normal)
         actual_speed_mm_s = APPROACH_BASELINE_SPEED_MM_S * approach_speed
         pulse_time = distance_to_target / actual_speed_mm_s
 
