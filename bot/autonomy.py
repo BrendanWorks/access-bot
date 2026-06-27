@@ -835,7 +835,8 @@ class AutonomyStateMachine:
                 self._retreat_start_distance = 1000
             self._log(f"📊 Starting retreat from distance {self._retreat_start_distance:.0f}mm")
 
-        current_distance = reading.depth_center_mm
+        # Set current distance (use retreat_start_distance if depth invalid)
+        current_distance = reading.depth_center_mm if self._validate_depth(reading.depth_center_mm) else self._retreat_start_distance
         distance_backed_up = current_distance - self._retreat_start_distance
 
         # Check if we've backed up far enough
