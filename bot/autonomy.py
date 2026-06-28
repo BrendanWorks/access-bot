@@ -452,15 +452,15 @@ class AutonomyStateMachine:
         try:
             # Capture RGB frame from camera
             self._log(f"📷 Capturing RGB frame...")
-            rgb_array, _ = self.depth_camera.get_frames()
+            rgb_frame = self.depth_camera.capture_rgb()
 
-            if rgb_array is None:
+            if rgb_frame is None:
                 # Camera not ready, create dummy test image
                 self._log(f"⚠️  No RGB frame available, using test image")
                 import numpy as np
                 test_image = np.zeros((720, 1280, 3), dtype=np.uint8)
             else:
-                test_image = rgb_array
+                test_image = rgb_frame.rgb_image
 
             # Encode to JPEG bytes
             import cv2
