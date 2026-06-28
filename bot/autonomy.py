@@ -250,6 +250,12 @@ class AutonomyStateMachine:
         try:
             rgb_array, reading.depth_frame = self.depth_camera.get_frames()
 
+            # ✅ ABORT if frames are None (stall/subprocess dead)
+            if rgb_array is None or reading.depth_frame is None:
+                self._log("❌ CRITICAL: Depth camera returned None frames (subprocess stall or dead)")
+                self._enter_state(AutonomyState.ERROR)
+                return reading
+
             # DIAGNOSTIC: Log frame capture results
             if reading.depth_frame is not None:
                 print(f"[autonomy:read_sensors] ✓ Depth frame: shape={reading.depth_frame.depth_map.shape}, range={reading.depth_frame.depth_map.min()}-{reading.depth_frame.depth_map.max()}mm", flush=True)
@@ -459,19 +465,14 @@ class AutonomyStateMachine:
             self._log(f"📷 Capturing RGB frame...")
             rgb_array, _ = self.depth_camera.get_frames()
 
-            # DIAGNOSTIC: Log what get_frames() actually returned
-            if rgb_array is not None:
-                self._log(f"  [DIAG] get_frames() returned RGB array: type={type(rgb_array).__name__}, shape={rgb_array.shape}, dtype={rgb_array.dtype}")
-            else:
-                self._log(f"  [DIAG] get_frames() returned rgb_array=None")
-
+            # ✅ ABORT if RGB is None (cannot run inference on black image)
             if rgb_array is None:
-                # Camera not ready, create dummy test image
-                self._log(f"⚠️  No RGB frame available, using test image")
-                import numpy as np
-                test_image = np.zeros((720, 1280, 3), dtype=np.uint8)
-            else:
-                test_image = rgb_array
+                self._log("❌ CRITICAL: Depth camera returned None RGB (subprocess stall or dead)")
+                self._enter_state(AutonomyState.ERROR)
+                return
+
+            # RGB frame available, proceed with inference
+            test_image = rgb_array
 
             # Encode to JPEG bytes
             import cv2
@@ -743,10 +744,14 @@ class AutonomyStateMachine:
             import numpy as np
 
             rgb_array, _ = self.depth_camera.get_frames()
+
+            # ✅ ABORT if RGB is None (cannot verify grasp on black image)
             if rgb_array is None:
-                test_image = np.zeros((720, 1280, 3), dtype=np.uint8)
-            else:
-                test_image = rgb_array
+                self._log("❌ CRITICAL: Depth camera returned None RGB during grasp verification")
+                self._enter_state(AutonomyState.ERROR)
+                return
+
+            test_image = rgb_array
 
             image_b64 = None
             ret, jpeg = cv2.imencode(".jpg", test_image)
