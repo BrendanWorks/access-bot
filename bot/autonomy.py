@@ -248,7 +248,8 @@ class AutonomyStateMachine:
 
         # Read depth camera (blocking)
         try:
-            _, reading.depth_frame = self.depth_camera.get_frames()
+            reading.depth_frame = self.depth_camera.capture_depth()
+            rgb_frame = self.depth_camera.capture_rgb()
 
             # Prefer reading depth at the object's grasp point rather than the frame
             # center. The center pixel often reads 0 (no return) when the object is
@@ -730,11 +731,11 @@ class AutonomyStateMachine:
             import cv2
             import numpy as np
 
-            rgb_array, _ = self.depth_camera.get_frames()
-            if rgb_array is None:
+            rgb_frame = self.depth_camera.capture_rgb()
+            if rgb_frame is None:
                 test_image = np.zeros((720, 1280, 3), dtype=np.uint8)
             else:
-                test_image = rgb_array
+                test_image = rgb_frame.rgb_image
 
             image_b64 = None
             ret, jpeg = cv2.imencode(".jpg", test_image)
