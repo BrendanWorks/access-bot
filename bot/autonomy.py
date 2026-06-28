@@ -127,6 +127,7 @@ STATE_TIMEOUT_SEC = 60.0  # Abort if stuck in one state >60s
 DEPTH_MIN_MM = 300
 DEPTH_MAX_MM = 10000
 DEPTH_INVALID = 0  # Depth of 0 = sensor error / out of range
+DEPTH_FALLBACK_MM = 1000  # Fallback distance when depth unavailable
 
 
 # ============================================================================
@@ -564,8 +565,8 @@ class AutonomyStateMachine:
         if self._validate_depth(reading.depth_center_mm):
             current_distance = reading.depth_center_mm
         else:
-            self._log(f"⚠ [APPROACH] No depth signal - using fallback distance 1000mm")
-            current_distance = 1000
+            self._log(f"⚠ [APPROACH] No depth signal - using fallback distance {DEPTH_FALLBACK_MM}mm")
+            current_distance = DEPTH_FALLBACK_MM
 
         # Check if already at target
         if current_distance <= APPROACH_TARGET_MM:
@@ -646,8 +647,8 @@ class AutonomyStateMachine:
         if self._validate_depth(reading.depth_center_mm):
             self.depth_at_approach = reading.depth_center_mm
         else:
-            self._log(f"  ⚠️  Invalid depth at align, using fallback 1000mm")
-            self.depth_at_approach = 1000
+            self._log(f"  ⚠️  Invalid depth at align, using fallback {DEPTH_FALLBACK_MM}mm")
+            self.depth_at_approach = DEPTH_FALLBACK_MM
 
         self._log(f"📊 Depth at approach point: {self.depth_at_approach:.0f}mm")
 
@@ -681,9 +682,8 @@ class AutonomyStateMachine:
             return
 
         if not self._validate_depth(self.depth_at_approach):
-            self._log(f"❌ Invalid depth at grasp start: {self.depth_at_approach}mm")
-            self._enter_state(AutonomyState.ERROR)
-            return
+            self._log(f"⚠️  Invalid depth at grasp start, using fallback {DEPTH_FALLBACK_MM}mm")
+            self.depth_at_approach = DEPTH_FALLBACK_MM
 
         # Convert grasp point from Molmo description to pixel coordinates
         grasp_pixel_x, grasp_pixel_y = parse_grasp_point(
@@ -831,8 +831,8 @@ class AutonomyStateMachine:
             if self._validate_depth(reading.depth_center_mm):
                 self._retreat_start_distance = reading.depth_center_mm
             else:
-                self._log(f"  ⚠️  Invalid depth at retreat start, using fallback 1000mm")
-                self._retreat_start_distance = 1000
+                self._log(f"  ⚠️  Invalid depth at retreat start, using fallback {DEPTH_FALLBACK_MM}mm")
+                self._retreat_start_distance = DEPTH_FALLBACK_MM
             self._log(f"📊 Starting retreat from distance {self._retreat_start_distance:.0f}mm")
 
         # Set current distance (use retreat_start_distance if depth invalid)
