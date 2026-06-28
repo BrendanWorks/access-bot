@@ -247,38 +247,37 @@ class AutonomyStateMachine:
         reading = SensorReading()
 
         # Read depth camera (blocking)
-        if self.depth_camera.depth_reader:
-            try:
-                _, reading.depth_frame = self.depth_camera.get_frames()
+        try:
+            _, reading.depth_frame = self.depth_camera.get_frames()
 
-                # Prefer reading depth at the object's grasp point rather than the frame
-                # center. The center pixel often reads 0 (no return) when the object is
-                # off-center, producing a false "no signal". The grasp point is where the
-                # object actually is — this reuses the same neighborhood-median path the
-                # inference pipeline trusts (returned a stable 122mm at the object).
-                scan = self.scan_result
-                if (
-                    self.depth_at_point_callback is not None
-                    and scan is not None
-                    and scan.grasp_pixel_x is not None
-                    and scan.grasp_pixel_y is not None
-                ):
-                    reading.depth_center_mm = self.depth_at_point_callback(
-                        scan.grasp_pixel_x,
-                        scan.grasp_pixel_y,
-                        getattr(scan, "img_width", 1280),
-                        getattr(scan, "img_height", 720),
-                    )
-                elif reading.depth_frame:
-                    # Fallback (e.g. during SCAN before a grasp point exists): center pixel.
-                    print(f"[autonomy:sensors] ⚠ No grasp point available, reading center pixel (fallback)", flush=True)
-                    h, w = reading.depth_frame.depth_map.shape
-                    reading.depth_center_mm = float(
-                        reading.depth_frame.depth_map[h // 2, w // 2]
-                    )
-            except Exception as e:
-                self._log(f"⚠️  Depth read failed: {e}")
-                traceback.print_exc()
+            # Prefer reading depth at the object's grasp point rather than the frame
+            # center. The center pixel often reads 0 (no return) when the object is
+            # off-center, producing a false "no signal". The grasp point is where the
+            # object actually is — this reuses the same neighborhood-median path the
+            # inference pipeline trusts (returned a stable 122mm at the object).
+            scan = self.scan_result
+            if (
+                self.depth_at_point_callback is not None
+                and scan is not None
+                and scan.grasp_pixel_x is not None
+                and scan.grasp_pixel_y is not None
+            ):
+                reading.depth_center_mm = self.depth_at_point_callback(
+                    scan.grasp_pixel_x,
+                    scan.grasp_pixel_y,
+                    getattr(scan, "img_width", 1280),
+                    getattr(scan, "img_height", 720),
+                )
+            elif reading.depth_frame:
+                # Fallback (e.g. during SCAN before a grasp point exists): center pixel.
+                print(f"[autonomy:sensors] ⚠ No grasp point available, reading center pixel (fallback)", flush=True)
+                h, w = reading.depth_frame.depth_map.shape
+                reading.depth_center_mm = float(
+                    reading.depth_frame.depth_map[h // 2, w // 2]
+                )
+        except Exception as e:
+            self._log(f"⚠️  Depth read failed: {e}")
+            traceback.print_exc()
 
         self.last_reading = reading
         return reading
@@ -961,6 +960,6 @@ class AutonomyStateMachine:
     def cleanup(self):
         """Clean up resources."""
         self.robot.cleanup()
-        if self.depth_camera:
+        if self.depth_camera and hasattr(self.depth_camera, 'cleanup'):
             self.depth_camera.cleanup()
         self._log("✓ Autonomy cleanup complete")
