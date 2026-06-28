@@ -529,3 +529,24 @@ class DepthCamera:
 
         time.sleep(0.1)  # Small delay to ensure resources released
         logger.info("📡 Depth camera closed")
+
+    def get_frames(self):
+        """Get latest RGB and depth frames (ConcurrentCapture-compatible API).
+
+        Returns:
+            Tuple[Optional[np.ndarray], Optional[DepthFrame]]:
+            - rgb_frame: numpy array (BGR, uint8) or None
+            - depth_frame: DepthFrame object or None
+
+        Compatibility wrapper for autonomy state machine which expects
+        the ConcurrentCapture.get_frames() API.
+        """
+        rgb_frame = self.capture_rgb()
+        depth_frame = self.capture_depth()
+
+        # Convert RGBFrame to numpy array (ConcurrentCapture returns raw numpy array)
+        rgb_array = None
+        if rgb_frame is not None:
+            rgb_array = rgb_frame.rgb_image
+
+        return rgb_array, depth_frame
