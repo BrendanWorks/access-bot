@@ -250,6 +250,12 @@ class AutonomyStateMachine:
         try:
             rgb_array, reading.depth_frame = self.depth_camera.get_frames()
 
+            # DIAGNOSTIC: Log frame capture results
+            if reading.depth_frame is not None:
+                print(f"[autonomy:read_sensors] ✓ Depth frame: shape={reading.depth_frame.depth_map.shape}, range={reading.depth_frame.depth_map.min()}-{reading.depth_frame.depth_map.max()}mm", flush=True)
+            else:
+                print(f"[autonomy:read_sensors] ⚠️  Depth frame is None", flush=True)
+
             # Prefer reading depth at the object's grasp point rather than the frame
             # center. The center pixel often reads 0 (no return) when the object is
             # off-center, producing a false "no signal". The grasp point is where the
@@ -452,6 +458,12 @@ class AutonomyStateMachine:
             # Capture RGB frame from camera
             self._log(f"📷 Capturing RGB frame...")
             rgb_array, _ = self.depth_camera.get_frames()
+
+            # DIAGNOSTIC: Log what get_frames() actually returned
+            if rgb_array is not None:
+                self._log(f"  [DIAG] get_frames() returned RGB array: type={type(rgb_array).__name__}, shape={rgb_array.shape}, dtype={rgb_array.dtype}")
+            else:
+                self._log(f"  [DIAG] get_frames() returned rgb_array=None")
 
             if rgb_array is None:
                 # Camera not ready, create dummy test image

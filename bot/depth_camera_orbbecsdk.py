@@ -544,9 +544,25 @@ class DepthCamera:
         rgb_frame = self.capture_rgb()
         depth_frame = self.capture_depth()
 
+        # DIAGNOSTIC: Log queue states
+        try:
+            rgb_qsize = self._rgb_frame_queue.qsize()
+            depth_qsize = self._depth_frame_queue.qsize()
+            logger.debug(f"[get_frames] Queue sizes: RGB={rgb_qsize}, Depth={depth_qsize}")
+        except:
+            pass
+
         # Convert RGBFrame to numpy array (ConcurrentCapture returns raw numpy array)
         rgb_array = None
         if rgb_frame is not None:
             rgb_array = rgb_frame.rgb_image
+            logger.debug(f"[get_frames] ✓ RGB frame: shape={rgb_array.shape}, dtype={rgb_array.dtype}")
+        else:
+            logger.debug(f"[get_frames] ⚠️  RGB frame is None (queue empty or not running)")
+
+        if depth_frame is not None:
+            logger.debug(f"[get_frames] ✓ Depth frame: shape={depth_frame.depth_map.shape}")
+        else:
+            logger.debug(f"[get_frames] ⚠️  Depth frame is None")
 
         return rgb_array, depth_frame
