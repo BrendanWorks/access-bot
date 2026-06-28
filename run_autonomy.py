@@ -163,7 +163,7 @@ def main():
         robot = RobotController(verbose=args.verbose)
         print("✓ Motor controller ready")
 
-        depth_cam = DepthCamera(verbose=args.verbose)
+        depth_cam = DepthCamera()
         print("✓ Depth camera ready")
 
         inference = DroppedObjectClient()
