@@ -416,6 +416,45 @@ def start_capture_system(depth_wrapper_path: str) -> Tuple:
     return rgb_cap, depth_process, depth_queue, rgb_idx, depth_reader
 
 
+def read_frame_with_timeout(cap, timeout_seconds=2.0):
+    """
+    Read one frame from OpenCV VideoCapture with timeout.
+    Returns (success, frame) where success=False if timeout/error.
+    Uses threading to avoid blocking indefinitely on camera I/O.
+
+    Args:
+        cap: cv2.VideoCapture object
+        timeout_seconds: Maximum time to wait for frame (default 2.0s)
+
+    Returns:
+        (ret, frame) tuple where:
+        - ret: True if frame was successfully read, False if timeout or error
+        - frame: numpy array if ret=True, else None
+    """
+    import threading
+
+    result = {'ret': False, 'frame': None}
+
+    def read_thread():
+        try:
+            result['ret'], result['frame'] = cap.read()
+        except Exception as e:
+            logger.error(f"[read_frame_with_timeout] Exception in read thread: {e}")
+            result['ret'] = False
+            result['frame'] = None
+
+    thread = threading.Thread(target=read_thread, daemon=True)
+    thread.start()
+    thread.join(timeout=timeout_seconds)
+
+    # If thread still alive after timeout, frame read hung
+    if thread.is_alive():
+        logger.warning(f"[read_frame_with_timeout] RGB read timeout after {timeout_seconds}s")
+        return False, None
+
+    return result['ret'], result['frame']
+
+
 def capture_frame(rgb_cap, depth_queue) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Tuple[float, Optional[float]]]:
     """
     Capture one frame from each stream (non-blocking depth).
@@ -434,7 +473,7 @@ def capture_frame(rgb_cap, depth_queue) -> Tuple[Optional[np.ndarray], Optional[
         timestamps: (rgb_timestamp, depth_timestamp) where depth_timestamp is None if no frame ready
     """
     rgb_ts = time.time()
-    ret_rgb, color_frame = rgb_cap.read()
+    ret_rgb, color_frame = read_frame_with_timeout(rgb_cap, timeout_seconds=2.0)
 
     depth_frame = None
     depth_ts = None
