@@ -405,8 +405,8 @@ def start_capture_system(depth_wrapper_path: str) -> Tuple:
         raise RuntimeError(f"Failed to start depth wrapper: {e}")
 
     # Start background depth reader thread
-    depth_queue = queue.Queue(maxsize=2)
-    depth_reader = DepthFrameReader(depth_process, depth_queue, wrapper_path=depth_wrapper_path, max_queue_size=2)
+    depth_queue = queue.Queue(maxsize=8)
+    depth_reader = DepthFrameReader(depth_process, depth_queue, wrapper_path=depth_wrapper_path, max_queue_size=8)
     depth_reader.start()
 
     print(f"✓ Capture system initialized")
