@@ -970,8 +970,8 @@ class AutonomyStateMachine:
         }
 
     def cleanup(self):
-        """Clean up resources."""
+        """Clean up resources owned by autonomy."""
         self.robot.cleanup()
-        if self.depth_camera and hasattr(self.depth_camera, 'cleanup'):
-            self.depth_camera.cleanup()
+        # NOTE: depth_camera is a shared resource passed in by caller.
+        # Do NOT clean it up—the caller (control_ui.py) manages its lifecycle.
         self._log("✓ Autonomy cleanup complete")
