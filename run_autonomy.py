@@ -30,6 +30,7 @@ from bot.robot_controller import RobotController
 from bot.depth_camera_orbbecsdk import DepthCamera
 from bot.inference_client import DroppedObjectClient
 from bot.autonomy import AutonomyStateMachine, AutonomyState
+from bot.grasp_executor import GraspExecutor
 
 
 class AutonomyLogger:
@@ -130,6 +131,31 @@ def run_trial(sm: AutonomyStateMachine, trial_num: int, verbose: bool = True) ->
         return False, "error"
 
 
+def run_inference_sync(image_b64, object_type, frame_w=1280, frame_h=720):
+    """Synchronous inference pipeline for autonomy state machine.
+
+    Calls GraspExecutor directly without threading or state tracking.
+    Used by autonomy._step_scan() to detect objects and plan grasps.
+    """
+    try:
+        print(f"[AUTONOMY-INFERENCE] Running synchronous pipeline for: {object_type}", flush=True)
+        executor = GraspExecutor(inference_state=None, frame_width=frame_w, frame_height=frame_h)
+        result = executor.execute(image_b64, object_type)
+        print(f"[AUTONOMY-INFERENCE] ✓ Pipeline complete: decision={result.get('decision')}", flush=True)
+        return result
+    except Exception as e:
+        print(f"[AUTONOMY-INFERENCE] ✗ Error: {e}", flush=True)
+        import traceback
+        traceback.print_exc()
+        return {
+            "error": str(e),
+            "decision": "NO_GO",
+            "reason": "inference_error",
+            "grasp_point": None,
+            "approach_angle": None,
+        }
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Run AccessBot autonomy loop"
@@ -181,6 +207,7 @@ def main():
             robot_controller=robot,
             inference_client=inference,
             depth_camera=depth_cam,
+            inference_callback=run_inference_sync,
             verbose=args.verbose
         )
         print("✓ State machine ready")
