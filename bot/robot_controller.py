@@ -129,6 +129,7 @@ class RobotController:
 
         # Hardware object (single connection for motors + servo)
         self._arduino = None
+        self._owns_arduino = False  # Track if we created it (and should close it)
 
         # Initialize unified Arduino controller (motors + servo on same Arduino)
         if motor_controller is not None:
@@ -136,12 +137,14 @@ class RobotController:
             # of opening a second connection to the same Arduino.
             self._arduino = motor_controller
             self._has_arduino = True
+            self._owns_arduino = False  # ← Don't close shared resource
             if self.verbose:
                 print("[robot] Reusing existing MotorController connection (no new Arduino connection opened)")
         else:
             try:
                 self._arduino = ArduinoUnified()
                 self._has_arduino = True
+                self._owns_arduino = True  # ← We created it, we close it
                 if self.verbose:
                     print("[robot] Unified Arduino controller initialized (motors + servo)")
             except Exception as e:
@@ -617,12 +620,19 @@ class RobotController:
 
     def cleanup(self):
         """Clean up hardware resources."""
-        if self._arduino:
+        if self._arduino and self._owns_arduino:
+            # Only close if we created it (not a shared resource from Flask)
             try:
                 self._arduino.close()
+                if self.verbose:
+                    print("[robot] Closed Arduino connection")
             except Exception as e:
                 if self.verbose:
                     print(f"[robot] Error closing Arduino: {e}")
+        elif self._arduino:
+            # Shared resource: don't close, just log
+            if self.verbose:
+                print("[robot] Skipping close (shared MotorController from Flask)")
         if self.verbose:
             print("[robot] Cleanup complete")
 
