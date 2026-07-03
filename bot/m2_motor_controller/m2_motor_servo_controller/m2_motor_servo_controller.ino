@@ -18,20 +18,31 @@
  *   S0:XXX    - Move servo to angle XXX (0-180)
  *   PING      - Test connection
  *
+ * ENCODER COMMANDS (rear-left / driver's-side-rear wheel only):
+ *   GET_RPM         - Raw pulse count since last reset
+ *   GET_DISTANCE    - Distance traveled in mm (pulse count * mm/pulse)
+ *   RESET_DISTANCE  - Zero the pulse count
+ *
  * RESPONSES:
  *   OK        - Motor command executed
  *   OK:S0:XXX - Servo moved to angle
+ *   OK:RPM_COUNT:N        - Encoder raw pulse count
+ *   OK:DISTANCE_MM:X.X    - Encoder-derived distance in mm
+ *   OK:DISTANCE_RESET     - Pulse count zeroed
  *   ERROR:... - Command failed
  *   PONG      - Connection test response
  *   READY     - Startup complete
  */
 
 /*
- * FIRMWARE VERSION: 4.1
+ * FIRMWARE VERSION: 4.2
  * - Fixed forward/backward motor directions (was reversed in v2)
  * - Fixed left/right turn DIRECTION (left/right were swapped in v3)
  * - v4.1: raised turn PWM (slow 50->80, normal 100->160, fast 180->240)
  *         so in-place turns have enough torque to overcome friction
+ * - v4.2: added rear-left (driver's-side-rear) wheel encoder support
+ *         (pin 3, 20 PPR, 65mm wheel -> ~10.21mm/pulse), GET_RPM/
+ *         GET_DISTANCE/RESET_DISTANCE serial commands
  */
 
 #include <Servo.h>
@@ -62,6 +73,24 @@
 #define SERVO_MIN_ANGLE 0
 #define SERVO_MAX_ANGLE 180
 #define SERVO_NEUTRAL 90
+
+// ============================================================================
+// WHEEL ENCODER (rear-left / driver's-side-rear motor only, for now)
+// ============================================================================
+// Single-channel (non-quadrature) optical encoder: pulse count only, no
+// direction. Direction is inferred from whichever motor command was sent,
+// not from the encoder signal.
+
+#define ENCODER_REAR_LEFT_PIN 3   // Hardware interrupt pin; pin 2 is taken by the gripper servo
+#define WHEEL_DIAMETER_MM 65.0
+#define ENCODER_PPR 20            // pulses per wheel revolution (slots on the disc)
+#define MM_PER_PULSE (PI * WHEEL_DIAMETER_MM / ENCODER_PPR)  // ~10.21mm/pulse
+
+volatile unsigned long encoderRearLeftPulseCount = 0;
+
+void encoderRearLeftISR() {
+  encoderRearLeftPulseCount++;
+}
 
 // ============================================================================
 // MOTOR SPEED LEVELS
@@ -307,6 +336,32 @@ void processCommand(char* cmd) {
     return;
   }
 
+  // ========== ENCODER COMMANDS (rear-left / driver's-side-rear) ==========
+  else if (strcmp(cmd, "GET_RPM") == 0) {
+    noInterrupts();
+    unsigned long count = encoderRearLeftPulseCount;
+    interrupts();
+    Serial.print("OK:RPM_COUNT:");
+    Serial.println(count);
+    return;
+  }
+  else if (strcmp(cmd, "GET_DISTANCE") == 0) {
+    noInterrupts();
+    unsigned long count = encoderRearLeftPulseCount;
+    interrupts();
+    float distance_mm = count * MM_PER_PULSE;
+    Serial.print("OK:DISTANCE_MM:");
+    Serial.println(distance_mm, 1);
+    return;
+  }
+  else if (strcmp(cmd, "RESET_DISTANCE") == 0) {
+    noInterrupts();
+    encoderRearLeftPulseCount = 0;
+    interrupts();
+    Serial.println("OK:DISTANCE_RESET");
+    return;
+  }
+
   // Handle servo commands: S0:XXX (angle control)
   else if (cmd[0] == 'S' && cmd[1] == '0' && cmd[2] == ':') {
     int angle = -1;
@@ -345,6 +400,10 @@ void setup() {
   // Initialize motors
   init_GPIO();
 
+  // Initialize rear-left wheel encoder
+  pinMode(ENCODER_REAR_LEFT_PIN, INPUT);
+  attachInterrupt(digitalPinToInterrupt(ENCODER_REAR_LEFT_PIN), encoderRearLeftISR, RISING);
+
   // Initialize servo
   gripperServo.attach(PAN_PIN);
   gripperServo.write(SERVO_NEUTRAL);
@@ -353,7 +412,7 @@ void setup() {
   // Initialize serial
   Serial.begin(9600);
   Serial.println("READY");
-  Serial.println("FIRMWARE_VERSION:4.1");  // 4.1 = v4 + raised turn PWM (slow80/normal160/fast240)
+  Serial.println("FIRMWARE_VERSION:4.2");  // 4.2 = 4.1 + rear-left wheel encoder (pin 3)
 }
 
 // ============================================================================
