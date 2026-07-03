@@ -18,12 +18,20 @@ Usage:
 
 from dataclasses import dataclass
 from enum import Enum
+import math
 import time
 from typing import Optional, Tuple
 
 from .arduino_unified import ArduinoUnified
 from .config import CONFIG
 from .servo_controller import _pixel_x_to_pan_angle, PAN_CENTER_ANGLE
+
+# Rear-left wheel encoder calibration (see bot/m2_motor_controller/.../
+# m2_motor_servo_controller.ino v4.3 and the accessbot_rear_left_encoder memory).
+# Bench-calibrated via bot/encoder_distance_test.py against tape measurements.
+ENCODER_WHEEL_DIAMETER_MM = 67.5
+ENCODER_PPR = 10
+ENCODER_MM_PER_TICK = math.pi * ENCODER_WHEEL_DIAMETER_MM / ENCODER_PPR  # ~21.21mm/tick
 
 
 # ============================================================================
@@ -287,6 +295,95 @@ class RobotController:
         return MovementCommand(
             success=True,
             direction="right",
+            estimated_x=self.position_x,
+            estimated_y=self.position_y,
+            message=message,
+        )
+
+    def move_forward_distance(
+        self,
+        distance_mm: float,
+        poll_interval_s: float = 0.1,
+        timeout_s: float = 30.0,
+    ) -> MovementCommand:
+        """Drive forward until the rear-left wheel encoder reports distance_mm
+        traveled, polling real-time tick counts instead of estimating a fixed
+        time pulse from an assumed speed. Falls back to a time-based estimate
+        in mock mode (no Arduino/encoder available).
+        """
+        if self.emergency_stopped:
+            return MovementCommand(
+                success=False,
+                direction="forward",
+                estimated_x=self.position_x,
+                estimated_y=self.position_y,
+                message="Emergency stop active",
+            )
+
+        if not self._has_arduino:
+            fallback_speed_mm_s = 180.0
+            move_time = distance_mm / fallback_speed_mm_s
+            if self.verbose:
+                print(f"[robot:mock] forward {distance_mm:.0f}mm (~{move_time:.2f}s, no encoder)")
+            time.sleep(move_time)
+            self.position_y = max(0.1, self.position_y - 0.05)
+            return MovementCommand(
+                success=True,
+                direction="forward",
+                estimated_x=self.position_x,
+                estimated_y=self.position_y,
+                message=f"Moved ~{distance_mm:.0f}mm (mock, time-estimated)",
+            )
+
+        self.mode = RobotMode.MOVING
+
+        if not self._arduino.reset_distance():
+            return MovementCommand(
+                success=False,
+                direction="forward",
+                estimated_x=self.position_x,
+                estimated_y=self.position_y,
+                message="Failed to reset encoder before move",
+            )
+
+        if not self._arduino.move_forward():
+            return MovementCommand(
+                success=False,
+                direction="forward",
+                estimated_x=self.position_x,
+                estimated_y=self.position_y,
+                message="Failed to start forward motor command",
+            )
+
+        start_time = time.time()
+        traveled_mm = 0.0
+        ticks = 0
+        timed_out = False
+
+        while traveled_mm < distance_mm:
+            if time.time() - start_time > timeout_s:
+                timed_out = True
+                break
+            reading = self._arduino.get_tick_count()
+            if reading is not None:
+                ticks = reading
+                traveled_mm = ticks * ENCODER_MM_PER_TICK
+            time.sleep(poll_interval_s)
+
+        self._arduino.stop()
+
+        message = (
+            f"Traveled {traveled_mm:.0f}mm of {distance_mm:.0f}mm target ({ticks} ticks)"
+            + (" — TIMED OUT" if timed_out else "")
+        )
+        if self.verbose:
+            print(f"[robot] move_forward_distance: {message}")
+
+        self.position_y = max(0.1, self.position_y - 0.05 * min(traveled_mm / max(distance_mm, 1), 1))
+
+        return MovementCommand(
+            success=not timed_out,
+            direction="forward",
             estimated_x=self.position_x,
             estimated_y=self.position_y,
             message=message,

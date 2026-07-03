@@ -231,6 +231,21 @@ class ArduinoUnified:
             print("✓ All motors stopped")
         return success
 
+    # ========== ENCODER COMMANDS (rear-left / driver's-side-rear wheel) ==========
+
+    def reset_distance(self) -> bool:
+        """Zero the rear-left wheel encoder's pulse count."""
+        response = self._send_command("RESET_DISTANCE")
+        return bool(response and response.startswith("OK:DISTANCE_RESET"))
+
+    def get_tick_count(self) -> Optional[int]:
+        """Read the rear-left wheel encoder's raw pulse count since the last reset."""
+        response = self._send_command("GET_RPM")
+        if not response or not response.startswith("OK:RPM_COUNT:"):
+            print(f"ERROR: bad GET_RPM response: {response!r}")
+            return None
+        return int(response.rsplit(":", 1)[1])
+
     # ========== SERVO COMMANDS ==========
 
     def move_servo(self, angle: int) -> bool:

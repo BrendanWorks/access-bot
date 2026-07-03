@@ -625,7 +625,7 @@ class MotorController:
 
             # Parse response
             if response.startswith("OK"):
-                return CommandResult(CommandStatus.OK)
+                return CommandResult(CommandStatus.OK, response)
             elif response.startswith("ERROR"):
                 return CommandResult(CommandStatus.ERROR, response)
             else:
@@ -713,6 +713,21 @@ class MotorController:
     def stop(self) -> CommandResult:
         """Stop all motors."""
         return self._send_command("stop")
+
+    # ========== ENCODER (rear-left / driver's-side-rear wheel) ==========
+
+    def reset_distance(self) -> bool:
+        """Zero the rear-left wheel encoder's pulse count."""
+        result = self._send_command("RESET_DISTANCE")
+        return result.status == CommandStatus.OK and result.message.startswith("OK:DISTANCE_RESET")
+
+    def get_tick_count(self) -> Optional[int]:
+        """Read the rear-left wheel encoder's raw pulse count since the last reset."""
+        result = self._send_command("GET_RPM")
+        if result.status != CommandStatus.OK or not result.message.startswith("OK:RPM_COUNT:"):
+            print(f"[MotorController] ERROR: bad GET_RPM response: {result}", flush=True)
+            return None
+        return int(result.message.rsplit(":", 1)[1])
 
     def open_claw(self) -> CommandResult:
         """Open claw — sends OPEN over the shared serial connection."""

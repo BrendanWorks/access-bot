@@ -104,7 +104,9 @@ class ScanResult:
 # ============================================================================
 
 APPROACH_TARGET_MM = 300  # Stop at this distance (mm) — Astra Pro minimum range
-APPROACH_BASELINE_SPEED_MM_S = 180  # Measured baseline speed at normal motor speed
+APPROACH_BASELINE_SPEED_MM_S = 180  # (deprecated, kept for reference) — was used to
+                                    # estimate a time-based pulse before APPROACH
+                                    # switched to real-time rear-left encoder feedback
 APPROACH_STEP_CM = 5  # (deprecated, kept for reference)
 APPROACH_MAX_STEPS = 30  # (deprecated, kept for reference)
 
@@ -587,21 +589,20 @@ class AutonomyStateMachine:
             self._enter_state(AutonomyState.ALIGN)
             return
 
-        # Calculate single long pulse based on distance to target
+        # Distance to close, straight from the depth camera's own reading
         distance_to_target = current_distance - APPROACH_TARGET_MM
-        # Motor always runs at normal speed (speed param is ignored by RobotController)
-        actual_speed_mm_s = APPROACH_BASELINE_SPEED_MM_S  # 360 mm/s
-        pulse_time = distance_to_target / actual_speed_mm_s
 
         self._log(
             f"📍 Distance: {current_distance:.0f}mm (target: {APPROACH_TARGET_MM}mm) "
-            f"→ one pulse: {pulse_time:.2f}s @ {actual_speed_mm_s:.0f}mm/s"
+            f"→ driving {distance_to_target:.0f}mm using rear-left encoder feedback"
         )
 
-        # Execute single calculated approach pulse
-        self.robot.move_forward(speed=0.5)
-        time.sleep(pulse_time)
-        self.robot.stop()
+        # Drive using real-time wheel encoder ticks (calibrated 67.5mm/10PPR,
+        # see accessbot_rear_left_encoder memory) instead of a blind time-based
+        # pulse from an assumed speed — the robot now stops when it has actually
+        # traveled the distance the depth camera measured, not a time estimate.
+        move_result = self.robot.move_forward_distance(distance_to_target)
+        self._log(f"  🔧 {move_result.message}")
         time.sleep(MOTOR_STOP_TIME)
 
         # Re-detect to verify arrival
