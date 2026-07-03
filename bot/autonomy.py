@@ -24,8 +24,6 @@ from .robot_controller import RobotController
 from .inference_client import DroppedObjectClient, DroppedObjectResult
 from .depth_camera_orbbecsdk import DepthCamera
 from .grasp_executor import (
-    parse_approach_angle,
-    parse_grasp_point,
     is_grasp_successful,
     verify_grasp_success,
     log_grasp_result_to_csv,
@@ -664,8 +662,8 @@ class AutonomyStateMachine:
 
         self._log(f"📊 Depth at approach point: {self.depth_at_approach:.0f}mm")
 
-        # Parse approach angle from Molmo result
-        approach_angle_deg = parse_approach_angle(self.scan_result.approach_angle)
+        # Target approach angle, as detected by MolmoPoint/atan2 during SCAN
+        approach_angle_deg = self.scan_result.approach_angle_degrees
         self._log(f"📐 Target approach angle: {approach_angle_deg:.1f}°")
 
         # For demo, assume robot is already roughly aligned.
@@ -697,15 +695,11 @@ class AutonomyStateMachine:
             self._log(f"⚠️  Invalid depth at grasp start, using fallback {DEPTH_FALLBACK_MM}mm")
             self.depth_at_approach = DEPTH_FALLBACK_MM
 
-        # Convert grasp point from Molmo description to pixel coordinates
-        grasp_pixel_x, grasp_pixel_y = parse_grasp_point(
-            self.scan_result.grasp_point,
-            self.scan_result.image_center_pixel_x or 640,
-            self.scan_result.image_center_pixel_y or 360,
-        )
-
-        # Parse approach angle
-        approach_angle = parse_approach_angle(self.scan_result.approach_angle)
+        # Grasp point and approach angle, as detected by MolmoPoint/atan2 during SCAN
+        # (_step_scan already guarantees grasp_pixel_x/y are not None before reaching GRASP)
+        grasp_pixel_x = self.scan_result.grasp_pixel_x
+        grasp_pixel_y = self.scan_result.grasp_pixel_y
+        approach_angle = self.scan_result.approach_angle_degrees
 
         self._log(f"🤖 Grasp attempt {self._grasp_attempts + 1}/{GRASP_RETRY_ATTEMPTS + 1}: pixel=({grasp_pixel_x}, {grasp_pixel_y}), angle={approach_angle:.1f}°")
 
