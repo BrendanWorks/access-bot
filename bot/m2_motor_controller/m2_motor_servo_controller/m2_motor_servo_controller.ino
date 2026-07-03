@@ -35,14 +35,20 @@
  */
 
 /*
- * FIRMWARE VERSION: 4.2
+ * FIRMWARE VERSION: 4.3
  * - Fixed forward/backward motor directions (was reversed in v2)
  * - Fixed left/right turn DIRECTION (left/right were swapped in v3)
  * - v4.1: raised turn PWM (slow 50->80, normal 100->160, fast 180->240)
  *         so in-place turns have enough torque to overcome friction
  * - v4.2: added rear-left (driver's-side-rear) wheel encoder support
- *         (pin 3, 20 PPR, 65mm wheel -> ~10.21mm/pulse), GET_RPM/
- *         GET_DISTANCE/RESET_DISTANCE serial commands
+ *         (pin 3, GET_RPM/GET_DISTANCE/RESET_DISTANCE serial commands),
+ *         initial constants (65mm wheel, 20 PPR) were rough estimates
+ * - v4.3: calibrated encoder constants from bench testing (500mm/1m/2m/3m
+ *         runs measured against tape): wheel re-measured at 67.5mm, PPR
+ *         corrected 20->10 (~21.21mm/pulse). Residual error after
+ *         calibration was consistently ~80mm absolute overshoot regardless
+ *         of run length (coast/stopping distance + poll latency, not a
+ *         constant error) — see accessbot_rear_left_encoder memory.
  */
 
 #include <Servo.h>
@@ -82,9 +88,11 @@
 // not from the encoder signal.
 
 #define ENCODER_REAR_LEFT_PIN 3   // Hardware interrupt pin; pin 2 is taken by the gripper servo
-#define WHEEL_DIAMETER_MM 65.0
-#define ENCODER_PPR 20            // pulses per wheel revolution (slots on the disc)
-#define MM_PER_PULSE (PI * WHEEL_DIAMETER_MM / ENCODER_PPR)  // ~10.21mm/pulse
+#define WHEEL_DIAMETER_MM 67.5
+#define ENCODER_PPR 10            // pulses per wheel revolution (slots on the disc) —
+                                   // corrected from 20 after a 1000mm bench test measured
+                                   // 2x the calculated distance (see encoder_distance_test.py)
+#define MM_PER_PULSE (PI * WHEEL_DIAMETER_MM / ENCODER_PPR)  // ~21.21mm/pulse
 
 volatile unsigned long encoderRearLeftPulseCount = 0;
 
@@ -412,7 +420,7 @@ void setup() {
   // Initialize serial
   Serial.begin(9600);
   Serial.println("READY");
-  Serial.println("FIRMWARE_VERSION:4.2");  // 4.2 = 4.1 + rear-left wheel encoder (pin 3)
+  Serial.println("FIRMWARE_VERSION:4.3");  // 4.3 = 4.2 + calibrated encoder constants (67.5mm/10PPR)
 }
 
 // ============================================================================
