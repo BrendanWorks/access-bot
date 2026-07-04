@@ -33,6 +33,24 @@ ENCODER_WHEEL_DIAMETER_MM = 67.5
 ENCODER_PPR = 10
 ENCODER_MM_PER_TICK = math.pi * ENCODER_WHEEL_DIAMETER_MM / ENCODER_PPR  # ~21.21mm/tick
 
+# Bench tests (500/1000/2000/3000mm, July 3 2026) showed a flat ~80mm overshoot
+# regardless of target distance — the signature of a fixed stop-latency/coast
+# effect at the one speed move_forward_distance() drives at, not a wrong
+# mm/tick constant. Compensate by stopping the tick-poll loop this much early.
+# NOTE: calibrated at that fixed speed only — re-bench if drive speed changes.
+#
+# Re-calibrated July 4 2026 after fixing two unrelated hardware faults (a
+# loose/slipping rear-left wheel, and an intermittent motor-driver channel
+# that could ignore stop entirely): with 80mm of compensation, 5 consecutive
+# 1000mm floor runs landed consistently ~40-50mm over target. Bumping to
+# 125mm overcorrected to ~35mm under -- steeper than 1:1, likely because
+# stopping the tick-poll loop earlier catches the robot before it's fully
+# ramped up to cruising speed, so it carries less momentum/coasts less.
+# 105mm landed within ~1cm over at 1000mm; nudged to 110mm and validated
+# across the full range: 1000mm within ~1cm, 2000mm ~2cm over (x3), 3000mm
+# ~2.5-3cm over then dead-on (x3). Holds well from 1-3m at this drive speed.
+STOP_OVERSHOOT_MM = 110.0
+
 
 # ============================================================================
 # Hardware Detection
@@ -337,6 +355,26 @@ class RobotController:
 
         self.mode = RobotMode.MOVING
 
+        # Coast/stop-latency overshoot is flat regardless of distance (see
+        # STOP_OVERSHOOT_MM comment), so stop the poll loop this much early.
+        # If the remaining distance is already within the coast margin, don't
+        # drive at all — moving would just add more overshoot on top of it.
+        effective_target_mm = max(distance_mm - STOP_OVERSHOOT_MM, 0.0)
+        if effective_target_mm <= 0.0:
+            message = (
+                f"Requested {distance_mm:.0f}mm is within the "
+                f"{STOP_OVERSHOOT_MM:.0f}mm stop-coast margin — not moving"
+            )
+            if self.verbose:
+                print(f"[robot] move_forward_distance: {message}")
+            return MovementCommand(
+                success=True,
+                direction="forward",
+                estimated_x=self.position_x,
+                estimated_y=self.position_y,
+                message=message,
+            )
+
         if not self._arduino.reset_distance():
             return MovementCommand(
                 success=False,
@@ -360,7 +398,7 @@ class RobotController:
         ticks = 0
         timed_out = False
 
-        while traveled_mm < distance_mm:
+        while traveled_mm < effective_target_mm:
             if time.time() - start_time > timeout_s:
                 timed_out = True
                 break
@@ -373,7 +411,8 @@ class RobotController:
         self._arduino.stop()
 
         message = (
-            f"Traveled {traveled_mm:.0f}mm of {distance_mm:.0f}mm target ({ticks} ticks)"
+            f"Traveled {traveled_mm:.0f}mm toward {distance_mm:.0f}mm target "
+            f"(stopped {STOP_OVERSHOOT_MM:.0f}mm early for coast margin, {ticks} ticks)"
             + (" — TIMED OUT" if timed_out else "")
         )
         if self.verbose:
