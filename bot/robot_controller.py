@@ -283,6 +283,48 @@ class RobotController:
             message=message,
         )
 
+    def move_left_fast(self) -> MovementCommand:
+        """Turn robot left at fast speed (PWM 240) -- turn_left()/move_left()
+        above are hardcoded to the "normal" preset (PWM 160) regardless of
+        any speed argument, which isn't enough torque to actually rotate the
+        chassis for some in-place turns (confirmed live: normal-speed turns
+        stalled -- motor audibly straining with zero measured rotation --
+        while the manual control UI's turn buttons, which have always called
+        turn_left_fast()/turn_right_fast() directly, work fine). Use this
+        instead of move_left() wherever an in-place turn actually needs to
+        move the chassis, not just bump it.
+        """
+        if self.emergency_stopped:
+            return MovementCommand(
+                success=False,
+                direction="left",
+                estimated_x=self.position_x,
+                estimated_y=self.position_y,
+                message="Emergency stop active",
+            )
+
+        self.mode = RobotMode.MOVING
+
+        message = ""
+        if self._has_arduino:
+            success = self._arduino.turn_left_fast()
+            message = "Turning left (fast)" if success else "Left turn (fast) command failed"
+        else:
+            if self.verbose:
+                print(f"[robot:mock] left (fast)")
+            message = "Moving left at fast speed (mock)"
+
+        move_distance = 0.05
+        self.position_x = max(0.1, self.position_x - move_distance)
+
+        return MovementCommand(
+            success=True,
+            direction="left",
+            estimated_x=self.position_x,
+            estimated_y=self.position_y,
+            message=message,
+        )
+
     def move_right(self, speed: float = 0.5) -> MovementCommand:
         """Move robot right (strafe or turn)."""
         if self.emergency_stopped:
@@ -308,6 +350,40 @@ class RobotController:
 
         # Update position estimate (0-1 normalized canvas)
         move_distance = 0.05 * speed
+        self.position_x = min(0.9, self.position_x + move_distance)
+
+        return MovementCommand(
+            success=True,
+            direction="right",
+            estimated_x=self.position_x,
+            estimated_y=self.position_y,
+            message=message,
+        )
+
+    def move_right_fast(self) -> MovementCommand:
+        """Turn robot right at fast speed (PWM 240) -- see move_left_fast()
+        for why this exists instead of move_right(speed=...)."""
+        if self.emergency_stopped:
+            return MovementCommand(
+                success=False,
+                direction="right",
+                estimated_x=self.position_x,
+                estimated_y=self.position_y,
+                message="Emergency stop active",
+            )
+
+        self.mode = RobotMode.MOVING
+
+        message = ""
+        if self._has_arduino:
+            success = self._arduino.turn_right_fast()
+            message = "Turning right (fast)" if success else "Right turn (fast) command failed"
+        else:
+            if self.verbose:
+                print(f"[robot:mock] right (fast)")
+            message = "Moving right at fast speed (mock)"
+
+        move_distance = 0.05
         self.position_x = min(0.9, self.position_x + move_distance)
 
         return MovementCommand(

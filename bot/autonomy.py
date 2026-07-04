@@ -36,6 +36,7 @@ class AutonomyState(Enum):
     """State machine states."""
     IDLE = "idle"
     SCAN = "scan"
+    PAN_CENTER = "pan_center"
     APPROACH = "approach"
     ALIGN = "align"
     GRASP = "grasp"
@@ -112,6 +113,19 @@ APPROACH_MAX_STEPS = 30  # (deprecated, kept for reference)
 
 ALIGN_ANGLE_TOLERANCE = 10.0  # ±degrees
 ALIGN_POSITION_TOLERANCE_CM = 2.0  # ±cm
+
+# PAN_CENTER: no gyro/IMU or rotational encoder exists on this robot, so
+# "pan by N degrees" isn't literally measurable -- each step is a short,
+# fixed-duration open-loop turn pulse (turn_left/turn_right at the existing
+# normal turn speed). PAN_STEP_DURATION_S is an untested starting guess for
+# a small (~10-15°) increment; tune against real convergence behavior, same
+# as STOP_OVERSHOOT_MM was tuned from real floor tests, not derived from
+# hardware specs. PAN_MAX_ATTEMPTS is a proxy for "~90° total", not a real
+# angle count. The vision recheck after every pulse is the real precision
+# mechanism, not the pulse itself.
+PAN_STEP_DURATION_S = 0.3
+PAN_MAX_ATTEMPTS = 8
+PAN_CENTER_TOLERANCE_PX = 50  # ± pixels from frame center to count as "centered"
 
 GRASP_SUCCESS_THRESHOLD_MM = 50  # Depth increase > this = success
 GRASP_RETRY_ATTEMPTS = 1  # Retry once if first grasp fails
@@ -333,8 +347,8 @@ class AutonomyStateMachine:
                 return False
 
         elif intent == "stop":
-            # Valid in SCAN, APPROACH, ALIGN, GRASP, RETREAT
-            if self.state in (AutonomyState.SCAN, AutonomyState.APPROACH, AutonomyState.ALIGN, AutonomyState.GRASP, AutonomyState.RETREAT):
+            # Valid in SCAN, PAN_CENTER, APPROACH, ALIGN, GRASP, RETREAT
+            if self.state in (AutonomyState.SCAN, AutonomyState.PAN_CENTER, AutonomyState.APPROACH, AutonomyState.ALIGN, AutonomyState.GRASP, AutonomyState.RETREAT):
                 self._log(f"🎤 Voice command: stop")
                 self.request_stop()
                 return True
@@ -423,6 +437,8 @@ class AutonomyStateMachine:
         # Execute state logic
         if self.state == AutonomyState.SCAN:
             self._step_scan(reading)
+        elif self.state == AutonomyState.PAN_CENTER:
+            self._step_pan_center(reading)
         elif self.state == AutonomyState.APPROACH:
             self._step_approach(reading)
         elif self.state == AutonomyState.ALIGN:
@@ -450,6 +466,59 @@ class AutonomyStateMachine:
         elif new_state == AutonomyState.RETREAT:
             self._retreat_steps = 0
             self._retreat_start_distance = None
+        elif new_state == AutonomyState.PAN_CENTER:
+            self._pan_attempts = 0
+
+    def _detect_object(self) -> Optional[ScanResult]:
+        """Capture an RGB frame and run the MolmoPoint/Molmo2-ER inference
+        pipeline for self.object_type. Shared by SCAN and PAN_CENTER's
+        re-detection after each pan step.
+
+        Infrastructure failures (camera down, JPEG encode failure, no
+        inference callback wired) transition straight to ERROR and return
+        None, since those mean the pipeline itself is broken, not just "no
+        object in this frame". A clean inference call that simply doesn't
+        detect the object also returns None, but does NOT change state --
+        callers decide what a missed detection means in their context (SCAN
+        treats it as a hard failure; PAN_CENTER treats it as "lost the
+        object, fall back").
+        """
+        self._log(f"📷 Capturing RGB frame...")
+        rgb_array, _ = self.depth_camera.get_frames()
+
+        # ✅ ABORT if RGB is None (cannot run inference on black image)
+        if rgb_array is None:
+            self._log("❌ CRITICAL: Depth camera returned None RGB (subprocess stall or dead)")
+            self._enter_state(AutonomyState.ERROR)
+            return None
+
+        # Encode to JPEG bytes
+        import cv2
+        ret, jpeg = cv2.imencode(".jpg", rgb_array)
+        if not ret:
+            self._log("❌ Failed to encode image to JPEG")
+            self._enter_state(AutonomyState.ERROR)
+            return None
+
+        jpeg_bytes = jpeg.tobytes()
+        image_b64 = base64.b64encode(jpeg_bytes).decode('utf-8')
+
+        # Run inference pipeline (MolmoPoint + Molmo2-ER)
+        self._log(f"🔍 Running inference pipeline for: {self.object_type}...")
+
+        if not self.inference_callback:
+            self._log("❌ No inference callback configured")
+            self._enter_state(AutonomyState.ERROR)
+            return None
+
+        executor_result = self.inference_callback(image_b64, self.object_type, frame_w=1280, frame_h=720)
+        result = ScanResult(executor_result, self.object_type)
+
+        if not result or not result.grasp_pixel_x:
+            self._log(f"⚠️  No detection: {result.message if result else 'no result'}")
+            return None
+
+        return result
 
     def _step_scan(self, reading: SensorReading):
         """SCAN: Detect AprilTag via inference pipeline.
@@ -457,49 +526,18 @@ class AutonomyStateMachine:
         Calls inference client which returns AprilTag detection (Stage 0, <100ms)
         if available, or falls back to Molmo classification.
 
-        Success: AprilTag detected with confidence > 0.5
+        Success: AprilTag detected with confidence > 0.5, depth usable at the
+            detected pixel → APPROACH; depth unusable there → PAN_CENTER
         Failure: No detection, timeout, or inference error
         """
         try:
-            # Capture RGB frame from camera
-            self._log(f"📷 Capturing RGB frame...")
-            rgb_array, _ = self.depth_camera.get_frames()
-
-            # ✅ ABORT if RGB is None (cannot run inference on black image)
-            if rgb_array is None:
-                self._log("❌ CRITICAL: Depth camera returned None RGB (subprocess stall or dead)")
+            result = self._detect_object()
+            if result is None:
+                self._log(f"❌ Inference failed or no detection")
                 self._enter_state(AutonomyState.ERROR)
                 return
 
-            # RGB frame available, proceed with inference
-            test_image = rgb_array
-
-            # Encode to JPEG bytes
-            import cv2
-            ret, jpeg = cv2.imencode(".jpg", test_image)
-            if not ret:
-                self._log("❌ Failed to encode image to JPEG")
-                self._enter_state(AutonomyState.ERROR)
-                return
-
-            jpeg_bytes = jpeg.tobytes()
-            image_b64 = base64.b64encode(jpeg_bytes).decode('utf-8')
-
-            # Run inference pipeline (MolmoPoint + Molmo2-ER)
-            self._log(f"🔍 Running inference pipeline for: {self.object_type}...")
-
-            if not self.inference_callback:
-                self._log("❌ No inference callback configured")
-                self._enter_state(AutonomyState.ERROR)
-                return
-
-            executor_result = self.inference_callback(image_b64, self.object_type, frame_w=1280, frame_h=720)
-            self.scan_result = ScanResult(executor_result, self.object_type)
-
-            if not self.scan_result or not self.scan_result.grasp_pixel_x:
-                self._log(f"❌ Inference failed: {self.scan_result.message}")
-                self._enter_state(AutonomyState.ERROR)
-                return
+            self.scan_result = result
 
             # Log full inference result for debugging
             self._log(f"📊 Inference result received:")
@@ -538,14 +576,112 @@ class AutonomyStateMachine:
                 # Still proceed, using tag center (if we computed it)
                 reading.apriltag_detected = False
 
-            # Transition to approach
-            self._enter_state(AutonomyState.APPROACH)
+            # Check whether depth is usable at the detected pixel. Depth FOV
+            # is narrower than RGB FOV, so objects near the frame edge often
+            # have no valid depth there -- pan toward center instead of
+            # proceeding straight to APPROACH on a guessed fallback distance.
+            depth_at_object = None
+            if self.depth_at_point_callback is not None:
+                depth_at_object = self.depth_at_point_callback(
+                    self.scan_result.grasp_pixel_x,
+                    self.scan_result.grasp_pixel_y,
+                    getattr(self.scan_result, "img_width", 1280),
+                    getattr(self.scan_result, "img_height", 720),
+                )
+
+            if self._validate_depth(depth_at_object):
+                self._enter_state(AutonomyState.APPROACH)
+            else:
+                self._log(
+                    f"⚠ No valid depth at detected pixel "
+                    f"({self.scan_result.grasp_pixel_x:.0f}, {self.scan_result.grasp_pixel_y:.0f}) "
+                    f"-- panning toward center"
+                )
+                self._enter_state(AutonomyState.PAN_CENTER)
 
         except Exception as e:
             self._log(f"❌ Inference failed: {e}")
             import traceback
             self._log(f"Traceback: {traceback.format_exc()}")
             self._enter_state(AutonomyState.ERROR)
+
+    def _step_pan_center(self, reading: SensorReading):
+        """PAN_CENTER: incrementally pan the robot until the detected
+        object's pixel_x lands near frame center, where depth coverage is
+        reliable, then hand off to APPROACH.
+
+        There's no gyro/IMU or rotational encoder on this robot, so "pan by
+        N degrees" isn't literally measurable -- each step is a short,
+        fixed-duration open-loop turn pulse (PAN_STEP_DURATION_S). Precision
+        comes from the vision recheck after every pulse (did the object's
+        pixel_x move toward center), not from the turn itself.
+
+        Success: object's pixel_x within PAN_CENTER_TOLERANCE_PX of frame
+            center → APPROACH (with real depth now available)
+        Fallback (not failure): PAN_MAX_ATTEMPTS reached, or object lost
+            after a pan → APPROACH anyway, using the existing depth-fallback
+            mechanism already in _step_approach(). This feature can only
+            improve centering, never make a non-converging case worse than
+            today's pre-PAN_CENTER behavior (always proceed on fallback
+            depth).
+        """
+        if self.scan_result is None or self.scan_result.grasp_pixel_x is None:
+            self._log("❌ No scan result available")
+            self._enter_state(AutonomyState.ERROR)
+            return
+
+        center_x = self.scan_result.image_center_pixel_x
+        pixel_x = self.scan_result.grasp_pixel_x
+
+        if abs(pixel_x - center_x) <= PAN_CENTER_TOLERANCE_PX:
+            self._log(f"✓ Object centered: pixel_x={pixel_x:.0f} (center={center_x:.0f}) → APPROACH")
+            self._enter_state(AutonomyState.APPROACH)
+            return
+
+        if self._pan_attempts >= PAN_MAX_ATTEMPTS:
+            self._log(
+                f"⚠ Hit {PAN_MAX_ATTEMPTS} pan attempts without centering "
+                f"(pixel_x={pixel_x:.0f}) -- proceeding to APPROACH with fallback depth"
+            )
+            self._enter_state(AutonomyState.APPROACH)
+            return
+
+        direction = "left" if pixel_x < center_x else "right"
+        self._log(
+            f"🔄 Pan attempt {self._pan_attempts + 1}/{PAN_MAX_ATTEMPTS}: "
+            f"pixel_x={pixel_x:.0f} (center={center_x:.0f}) → panning {direction}"
+        )
+
+        try:
+            # move_left()/move_right() are hardcoded to "normal" turn speed
+            # (PWM 160) regardless of any speed argument -- confirmed live
+            # that this stalls (motor audibly straining, zero rotation) for
+            # this in-place turn. The manual control UI's turn buttons have
+            # always used the "fast" preset (PWM 240) instead; use the same
+            # here.
+            if direction == "left":
+                self.robot.move_left_fast()
+            else:
+                self.robot.move_right_fast()
+            time.sleep(PAN_STEP_DURATION_S)
+            self.robot.stop()
+            time.sleep(MOTOR_STOP_TIME)
+        except Exception as e:
+            self._log(f"⚠️  Pan movement failed: {e}")
+            traceback.print_exc()
+            self._enter_state(AutonomyState.ERROR)
+            return
+
+        self._pan_attempts += 1
+
+        result = self._detect_object()
+        if result is None:
+            self._log("⚠ Object lost after pan -- proceeding to APPROACH with fallback depth")
+            self._enter_state(AutonomyState.APPROACH)
+            return
+
+        self.scan_result = result
+        self._log(f"   re-detected at pixel_x={result.grasp_pixel_x:.0f}")
 
     def _step_approach(self, reading: SensorReading):
         """APPROACH: Calculate single long pulse to reach target distance.

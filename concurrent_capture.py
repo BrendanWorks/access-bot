@@ -722,6 +722,21 @@ class ConcurrentCapture:
         self.start_time = time.time()
         self.depth_overlay_enabled = False
 
+        # Serializes get_frames() -- Flask (threaded=True) calls this from
+        # the UI's ~1/sec preview polling AND from the autonomy loop's own
+        # thread concurrently, with nothing previously protecting rgb_cap
+        # (cv2.VideoCapture) or depth_queue from concurrent access. This was
+        # causing PAN_CENTER's re-detection to occasionally see an identical,
+        # stale frame (verified: grasp_pixel_x matched to 12 decimal places
+        # across two separate SCAN calls) since it fires several get_frames()
+        # calls in quick succession, well within the UI's polling interval.
+        # Confirmed live (July 4 2026) that this lock alone is sufficient --
+        # after adding it, pixel_x genuinely shifted between pre/post-pan
+        # detections and converged correctly. A split-buffer redesign
+        # (separate rolling-buffer reads for the UI vs. a guaranteed-fresh
+        # read for autonomy) was considered but isn't needed for now.
+        self._lock = threading.Lock()
+
         try:
             self.rgb_cap, self.depth_process, self.depth_queue, self.rgb_device_index, self.depth_reader = \
                 start_capture_system(depth_wrapper_path)
@@ -742,20 +757,21 @@ class ConcurrentCapture:
         if self.rgb_cap is None:
             return None, None
 
-        color, depth, timestamps = capture_frame(self.rgb_cap, self.depth_queue)
+        with self._lock:
+            color, depth, timestamps = capture_frame(self.rgb_cap, self.depth_queue)
 
-        depth_frame = None
-        if depth is not None:
-            elapsed_ms = int((timestamps[1] - self.start_time) * 1000)
-            depth_frame = DepthFrame(
-                depth_map=depth,
-                frame_id=self.frame_id,
-                timestamp_ms=elapsed_ms
-            )
-            self.frame_id += 1
-            logger.info(f"[get_frames] ✓ Wrapped depth in DepthFrame (ID: {self.frame_id-1}, shape: {depth_frame.depth_map.shape})")
-        else:
-            logger.debug(f"[get_frames] ⚠️  No depth frame to wrap")
+            depth_frame = None
+            if depth is not None:
+                elapsed_ms = int((timestamps[1] - self.start_time) * 1000)
+                depth_frame = DepthFrame(
+                    depth_map=depth,
+                    frame_id=self.frame_id,
+                    timestamp_ms=elapsed_ms
+                )
+                self.frame_id += 1
+                logger.info(f"[get_frames] ✓ Wrapped depth in DepthFrame (ID: {self.frame_id-1}, shape: {depth_frame.depth_map.shape})")
+            else:
+                logger.debug(f"[get_frames] ⚠️  No depth frame to wrap")
 
         return color, depth_frame
 
