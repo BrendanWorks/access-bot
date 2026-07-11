@@ -180,7 +180,10 @@ def get_depth_at_point(depth_camera, pixel_x, pixel_y, rgb_width, rgb_height):
 
         if len(valid_depths) > 0:
             depth_mm = float(np.median(valid_depths))
-            return depth_mm
+            # Apply scale factor to correct Astra Pro depth readings
+            # (empirically calibrated: 1910mm actual → 224mm raw, scale ≈ 8.53)
+            depth_mm_corrected = depth_mm * 8.53
+            return depth_mm_corrected
         return None
     except Exception as e:
         return None
