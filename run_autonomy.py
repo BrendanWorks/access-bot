@@ -161,6 +161,7 @@ def get_depth_at_point(depth_camera, pixel_x, pixel_y, rgb_width, rgb_height):
     try:
         rgb_frame, depth_frame = depth_camera.get_frames()
         if depth_frame is None:
+            print(f"[get_depth_at_point] depth_frame is None", flush=True)
             return None
 
         # Map RGB coordinates to depth frame coordinates
@@ -169,8 +170,10 @@ def get_depth_at_point(depth_camera, pixel_x, pixel_y, rgb_width, rgb_height):
         y = max(0, min(int(pixel_y * depth_h / rgb_height), depth_h - 1))
 
         depth_mm = float(depth_frame.depth_map[y, x])
+        print(f"[get_depth_at_point] pixel=({pixel_x:.0f},{pixel_y:.0f}) → depth_coords=({x},{y}) → depth={depth_mm:.0f}mm", flush=True)
         return depth_mm if depth_mm > 0 else None
     except Exception as e:
+        print(f"[get_depth_at_point] Exception: {e}", flush=True)
         return None
 
 
