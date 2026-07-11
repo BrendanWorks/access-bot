@@ -294,6 +294,7 @@ class AutonomyStateMachine:
                     getattr(scan, "img_width", 1280),
                     getattr(scan, "img_height", 720),
                 )
+                print(f"[_read_sensors] Callback returned depth={reading.depth_center_mm}mm at pixel({scan.grasp_pixel_x:.0f}, {scan.grasp_pixel_y:.0f})", flush=True)
             elif reading.depth_frame:
                 # Fallback (e.g. during SCAN before a grasp point exists): center pixel.
                 print(f"[autonomy:sensors] ⚠ No grasp point available, reading center pixel (fallback)", flush=True)
