@@ -189,7 +189,7 @@ def main():
         robot = RobotController(verbose=args.verbose)
         print("✓ Motor controller ready")
 
-        depth_cam = ConcurrentCapture()
+        depth_cam = ConcurrentCapture("./depth_wrapper")
         print("✓ Depth camera ready")
 
         inference = DroppedObjectClient()
