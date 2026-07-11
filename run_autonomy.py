@@ -156,6 +156,24 @@ def run_inference_sync(image_b64, object_type, frame_w=1280, frame_h=720):
         }
 
 
+def get_depth_at_point(depth_camera, pixel_x, pixel_y, rgb_width, rgb_height):
+    """Read depth at grasp point coordinates."""
+    try:
+        rgb_frame, depth_frame = depth_camera.get_frames()
+        if depth_frame is None:
+            return None
+
+        # Map RGB coordinates to depth frame coordinates
+        depth_h, depth_w = depth_frame.depth_map.shape
+        x = max(0, min(int(pixel_x * depth_w / rgb_width), depth_w - 1))
+        y = max(0, min(int(pixel_y * depth_h / rgb_height), depth_h - 1))
+
+        depth_mm = float(depth_frame.depth_map[y, x])
+        return depth_mm if depth_mm > 0 else None
+    except Exception as e:
+        return None
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Run AccessBot autonomy loop"
@@ -208,6 +226,7 @@ def main():
             inference_client=inference,
             depth_camera=depth_cam,
             inference_callback=run_inference_sync,
+            depth_at_point_callback=lambda px, py, w, h: get_depth_at_point(depth_cam, px, py, w, h),
             verbose=args.verbose
         )
         print("✓ State machine ready")
