@@ -180,8 +180,9 @@ def get_depth_at_point(depth_camera, pixel_x, pixel_y, rgb_width, rgb_height):
 
         if len(valid_depths) > 0:
             depth_mm = float(np.median(valid_depths))
-            # Return raw reading for now - debugging scale factor
-            return depth_mm
+            # Apply corrected scale factor (empirically: 1500mm actual → 170mm raw ≈ 9x)
+            depth_mm_corrected = depth_mm * 9.0
+            return depth_mm_corrected
         return None
     except Exception as e:
         return None
