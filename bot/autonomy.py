@@ -138,7 +138,7 @@ SERVO_SETTLE_TIME = 0.3  # Time for servo to reach position
 STATE_TIMEOUT_SEC = 60.0  # Abort if stuck in one state >60s
 
 # Depth sensor range (mm) — Astra Pro on Jetson: 250-5000mm
-DEPTH_MIN_MM = 250
+DEPTH_MIN_MM = 150
 DEPTH_MAX_MM = 10000
 DEPTH_INVALID = 0  # Depth of 0 = sensor error / out of range
 DEPTH_FALLBACK_MM = 1000  # Fallback distance when depth unavailable
