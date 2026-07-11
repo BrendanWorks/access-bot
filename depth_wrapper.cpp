@@ -134,8 +134,16 @@ int main() {
         pipe.stop();
         return 0;
 
+    } catch(const ob::Error& e) {
+        fprintf(stderr, "OrbbecSDK ERROR: %s\n", e.getMessage());
+        fflush(stderr);
+        return 1;
     } catch(const std::exception& e) {
         fprintf(stderr, "ERROR: %s\n", e.what());
+        fflush(stderr);
+        return 1;
+    } catch(...) {
+        fprintf(stderr, "UNKNOWN ERROR: Unhandled exception\n");
         fflush(stderr);
         return 1;
     }
