@@ -19,6 +19,7 @@ import sys
 import time
 import argparse
 import json
+import numpy as np
 from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple
@@ -157,11 +158,10 @@ def run_inference_sync(image_b64, object_type, frame_w=1280, frame_h=720):
 
 
 def get_depth_at_point(depth_camera, pixel_x, pixel_y, rgb_width, rgb_height):
-    """Read depth at grasp point coordinates."""
+    """Read depth at grasp point using neighborhood median (robust to noise/holes)."""
     try:
         rgb_frame, depth_frame = depth_camera.get_frames()
         if depth_frame is None:
-            print(f"[get_depth_at_point] depth_frame is None", flush=True)
             return None
 
         # Map RGB coordinates to depth frame coordinates
@@ -169,11 +169,20 @@ def get_depth_at_point(depth_camera, pixel_x, pixel_y, rgb_width, rgb_height):
         x = max(0, min(int(pixel_x * depth_w / rgb_width), depth_w - 1))
         y = max(0, min(int(pixel_y * depth_h / rgb_height), depth_h - 1))
 
-        depth_mm = float(depth_frame.depth_map[y, x])
-        print(f"[get_depth_at_point] pixel=({pixel_x:.0f},{pixel_y:.0f}) → depth_coords=({x},{y}) → depth={depth_mm:.0f}mm", flush=True)
-        return depth_mm if depth_mm > 0 else None
+        # Neighborhood median: 3x3 region around grasp point (robust to single bad pixels)
+        y_start = max(0, y - 1)
+        y_end = min(depth_h, y + 2)
+        x_start = max(0, x - 1)
+        x_end = min(depth_w, x + 2)
+
+        neighborhood = depth_frame.depth_map[y_start:y_end, x_start:x_end]
+        valid_depths = neighborhood[neighborhood > 0]
+
+        if len(valid_depths) > 0:
+            depth_mm = float(np.median(valid_depths))
+            return depth_mm
+        return None
     except Exception as e:
-        print(f"[get_depth_at_point] Exception: {e}", flush=True)
         return None
 
 
