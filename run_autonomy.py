@@ -27,7 +27,7 @@ from typing import List, Tuple
 sys.path.insert(0, str(Path(__file__).parent))
 
 from bot.robot_controller import RobotController
-from bot.depth_camera_orbbecsdk import DepthCamera
+from concurrent_capture import ConcurrentCapture
 from bot.inference_client import DroppedObjectClient
 from bot.autonomy import AutonomyStateMachine, AutonomyState
 from bot.grasp_executor import GraspExecutor
@@ -189,7 +189,7 @@ def main():
         robot = RobotController(verbose=args.verbose)
         print("✓ Motor controller ready")
 
-        depth_cam = DepthCamera()
+        depth_cam = ConcurrentCapture()
         print("✓ Depth camera ready")
 
         inference = DroppedObjectClient()
