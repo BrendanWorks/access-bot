@@ -713,11 +713,11 @@ class AutonomyStateMachine:
             self._log(f"  ⚠️  Claw open error: {e}")
             traceback.print_exc()
 
-        # Read depth at center (most reliable for distance)
+        # Read initial depth ONCE (encoder dead-reckoning approach)
         current_distance = None
         if self._validate_depth(reading.depth_center_mm):
             current_distance = reading.depth_center_mm
-            self._log(f"  ✓ Got depth at center: {current_distance:.0f}mm")
+            self._log(f"  ✓ Initial depth: {current_distance:.0f}mm")
         else:
             self._log(f"⚠ [APPROACH] No depth signal - using fallback distance {DEPTH_FALLBACK_MM}mm")
             current_distance = DEPTH_FALLBACK_MM
@@ -731,50 +731,22 @@ class AutonomyStateMachine:
             self._enter_state(AutonomyState.ALIGN)
             return
 
-        # Calculate distance to drive
+        # Calculate distance using initial depth reading
         distance_to_target = current_distance - APPROACH_TARGET_MM
 
         self._log(
-            f"📍 Distance: {current_distance:.0f}mm (target: {APPROACH_TARGET_MM}mm) "
-            f"→ driving {distance_to_target:.0f}mm"
+            f"📍 Initial distance: {current_distance:.0f}mm (target: {APPROACH_TARGET_MM}mm) "
+            f"→ driving {distance_to_target:.0f}mm with encoder"
         )
 
-        # Single forward pulse using encoder feedback
+        # Drive using encoder dead-reckoning (no depth feedback during movement)
         move_result = self.robot.move_forward_distance(distance_to_target)
         self._log(f"  🔧 {move_result.message}")
         time.sleep(MOTOR_STOP_TIME)
 
-        # Re-read depth to verify arrival
-        try:
-            reading2 = self.read_sensors()
-            if self._validate_depth(reading2.depth_center_mm):
-                new_distance = reading2.depth_center_mm
-                distance_change = current_distance - new_distance
-                self._log(f"  ✓ Moved {distance_change:.0f}mm → distance now {new_distance:.0f}mm")
-
-                # Check if reached target
-                if new_distance <= APPROACH_TARGET_MM:
-                    self._log(
-                        f"✓ Reached target: {new_distance:.0f}mm "
-                        f"(target: {APPROACH_TARGET_MM}mm)"
-                    )
-                    self._enter_state(AutonomyState.ALIGN)
-                elif distance_change <= 0:
-                    self._log(f"  ❌ No movement detected, aborting")
-                    self._enter_state(AutonomyState.ERROR)
-                else:
-                    # Moved but undershot — fail, let caller decide next action
-                    self._log(f"  ❌ Undershot by {APPROACH_TARGET_MM - new_distance:.0f}mm, aborting")
-                    self._enter_state(AutonomyState.ERROR)
-            else:
-                # Lost depth, assume success and proceed
-                self._log(f"  ⚠️  Lost depth reading after move, assuming success → ALIGN")
-                self._enter_state(AutonomyState.ALIGN)
-
-        except Exception as e:
-            self._log(f"  ❌ Re-detection failed: {e}")
-            traceback.print_exc()
-            self._enter_state(AutonomyState.ERROR)
+        # Approach complete — transition to ALIGN without re-checking depth
+        self._log(f"✓ Approach complete via encoder dead-reckoning → ALIGN")
+        self._enter_state(AutonomyState.ALIGN)
 
     def _step_align(self, reading: SensorReading):
         """ALIGN: Fine-tune position and angle before grasping.
