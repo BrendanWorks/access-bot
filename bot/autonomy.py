@@ -720,14 +720,34 @@ class AutonomyStateMachine:
                 self._log(f"  ⚠️  Claw open error: {e}")
                 traceback.print_exc()
 
-            # Use depth if valid, otherwise fallback
-            if self._validate_depth(reading.depth_center_mm):
+            # For initial distance, try to read at grasp point (where object is detected)
+            # If that fails, try center pixel, then fall back to hardcoded distance
+            current_distance = None
+
+            # Try grasp point first
+            if (self.scan_result is not None and self.depth_at_point_callback is not None
+                and self.scan_result.grasp_pixel_x is not None and self.scan_result.grasp_pixel_y is not None):
+                grasp_depth = self.depth_at_point_callback(
+                    self.scan_result.grasp_pixel_x,
+                    self.scan_result.grasp_pixel_y,
+                    getattr(self.scan_result, "img_width", 1280),
+                    getattr(self.scan_result, "img_height", 720),
+                )
+                if self._validate_depth(grasp_depth):
+                    current_distance = grasp_depth
+                    self._log(f"  ✓ Got initial depth at grasp point: {current_distance:.0f}mm")
+
+            # Fall back to center pixel if grasp point failed
+            if current_distance is None and self._validate_depth(reading.depth_center_mm):
                 current_distance = reading.depth_center_mm
-                self.approach_start_distance = current_distance
-            else:
+                self._log(f"  ✓ Got initial depth at center: {current_distance:.0f}mm")
+
+            # Final fallback to hardcoded distance
+            if current_distance is None:
                 self._log(f"⚠ [APPROACH] No depth signal - using fallback distance {DEPTH_FALLBACK_MM}mm")
                 current_distance = DEPTH_FALLBACK_MM
-                self.approach_start_distance = current_distance
+
+            self.approach_start_distance = current_distance
 
             # Check if already at target
             if current_distance <= APPROACH_TARGET_MM:
