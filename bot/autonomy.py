@@ -790,12 +790,18 @@ class AutonomyStateMachine:
         # Encoder-only mode: continue approaching based on encoder ticks
         else:
             remaining_distance = self.approach_distance_target
+
+            if remaining_distance <= 0:
+                self._log(f"✓ Reached target via encoder-only approach → ALIGN")
+                self._enter_state(AutonomyState.ALIGN)
+                return
+
             self._log(
                 f"📍 [Encoder-only] Continuing approach, ~{remaining_distance:.0f}mm remaining"
             )
 
-            # Drive another pulse
-            move_result = self.robot.move_forward_distance(remaining_distance // 2)  # Half-distance pulses
+            # Drive the full remaining distance (don't do half-pulses, go all the way)
+            move_result = self.robot.move_forward_distance(remaining_distance)
             self._log(f"  🔧 {move_result.message}")
             time.sleep(MOTOR_STOP_TIME)
 
@@ -811,13 +817,10 @@ class AutonomyStateMachine:
             except Exception as e:
                 self._log(f"  ⚠️  Depth check failed: {e}")
 
-            # Still in encoder-only mode, assume we've made progress
-            self.approach_distance_target -= remaining_distance // 2
-
-            if self.approach_distance_target <= APPROACH_TARGET_MM:
-                self._log(f"✓ Reached target via encoder-only approach → ALIGN")
-                self._enter_state(AutonomyState.ALIGN)
-            # else: will call step_approach again next cycle
+            # Assume we drove the full distance (encoder is now authoritative)
+            self.approach_distance_target = 0
+            self._log(f"✓ Reached target via encoder-only approach → ALIGN")
+            self._enter_state(AutonomyState.ALIGN)
 
     def _step_align(self, reading: SensorReading):
         """ALIGN: Fine-tune position and angle before grasping.
