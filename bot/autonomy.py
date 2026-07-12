@@ -281,18 +281,20 @@ class AutonomyStateMachine:
             else:
                 print(f"[autonomy:read_sensors] ⚠️  Depth frame is None", flush=True)
 
-            # Prefer reading depth at the object's grasp point rather than the frame
-            # center. The center pixel often reads 0 (no return) when the object is
-            # off-center, producing a false "no signal". The grasp point is where the
-            # object actually is — this reuses the same neighborhood-median path the
-            # inference pipeline trusts (returned a stable 122mm at the object).
+            # During APPROACH: use center pixel to track actual bottle distance
+            # (bottle moves toward center as robot approaches).
+            # For other states: prefer grasp point since bottle is off-center.
             scan = self.scan_result
-            if (
-                self.depth_at_point_callback is not None
+            use_grasp_pixel = (
+                self.state != AutonomyState.APPROACH
+                and self.depth_at_point_callback is not None
                 and scan is not None
                 and scan.grasp_pixel_x is not None
                 and scan.grasp_pixel_y is not None
-            ):
+            )
+
+            if use_grasp_pixel:
+                # Grasp point depth (for SCAN, ALIGN, GRASP, RETREAT)
                 reading.depth_center_mm = self.depth_at_point_callback(
                     scan.grasp_pixel_x,
                     scan.grasp_pixel_y,
@@ -301,12 +303,14 @@ class AutonomyStateMachine:
                 )
                 print(f"[_read_sensors] Callback returned depth={reading.depth_center_mm}mm at pixel({scan.grasp_pixel_x:.0f}, {scan.grasp_pixel_y:.0f})", flush=True)
             elif reading.depth_frame:
-                # Fallback (e.g. during SCAN before a grasp point exists): center pixel.
-                print(f"[autonomy:sensors] ⚠ No grasp point available, reading center pixel (fallback)", flush=True)
+                # Center pixel (for APPROACH and fallback cases)
                 h, w = reading.depth_frame.depth_map.shape
-                reading.depth_center_mm = float(
-                    reading.depth_frame.depth_map[h // 2, w // 2]
-                )
+                center_depth = float(reading.depth_frame.depth_map[h // 2, w // 2])
+                reading.depth_center_mm = center_depth
+                if self.state == AutonomyState.APPROACH:
+                    print(f"[_read_sensors] Callback returned depth={reading.depth_center_mm}mm at CENTER pixel (approach mode)", flush=True)
+                else:
+                    print(f"[autonomy:sensors] ⚠ No grasp point available, reading center pixel (fallback)", flush=True)
         except Exception as e:
             self._log(f"⚠️  Depth read failed: {e}")
             traceback.print_exc()
