@@ -301,7 +301,8 @@ class AutonomyStateMachine:
                 # Center pixel (for APPROACH and fallback cases)
                 h, w = reading.depth_frame.depth_map.shape
                 center_depth = float(reading.depth_frame.depth_map[h // 2, w // 2])
-                reading.depth_center_mm = center_depth
+                # Apply scale factor (raw 122mm → scaled 1041mm for 1m actual distance)
+                reading.depth_center_mm = center_depth * 8.53 if center_depth > 0 else 0
                 if self.state == AutonomyState.APPROACH:
                     print(f"[_read_sensors] Callback returned depth={reading.depth_center_mm}mm at CENTER pixel (approach mode)", flush=True)
                 else:
