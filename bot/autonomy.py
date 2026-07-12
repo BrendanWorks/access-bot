@@ -722,25 +722,11 @@ class AutonomyStateMachine:
             self._log(f"⚠ [APPROACH] No depth signal - using fallback distance {DEPTH_FALLBACK_MM}mm")
             current_distance = DEPTH_FALLBACK_MM
 
-        # Check if already at target
-        if current_distance <= APPROACH_TARGET_MM:
-            self._log(
-                f"✓ Reached target distance: {current_distance:.0f}mm "
-                f"(target: {APPROACH_TARGET_MM}mm)"
-            )
-            self._enter_state(AutonomyState.ALIGN)
-            return
-
-        # Calculate distance using initial depth reading
-        distance_to_target = current_distance - APPROACH_TARGET_MM
-
-        self._log(
-            f"📍 Initial distance: {current_distance:.0f}mm (target: {APPROACH_TARGET_MM}mm) "
-            f"→ driving {distance_to_target:.0f}mm with encoder"
-        )
+        # Drive the full distance (no target adjustment)
+        self._log(f"📍 Moving forward {current_distance:.0f}mm with encoder")
 
         # Drive using encoder dead-reckoning (no depth feedback during movement)
-        move_result = self.robot.move_forward_distance(distance_to_target)
+        move_result = self.robot.move_forward_distance(current_distance)
         self._log(f"  🔧 {move_result.message}")
         time.sleep(MOTOR_STOP_TIME)
 
