@@ -713,13 +713,23 @@ class AutonomyStateMachine:
             self._log(f"  ⚠️  Claw open error: {e}")
             traceback.print_exc()
 
-        # Read initial depth ONCE (encoder dead-reckoning approach)
+        # Read initial depth at detected grasp point (from inference)
         current_distance = None
-        if self._validate_depth(reading.depth_center_mm):
-            current_distance = reading.depth_center_mm
-            self._log(f"  ✓ Initial depth: {current_distance:.0f}mm")
-        else:
-            self._log(f"⚠ [APPROACH] No depth signal - using fallback distance {DEPTH_FALLBACK_MM}mm")
+        if (self.scan_result is not None and self.depth_at_point_callback is not None
+            and self.scan_result.grasp_pixel_x is not None and self.scan_result.grasp_pixel_y is not None):
+            grasp_depth = self.depth_at_point_callback(
+                self.scan_result.grasp_pixel_x,
+                self.scan_result.grasp_pixel_y,
+                getattr(self.scan_result, "img_width", 1280),
+                getattr(self.scan_result, "img_height", 720),
+            )
+            if self._validate_depth(grasp_depth):
+                current_distance = grasp_depth
+                self._log(f"  ✓ Initial depth at grasp point: {current_distance:.0f}mm")
+
+        # Fallback if grasp point depth unavailable
+        if current_distance is None:
+            self._log(f"⚠ [APPROACH] No grasp point depth - using fallback distance {DEPTH_FALLBACK_MM}mm")
             current_distance = DEPTH_FALLBACK_MM
 
         # Drive the full distance (no target adjustment)
