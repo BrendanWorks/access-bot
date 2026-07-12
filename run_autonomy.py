@@ -180,8 +180,10 @@ def get_depth_at_point(depth_camera, pixel_x, pixel_y, rgb_width, rgb_height):
 
         if len(valid_depths) > 0:
             depth_mm = float(np.median(valid_depths))
-            # Apply corrected scale factor (empirically: 1500mm actual → 170mm raw ≈ 9x)
-            depth_mm_corrected = depth_mm * 9.0
+            # Apply scale factor: camera 600mm above floor, bottle on floor
+            # At 200mm horizontal + 600mm vertical = 632mm actual line-of-sight
+            # Raw reading: 74mm → scale factor = 632/74 ≈ 8.53x
+            depth_mm_corrected = depth_mm * 8.53
             return depth_mm_corrected
         return None
     except Exception as e:
