@@ -587,12 +587,52 @@ def get_inference_state():
 # Video Recording Routes
 # =============================================================================
 
+_recording_stop_event = threading.Event()
+_recording_thread = None
+
+
+def _recording_writer_loop():
+    """Feed frames to the recorder while it is active.
+
+    VideoRecorder.start() only opens the file; without this loop no frames
+    are ever written. Captures ~10 fps and pads with duplicate frames so the
+    30fps container plays at real-time speed. Only this thread touches the
+    cv2.VideoWriter while recording — stop_recording() signals via the stop
+    event and joins this thread before releasing the writer (VideoWriter is
+    not thread-safe; a concurrent write+release hangs the process).
+    """
+    global video_recorder, latest_frame
+    import time as _time
+    start_t = _time.time()
+    while not _recording_stop_event.is_set():
+        try:
+            poll_camera_frames()
+            frame = latest_frame
+            if frame is not None:
+                state = control_state.status or "IDLE"
+                # Pad so frame_count tracks wall time at the recorder's FPS
+                target_count = int((_time.time() - start_t) * video_recorder.FPS)
+                writes = max(target_count - video_recorder.frame_count, 1)
+                for _ in range(min(writes, video_recorder.FPS)):
+                    if _recording_stop_event.is_set():
+                        break
+                    video_recorder.write_frame(frame.copy(), state=state)
+        except Exception as e:
+            print(f"[record] Writer loop error: {e}", flush=True)
+        _time.sleep(0.1)
+    print(f"[record] Writer loop exited ({video_recorder.frame_count} frames)", flush=True)
+
+
 @app.route("/api/record/start", methods=["POST"])
 def start_recording():
     """Start video recording"""
     global video_recorder
+    global _recording_thread
     try:
         output_path = video_recorder.start()
+        _recording_stop_event.clear()
+        _recording_thread = threading.Thread(target=_recording_writer_loop, daemon=True)
+        _recording_thread.start()
         print(f"[record] Started: {output_path.name}")
         return jsonify({
             "status": "recording",
@@ -605,7 +645,12 @@ def start_recording():
 @app.route("/api/record/stop", methods=["POST"])
 def stop_recording():
     """Stop video recording and save file"""
-    global video_recorder
+    global video_recorder, _recording_thread
+    # Stop the writer thread BEFORE releasing the VideoWriter (not thread-safe)
+    _recording_stop_event.set()
+    if _recording_thread is not None:
+        _recording_thread.join(timeout=5.0)
+        _recording_thread = None
     output_path = video_recorder.stop()
     if output_path is None:
         return jsonify({"status": "error", "message": "Not recording"}), 400

@@ -142,6 +142,7 @@ DEPTH_MIN_MM = 150
 DEPTH_MAX_MM = 10000
 DEPTH_INVALID = 0  # Depth of 0 = sensor error / out of range
 DEPTH_FALLBACK_MM = 1000  # Fallback distance when depth unavailable
+APPROACH_STANDOFF_MM = 10  # Stop this much short so the claw centers on the object
 
 
 # ============================================================================
@@ -548,9 +549,17 @@ class AutonomyStateMachine:
         Failure: No detection, timeout, or inference error
         """
         try:
-            result = self._detect_object()
+            # MolmoPoint intermittently misses on a clear scene; retry before
+            # giving up (each attempt is a fresh frame + full inference call).
+            result = None
+            for attempt in range(3):
+                result = self._detect_object()
+                if result is not None:
+                    break
+                if attempt < 2:
+                    self._log(f"↻ No detection (attempt {attempt + 1}/3), retrying inference...")
             if result is None:
-                self._log(f"❌ Inference failed or no detection")
+                self._log(f"❌ Inference failed or no detection after 3 attempts")
                 self._enter_state(AutonomyState.ERROR)
                 return
 
@@ -771,8 +780,9 @@ class AutonomyStateMachine:
             self._log(f"⚠ [APPROACH] No stored SCAN depth - using fallback distance {DEPTH_FALLBACK_MM}mm")
             current_distance = DEPTH_FALLBACK_MM
 
-        # Drive the full distance (no target adjustment)
-        self._log(f"📍 Moving forward {current_distance:.0f}mm with encoder")
+        # Stop short by the grasp standoff so the claw lands centered
+        current_distance = max(current_distance - APPROACH_STANDOFF_MM, 0.0)
+        self._log(f"📍 Moving forward {current_distance:.0f}mm with encoder (incl. {APPROACH_STANDOFF_MM}mm standoff)")
 
         # Drive using encoder dead-reckoning (no depth feedback during movement)
         move_result = self.robot.move_forward_distance(current_distance)
