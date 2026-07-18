@@ -394,6 +394,27 @@ class RobotController:
             message=message,
         )
 
+    def _stop_verified(self, max_resends: int = 5) -> int:
+        """Stop and verify via encoder that motion actually ceased.
+
+        The motor driver intermittently ignores stop commands; resend until
+        the tick count stops advancing. Returns the number of resends used.
+        """
+        self._arduino.stop()
+        resends = 0
+        last_ticks = self._arduino.get_tick_count()
+        for _ in range(max_resends):
+            time.sleep(0.3)
+            ticks = self._arduino.get_tick_count()
+            if ticks is None or last_ticks is None or ticks == last_ticks:
+                break
+            resends += 1
+            if self.verbose:
+                print(f"[robot] ⚠ Still moving after stop ({last_ticks}→{ticks} ticks), resending stop ({resends}/{max_resends})")
+            self._arduino.stop()
+            last_ticks = ticks
+        return resends
+
     def move_forward_distance(
         self,
         distance_mm: float,
@@ -484,7 +505,7 @@ class RobotController:
                 traveled_mm = ticks * ENCODER_MM_PER_TICK
             time.sleep(poll_interval_s)
 
-        self._arduino.stop()
+        self._stop_verified()
 
         message = (
             f"Traveled {traveled_mm:.0f}mm toward {distance_mm:.0f}mm target "
@@ -589,7 +610,7 @@ class RobotController:
                 traveled_mm = ticks * ENCODER_MM_PER_TICK
             time.sleep(poll_interval_s)
 
-        self._arduino.stop()
+        self._stop_verified()
 
         message = (
             f"Traveled {traveled_mm:.0f}mm toward {distance_mm:.0f}mm target "
