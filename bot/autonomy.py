@@ -134,6 +134,7 @@ RETREAT_DISTANCE_CM = 20  # Back up this far after grasping
 
 # Timing (seconds)
 MOTOR_STOP_TIME = 0.5  # Time to let motor settle after stop
+RETREAT_SETTLE_SEC = 2.0  # Full stop (incl. ~110mm coast) before DROP releases
 SERVO_SETTLE_TIME = 0.3  # Time for servo to reach position
 STATE_TIMEOUT_SEC = 60.0  # Abort if stuck in one state >60s
 
@@ -1006,7 +1007,10 @@ class AutonomyStateMachine:
         except Exception as e:
             self._log(f"  ⚠️  Retreat move error: {e}, proceeding anyway")
             traceback.print_exc()
-        time.sleep(MOTOR_STOP_TIME)
+        # Wait out the stop coast so the robot is parked at the start point
+        # before DROP opens the gripper
+        self._log(f"  ⏸ Settling {RETREAT_SETTLE_SEC:.1f}s before drop...")
+        time.sleep(RETREAT_SETTLE_SEC)
 
         if self.deliver_requested:
             self._log(f"📍 Deliver requested, transitioning to DELIVER state")
