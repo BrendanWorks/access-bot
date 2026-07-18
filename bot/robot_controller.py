@@ -504,6 +504,111 @@ class RobotController:
             message=message,
         )
 
+    def move_backward_distance(
+        self,
+        distance_mm: float,
+        poll_interval_s: float = 0.1,
+        timeout_s: float = 30.0,
+    ) -> MovementCommand:
+        """Drive backward until the rear-left wheel encoder reports distance_mm
+        traveled. Mirror of move_forward_distance (the encoder reports tick
+        magnitude regardless of direction).
+        """
+        if self.emergency_stopped:
+            return MovementCommand(
+                success=False,
+                direction="backward",
+                estimated_x=self.position_x,
+                estimated_y=self.position_y,
+                message="Emergency stop active",
+            )
+
+        if not self._has_arduino:
+            fallback_speed_mm_s = 180.0
+            move_time = distance_mm / fallback_speed_mm_s
+            if self.verbose:
+                print(f"[robot:mock] backward {distance_mm:.0f}mm (~{move_time:.2f}s, no encoder)")
+            time.sleep(move_time)
+            self.position_y = min(0.9, self.position_y + 0.05)
+            return MovementCommand(
+                success=True,
+                direction="backward",
+                estimated_x=self.position_x,
+                estimated_y=self.position_y,
+                message=f"Moved ~{distance_mm:.0f}mm (mock, time-estimated)",
+            )
+
+        self.mode = RobotMode.MOVING
+
+        effective_target_mm = max(distance_mm - STOP_OVERSHOOT_MM, 0.0)
+        if effective_target_mm <= 0.0:
+            message = (
+                f"Requested {distance_mm:.0f}mm is within the "
+                f"{STOP_OVERSHOOT_MM:.0f}mm stop-coast margin — not moving"
+            )
+            if self.verbose:
+                print(f"[robot] move_backward_distance: {message}")
+            return MovementCommand(
+                success=True,
+                direction="backward",
+                estimated_x=self.position_x,
+                estimated_y=self.position_y,
+                message=message,
+            )
+
+        if not self._arduino.reset_distance():
+            return MovementCommand(
+                success=False,
+                direction="backward",
+                estimated_x=self.position_x,
+                estimated_y=self.position_y,
+                message="Failed to reset encoder before move",
+            )
+
+        if not self._arduino.move_backward():
+            return MovementCommand(
+                success=False,
+                direction="backward",
+                estimated_x=self.position_x,
+                estimated_y=self.position_y,
+                message="Failed to start backward motor command",
+            )
+
+        start_time = time.time()
+        traveled_mm = 0.0
+        ticks = 0
+        timed_out = False
+
+        while traveled_mm < effective_target_mm:
+            if time.time() - start_time > timeout_s:
+                timed_out = True
+                break
+            reading = self._arduino.get_tick_count()
+            if reading is not None:
+                ticks = reading
+                traveled_mm = ticks * ENCODER_MM_PER_TICK
+            time.sleep(poll_interval_s)
+
+        self._arduino.stop()
+
+        message = (
+            f"Traveled {traveled_mm:.0f}mm toward {distance_mm:.0f}mm target "
+            f"(stopped {STOP_OVERSHOOT_MM:.0f}mm early for coast margin, {ticks} ticks)"
+            + (" — TIMED OUT" if timed_out else "")
+        )
+        if self.verbose:
+            print(f"[robot] move_backward_distance: {message}")
+
+        self.position_y = min(0.9, self.position_y + 0.05 * min(traveled_mm / max(distance_mm, 1), 1))
+
+        return MovementCommand(
+            success=not timed_out,
+            direction="backward",
+            estimated_x=self.position_x,
+            estimated_y=self.position_y,
+            message=message,
+        )
+
     def stop(self) -> MovementCommand:
         """Stop all movement."""
         self.mode = RobotMode.IDLE
@@ -722,15 +827,13 @@ class RobotController:
                 if self.verbose:
                     print(f"  computed pan_angle: {pan_angle:.1f}°")
 
-                # Execute grasp: approach → close → retract → open
+                # Execute grasp: pan → close. Claw stays closed so the object
+                # is held through RETREAT; DROP opens it via open_gripper().
                 self._arduino.move_servo(pan_angle)  # Pan to grasp point
                 time.sleep(0.3)
 
-                self._arduino.close_claw()  # Close
+                self._arduino.close_claw()  # Close and hold
                 time.sleep(0.5)
-
-                self._arduino.open_claw()  # Retract/open
-                time.sleep(0.3)
 
                 self.mode = RobotMode.IDLE
 

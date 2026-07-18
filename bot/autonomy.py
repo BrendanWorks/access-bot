@@ -206,6 +206,8 @@ class AutonomyStateMachine:
         self.origin_y = robot_controller.position_y
 
         # Grasp tracking
+        self.depth_at_scan = None  # Depth at grasp point during SCAN phase
+        self.approach_distance_mm = None  # Distance APPROACH drove (for RETREAT)
         self.depth_at_approach = None  # Depth before grasping
 
         # Voice command handling
@@ -260,15 +262,24 @@ class AutonomyStateMachine:
         """
         reading = SensorReading()
 
-        # Read depth camera (blocking)
+        # Read depth camera (blocking).
+        # A None frame usually means the depth_wrapper subprocess stalled; the
+        # watchdog auto-restarts it in 10-15s, so retry before declaring ERROR.
         try:
             rgb_array, reading.depth_frame = self.depth_camera.get_frames()
 
-            # ✅ ABORT if frames are None (stall/subprocess dead)
             if rgb_array is None or reading.depth_frame is None:
-                self._log("❌ CRITICAL: Depth camera returned None frames (subprocess stall or dead)")
-                self._enter_state(AutonomyState.ERROR)
-                return reading
+                self._log("⚠ Depth camera returned None frames (likely wrapper stall), waiting for watchdog recovery...")
+                for attempt in range(8):
+                    time.sleep(3.0)
+                    rgb_array, reading.depth_frame = self.depth_camera.get_frames()
+                    if rgb_array is not None and reading.depth_frame is not None:
+                        self._log(f"  ✓ Depth camera recovered after {(attempt + 1) * 3}s")
+                        break
+                else:
+                    self._log("❌ CRITICAL: Depth camera still returning None frames after 24s (subprocess dead)")
+                    self._enter_state(AutonomyState.ERROR)
+                    return reading
 
             # DIAGNOSTIC: Log frame capture results
             if reading.depth_frame is not None:
@@ -302,7 +313,7 @@ class AutonomyStateMachine:
                 h, w = reading.depth_frame.depth_map.shape
                 center_depth = float(reading.depth_frame.depth_map[h // 2, w // 2])
                 # Apply scale factor (raw 122mm → scaled 1041mm for 1m actual distance)
-                reading.depth_center_mm = center_depth * 8.53 if center_depth > 0 else 0
+                reading.depth_center_mm = center_depth * 8.0 if center_depth > 0 else 0
                 if self.state == AutonomyState.APPROACH:
                     print(f"[_read_sensors] Callback returned depth={reading.depth_center_mm}mm at CENTER pixel (approach mode)", flush=True)
                 else:
@@ -596,6 +607,10 @@ class AutonomyStateMachine:
                 )
 
             if self._validate_depth(depth_at_object):
+                # Store depth from SCAN phase to use in APPROACH (not re-read later)
+                # Apply scale factor: raw sensor readings need 8.0x to convert to mm distance
+                self.depth_at_scan = depth_at_object * 8.0
+                self._log(f"  ✓ Stored depth at scan: {depth_at_object:.0f}mm raw → {self.depth_at_scan:.0f}mm scaled (×8.0)")
                 self._enter_state(AutonomyState.APPROACH)
             else:
                 self._log(
@@ -641,6 +656,21 @@ class AutonomyStateMachine:
 
         if abs(pixel_x - center_x) <= PAN_CENTER_TOLERANCE_PX:
             self._log(f"✓ Object centered: pixel_x={pixel_x:.0f} (center={center_x:.0f}) → APPROACH")
+            # Capture depth from a fresh frame before APPROACH; without this the
+            # already-centered path leaves depth_at_scan unset and APPROACH
+            # silently falls back to DEPTH_FALLBACK_MM.
+            if self.depth_at_scan is None and self.depth_at_point_callback is not None:
+                depth_now = self.depth_at_point_callback(
+                    self.scan_result.grasp_pixel_x,
+                    self.scan_result.grasp_pixel_y,
+                    getattr(self.scan_result, "img_width", 1280),
+                    getattr(self.scan_result, "img_height", 720),
+                )
+                if self._validate_depth(depth_now):
+                    self.depth_at_scan = depth_now * 8.0
+                    self._log(f"   ✓ Captured depth at centered object: {depth_now:.0f}mm raw → {self.depth_at_scan:.0f}mm scaled (×8.0)")
+                else:
+                    self._log(f"   ⚠ No valid depth at centered object ({depth_now}), APPROACH will use fallback")
             self._enter_state(AutonomyState.APPROACH)
             return
 
@@ -689,6 +719,25 @@ class AutonomyStateMachine:
         self.scan_result = result
         self._log(f"   re-detected at pixel_x={result.grasp_pixel_x:.0f}")
 
+        # Re-capture depth at new position after pan
+        if self.depth_at_point_callback is not None:
+            depth_after_pan = self.depth_at_point_callback(
+                result.grasp_pixel_x,
+                result.grasp_pixel_y,
+                getattr(result, "img_width", 1280),
+                getattr(result, "img_height", 720),
+            )
+            if self._validate_depth(depth_after_pan):
+                # Apply scale factor: raw sensor readings need 8.0x to convert to mm distance
+                self.depth_at_scan = depth_after_pan * 8.0
+                self._log(f"   ✓ Updated stored depth after pan: {depth_after_pan:.0f}mm raw → {self.depth_at_scan:.0f}mm scaled")
+                self._enter_state(AutonomyState.APPROACH)
+            else:
+                self._log(f"   ⚠ No valid depth after pan, continuing to pan")
+        else:
+            # No callback available, proceed with what we have
+            self._enter_state(AutonomyState.APPROACH)
+
     def _step_approach(self, reading: SensorReading):
         """APPROACH: Single forward pulse to reach target distance.
 
@@ -713,23 +762,13 @@ class AutonomyStateMachine:
             self._log(f"  ⚠️  Claw open error: {e}")
             traceback.print_exc()
 
-        # Read initial depth at detected grasp point (from inference)
+        # Use depth stored during SCAN phase (not re-read now, frame has changed)
         current_distance = None
-        if (self.scan_result is not None and self.depth_at_point_callback is not None
-            and self.scan_result.grasp_pixel_x is not None and self.scan_result.grasp_pixel_y is not None):
-            grasp_depth = self.depth_at_point_callback(
-                self.scan_result.grasp_pixel_x,
-                self.scan_result.grasp_pixel_y,
-                getattr(self.scan_result, "img_width", 1280),
-                getattr(self.scan_result, "img_height", 720),
-            )
-            if self._validate_depth(grasp_depth):
-                current_distance = grasp_depth
-                self._log(f"  ✓ Initial depth at grasp point: {current_distance:.0f}mm")
-
-        # Fallback if grasp point depth unavailable
-        if current_distance is None:
-            self._log(f"⚠ [APPROACH] No grasp point depth - using fallback distance {DEPTH_FALLBACK_MM}mm")
+        if self._validate_depth(self.depth_at_scan):
+            current_distance = self.depth_at_scan
+            self._log(f"  ✓ Using stored depth from SCAN: {current_distance:.0f}mm")
+        else:
+            self._log(f"⚠ [APPROACH] No stored SCAN depth - using fallback distance {DEPTH_FALLBACK_MM}mm")
             current_distance = DEPTH_FALLBACK_MM
 
         # Drive the full distance (no target adjustment)
@@ -738,6 +777,8 @@ class AutonomyStateMachine:
         # Drive using encoder dead-reckoning (no depth feedback during movement)
         move_result = self.robot.move_forward_distance(current_distance)
         self._log(f"  🔧 {move_result.message}")
+        # Remember how far we drove so RETREAT can return to the start point
+        self.approach_distance_mm = current_distance
         time.sleep(MOTOR_STOP_TIME)
 
         # Approach complete — transition to ALIGN without re-checking depth
@@ -936,95 +977,33 @@ class AutonomyStateMachine:
     def _step_retreat(self, reading: SensorReading):
         """RETREAT: Back up from object after grasping.
 
-        Odometry: Short 0.3s motor pulse → stop → read depth → verify movement.
-        Uses depth feedback to confirm actual movement away from object.
-
-        Success: Backed up sufficiently (distance increased by RETREAT_DISTANCE_CM)
-        Failure: Motor error, depth invalid, no movement detected, max steps exceeded
+        Uses encoder dead-reckoning, same as APPROACH. Depth feedback is not
+        usable here: after a grasp the object sits in the claw directly in
+        front of the sensor, at/below its minimum range.
         """
-        # Capture starting distance on first entry to RETREAT
-        if self._retreat_start_distance is None:
-            if self._validate_depth(reading.depth_center_mm):
-                self._retreat_start_distance = reading.depth_center_mm
-            else:
-                self._log(f"  ⚠️  Invalid depth at retreat start, using fallback {DEPTH_FALLBACK_MM}mm")
-                self._retreat_start_distance = DEPTH_FALLBACK_MM
-            self._log(f"📊 Starting retreat from distance {self._retreat_start_distance:.0f}mm")
-
-        # Set current distance (use retreat_start_distance if depth invalid)
-        current_distance = reading.depth_center_mm if self._validate_depth(reading.depth_center_mm) else self._retreat_start_distance
-        distance_backed_up = current_distance - self._retreat_start_distance
-
-        # Check if we've backed up far enough
-        if distance_backed_up >= RETREAT_DISTANCE_CM:
-            self._log(
-                f"✓ Retreat complete: backed up {distance_backed_up:.0f}cm "
-                f"(target: {RETREAT_DISTANCE_CM}cm)"
-            )
-            # Check if deliver was requested via voice command
-            if self.deliver_requested:
-                self._log(f"📍 Deliver requested, transitioning to DELIVER state")
-                self.deliver_requested = False
-                self._enter_state(AutonomyState.DELIVER)
-            else:
-                self._enter_state(AutonomyState.DROP)
-            return
-
-        # Track retreat steps to prevent infinite loops
-        if self._retreat_steps >= APPROACH_MAX_STEPS:
-            self._log(f"❌ Exceeded max retreat steps ({APPROACH_MAX_STEPS}), aborting")
-            self._enter_state(AutonomyState.ERROR)
-            return
-
-        # Still need to back up more, drive backward with SHORT PULSE + DEPTH FEEDBACK
-        self._log(f"📍 Retreat step {self._retreat_steps + 1}/{APPROACH_MAX_STEPS}: Distance {current_distance:.0f}mm, pulsing motor backward 0.3s...")
-
-        result = self.robot.move_backward(speed=0.3)
-        if not result.success:
-            self._log(f"  ❌ Motor command failed: {result.message}")
-            self._enter_state(AutonomyState.ERROR)
-            return
-
-        time.sleep(0.3)  # SHORT pulse (0.3s)
-
-        stop_result = self.robot.stop()
-        if not stop_result.success:
-            self._log(f"  ⚠️  Stop command failed: {stop_result.message}")
-            # Don't abort here, try to continue
-
+        # Return to the starting point: retreat the distance APPROACH drove.
+        # Fall back to RETREAT_DISTANCE_CM only if APPROACH never recorded one.
+        if self.approach_distance_mm is not None:
+            retreat_mm = self.approach_distance_mm
+        else:
+            retreat_mm = RETREAT_DISTANCE_CM * 10.0
+        self._log(f"📍 Retreating {retreat_mm:.0f}mm with encoder (back to start)")
+        try:
+            result = self.robot.move_backward_distance(retreat_mm)
+            self._log(f"  🔧 {result.message}")
+            if not result.success:
+                self._log(f"  ⚠️  Retreat move incomplete, proceeding anyway")
+        except Exception as e:
+            self._log(f"  ⚠️  Retreat move error: {e}, proceeding anyway")
+            traceback.print_exc()
         time.sleep(MOTOR_STOP_TIME)
 
-        # Re-detect immediately to verify actual movement away from object
-        try:
-            reading2 = self.read_sensors()
-            if self._validate_depth(reading2.depth_center_mm):
-                new_distance_backed_up = reading2.depth_center_mm - self._retreat_start_distance
-                movement = new_distance_backed_up - distance_backed_up
-
-                # Verify we actually moved away (depth sensor feedback only source of truth)
-                if movement > 0:
-                    self._log(f"  ✓ Moved {movement:.0f}cm further away → total backed up {new_distance_backed_up:.0f}cm")
-                    self._retreat_steps += 1
-                else:
-                    # No movement detected despite motor command - likely obstacle or stuck
-                    self._log(f"  ❌ No movement detected (depth unchanged: {reading2.depth_center_mm:.0f}mm), aborting")
-                    self._enter_state(AutonomyState.ERROR)
-            else:
-                # Depth lost after move: assume success and proceed to completion
-                self._log(f"  ⚠️  Lost depth reading after move, assuming success")
-                # Check if deliver was requested
-                if self.deliver_requested:
-                    self._log(f"📍 Deliver requested, transitioning to DELIVER state")
-                    self.deliver_requested = False
-                    self._enter_state(AutonomyState.DELIVER)
-                else:
-                    self._enter_state(AutonomyState.DROP)
-                return
-
-        except Exception as e:
-            self._log(f"  ❌ Re-detection failed: {e}")
-            traceback.print_exc()
-            self._enter_state(AutonomyState.ERROR)
+        if self.deliver_requested:
+            self._log(f"📍 Deliver requested, transitioning to DELIVER state")
+            self.deliver_requested = False
+            self._enter_state(AutonomyState.DELIVER)
+        else:
+            self._enter_state(AutonomyState.DROP)
 
     def _step_deliver(self, reading: SensorReading):
         """DELIVER: Navigate to home position and prepare to drop.
