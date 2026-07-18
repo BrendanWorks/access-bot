@@ -26,6 +26,10 @@ from .arduino_unified import ArduinoUnified
 from .config import CONFIG
 from .servo_controller import _pixel_x_to_pan_angle, PAN_CENTER_ANGLE
 
+# Claw hold angle for grasping (0=open, 90=neutral, 180=full close).
+# Below 180 so the servo grips without stalling against the object.
+GRASP_CLAW_ANGLE = 180
+
 # Rear-left wheel encoder calibration (see bot/m2_motor_controller/.../
 # m2_motor_servo_controller.ino v4.3 and the accessbot_rear_left_encoder memory).
 # Bench-calibrated via bot/encoder_distance_test.py against tape measurements.
@@ -850,10 +854,12 @@ class RobotController:
 
                 # Execute grasp: pan → close. Claw stays closed so the object
                 # is held through RETREAT; DROP opens it via open_gripper().
-                self._arduino.move_servo(pan_angle)  # Pan to grasp point
-                time.sleep(0.3)
-
-                self._arduino.close_claw()  # Close and hold
+                # NOTE: do NOT write pan_angle here. Pan and gripper are the
+                # same physical servo, so a pan write opens the claw — on a
+                # retry that drops the object the previous attempt grasped.
+                self._arduino.move_servo(GRASP_CLAW_ANGLE)
+                if self.verbose:
+                    print(f"  [robot] Claw gripping at angle {GRASP_CLAW_ANGLE}")
                 time.sleep(0.5)
 
                 self.mode = RobotMode.IDLE

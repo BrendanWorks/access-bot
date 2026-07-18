@@ -244,16 +244,19 @@ class VideoRecorder:
 
     def _draw_inference(self, frame, result: InferenceOverlay):
         """Draw inference results in top-right corner."""
-        lines = [
-            f"Object: {result.object_type}",
-            f"Confidence: {result.confidence:.2%}",
-        ]
+        lines = [f"Target: {result.object_type}"]
+        # Confidence may be a float (0-1) or the model's own word ("very").
+        # Render whatever it actually is; never fabricate precision.
+        if isinstance(result.confidence, (int, float)):
+            lines.append(f"Confidence: {result.confidence:.0%}")
+        elif result.confidence:
+            lines.append(f"Confidence: {result.confidence}")
 
         if result.apriltag_id is not None:
             lines.append(f"AprilTag: {result.apriltag_id}")
 
         # Position: top-right
-        x = frame.shape[1] - 250
+        x = frame.shape[1] - 420
         y = 30
         line_height = 25
 

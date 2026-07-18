@@ -43,7 +43,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 from bot.motor_controller import MotorController, CommandStatus
-from bot.video_recorder import VideoRecorder
+from bot.video_recorder import VideoRecorder, InferenceOverlay
 
 # Wrap autonomy import to catch import-time failures
 try:
@@ -610,13 +610,25 @@ def _recording_writer_loop():
             frame = latest_frame
             if frame is not None:
                 state = control_state.status or "IDLE"
+                # Target object + model confidence, straight from live state
+                overlay = None
+                try:
+                    with inference_state_lock:
+                        steps = inference_state.get("steps", {})
+                        obj = steps.get("molmopoint", {}).get("object_type")
+                        conf = steps.get("molmo2er", {}).get("confidence")
+                    if obj:
+                        overlay = InferenceOverlay(object_type=obj, confidence=conf)
+                except Exception:
+                    overlay = None
                 # Pad so frame_count tracks wall time at the recorder's FPS
                 target_count = int((_time.time() - start_t) * video_recorder.FPS)
                 writes = max(target_count - video_recorder.frame_count, 1)
                 for _ in range(min(writes, video_recorder.FPS)):
                     if _recording_stop_event.is_set():
                         break
-                    video_recorder.write_frame(frame.copy(), state=state)
+                    video_recorder.write_frame(frame.copy(), state=state,
+                                               inference_result=overlay)
         except Exception as e:
             print(f"[record] Writer loop error: {e}", flush=True)
         _time.sleep(0.1)
@@ -800,6 +812,41 @@ def claw_command():
             "action": action,
             "message": f"Claw {action} (simulated)"
         })
+
+@app.route("/api/command/servo", methods=["POST"])
+def servo_command():
+    """Set the claw/pan servo to an explicit angle (0=open, 180=closed).
+
+    Used to tune the grasp hold angle without running a full sequence.
+    """
+    global motor_controller, motor_controller_available
+
+    if control_state.emergency_stopped:
+        return jsonify({"error": "Emergency stop active"}), 423
+
+    data = request.get_json() or {}
+    try:
+        angle = int(data.get("angle"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "angle must be an integer 0-180"}), 400
+
+    if angle < 0 or angle > 180:
+        return jsonify({"error": f"angle out of range: {angle}"}), 400
+
+    if not motor_controller_available:
+        return jsonify({"error": "Motor controller unavailable"}), 503
+
+    try:
+        result = motor_controller._send_command(f"S0:{angle}")
+        print(f"✓ Servo angle {angle}: {result.status.value}")
+        return jsonify({
+            "status": "ok",
+            "angle": angle,
+            "motor_status": result.status.value,
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
 
 @app.route("/api/command/emergency-stop", methods=["POST"])
 def emergency_stop():

@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 import time
 import logging
+import numpy as np
 import threading
 import base64
 import traceback
@@ -134,7 +135,12 @@ RETREAT_DISTANCE_CM = 20  # Back up this far after grasping
 
 # Timing (seconds)
 MOTOR_STOP_TIME = 0.5  # Time to let motor settle after stop
-RETREAT_SETTLE_SEC = 2.0  # Full stop (incl. ~110mm coast) before DROP releases
+RETREAT_SETTLE_SEC = 2.0  # Minimum settle before DROP releases
+STILL_MAX_WAIT_SEC = 15.0  # Give up waiting for stillness after this long
+STILL_DRAIN_FRAMES = 10  # Reads to flush the cv2.VideoCapture buffer (stale frames)
+STILL_DIFF_THRESHOLD = 5.0  # Floor-region diff below this = not moving
+                            # (measured stationary: 2.4-2.9; moving: >10)
+STILL_CONSECUTIVE = 3  # Consecutive still samples required
 SERVO_SETTLE_TIME = 0.3  # Time for servo to reach position
 STATE_TIMEOUT_SEC = 60.0  # Abort if stuck in one state >60s
 
@@ -985,6 +991,59 @@ class AutonomyStateMachine:
             else:
                 self._enter_state(AutonomyState.ERROR)
 
+    def _wait_until_still(self) -> bool:
+        """Block until the camera shows the robot has actually stopped.
+
+        The encoder is not a reliable stop witness here (the driver ignores
+        stop commands and the tick counter has frozen while the robot was
+        still rolling), so use the RGB frames as an independent signal:
+        when consecutive frames stop changing, the robot is stationary.
+
+        Returns True if stillness was confirmed, False if it timed out.
+        """
+        start = time.time()
+        prev = None
+        still_count = 0
+        while time.time() - start < STILL_MAX_WAIT_SEC:
+            try:
+                # Flush the capture buffer: cv2.VideoCapture queues frames, so
+                # a slow sampler reads the past, not the present. Discard the
+                # backlog and keep only the newest frame.
+                rgb = None
+                for _ in range(STILL_DRAIN_FRAMES):
+                    rgb, _ = self.depth_camera.get_frames()
+                    if rgb is None:
+                        break
+            except Exception as e:
+                self._log(f"  ⚠ Stillness check frame error: {e}")
+                return False
+            if rgb is None:
+                time.sleep(0.2)
+                continue
+            arr = np.asarray(rgb)
+            # Floor region (bottom 40%, centre 50%): dominated by the robot's
+            # own motion rather than people moving in the background
+            h, w = arr.shape[:2]
+            small = arr[int(h * 0.6):, int(w * 0.25):int(w * 0.75)][::8, ::8]
+            if small.ndim == 3:
+                small = small.mean(axis=2)
+            small = small.astype(np.float32)
+            if prev is not None:
+                diff = float(np.mean(np.abs(small - prev)))
+                self._log(f"    motion={diff:.2f} (still if <{STILL_DIFF_THRESHOLD})")
+                if diff < STILL_DIFF_THRESHOLD:
+                    still_count += 1
+                    if still_count >= STILL_CONSECUTIVE:
+                        elapsed = time.time() - start
+                        self._log(f"  ✓ Robot visually stopped after {elapsed:.1f}s (diff {diff:.2f})")
+                        return True
+                else:
+                    still_count = 0
+            prev = small
+            time.sleep(0.25)
+        self._log(f"  ⚠ Still moving after {STILL_MAX_WAIT_SEC:.0f}s, dropping anyway")
+        return False
+
     def _step_retreat(self, reading: SensorReading):
         """RETREAT: Back up from object after grasping.
 
@@ -1011,6 +1070,9 @@ class AutonomyStateMachine:
         # before DROP opens the gripper
         self._log(f"  ⏸ Settling {RETREAT_SETTLE_SEC:.1f}s before drop...")
         time.sleep(RETREAT_SETTLE_SEC)
+        # Confirm via camera that the robot is genuinely stopped before the
+        # gripper opens — the encoder has reported stopped while still rolling
+        self._wait_until_still()
 
         if self.deliver_requested:
             self._log(f"📍 Deliver requested, transitioning to DELIVER state")
