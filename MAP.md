@@ -1,7 +1,8 @@
 # Repo map — what is live and what is not
 
 Traced by import analysis on July 18 2026. If you change what imports what,
-update this file.
+update this file. For what needs doing (prioritized, with verification
+steps), see TECH_DEBT.md.
 
 ## Live system (AccessBot, generation 2)
 
