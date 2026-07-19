@@ -24,8 +24,12 @@ python3 -u control_ui.py        # -u matters: unbuffered logs
 - `bot/` diagnostics (Jetson-run, keep): `depth_test.py`,
   `diagnose_stop_timing.py`, `encoder_distance_test.py`,
   `isolate_stuck_motor.py`, `probe_turn_pulse.py`.
-- `modal_app/` — Modal inference endpoints (MolmoPoint, Molmo2-ER,
-  classifier, prompts).
+- `modal_app/` — MIXED. `molmo2_er.py` is the live grasp-reasoning
+  endpoint. `classifier.py`, `inference.py`, `prompts.py` are the gen-1
+  doorbell theft classifier (deployed as `porch-patrol-inference`), and
+  `tests/test_classifier.py` (5 tests, pass on Mac) covers that gen-1
+  parser. Left intact because which Modal apps are still deployed can't
+  be verified from the laptop; check `modal app list` before splitting.
 - `templates/`, `static/` — Flask UI.
 - `depth_wrapper.cpp` + `build_depth_wrapper.sh`, `rebuild_*.sh`,
   `debug_depth_build.sh` — the depth wrapper build chain. Keep.
@@ -41,11 +45,13 @@ near 60°, the encoder cannot witness a stop, cv2 buffers frames.
   Modal endpoint. Do not move or delete until checked against what is
   deployed on Modal.
 - `ui/` — old dropped-objects HTML UI; probably dead, unverified.
-- Root shell scripts (`start_app.sh`, `restart.sh`, `deploy_to_jetson.sh`,
-  `run_demo.sh`, `run_diagnostics.sh`, `diagnose_flask.sh`,
-  `deploy_and_test.sh`, `analyze_stall_results.sh`,
-  `test_motor_endpoints.sh`) — may be referenced by muscle memory or
-  Jetson-side aliases; left at root.
+- Root shell scripts still present: `deploy_to_jetson.sh`,
+  `run_diagnostics.sh`, `test_motor_endpoints.sh` (curls the live motor
+  endpoints), plus the depth-wrapper build scripts. Scripts that launched
+  the long-deleted `app.py` or gen-1 code (`start_app.sh`, `restart.sh`,
+  `deploy_and_test.sh`, `diagnose_flask.sh`, `run_demo.sh`,
+  `analyze_stall_results.sh`) and the gen-1 `Makefile` moved to `legacy/`.
+  The root `Makefile` is now a minimal replacement (`make test`).
 
 ## Quarantined
 

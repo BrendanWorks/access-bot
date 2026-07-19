@@ -44,6 +44,6 @@ Jetson setup complete. Next steps:
   6. Test lights:                       python3 scripts/test_lights.py
   7. Test audio:                        python3 scripts/test_audio.py
   8. End-to-end:                        python3 scripts/test_e2e.py
-  9. Run main loop:                     python3 -m bot.main
+  9. Run the Flask app:                 python3 -u control_ui.py
 ==========================================================
 EOF

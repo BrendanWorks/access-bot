@@ -24,7 +24,7 @@ The technology for this exists today. Molmo models are available. Jetson hardwar
 The barrier isn't capability. It's someone building it, documenting it, and making it work end-to-end on real hardware with real constraints. That's the work.
 Most AI projects live in notebooks. This one moves things. That requires systems thinking: camera integration, motor control, real-time feedback loops, fault tolerance, and a UI that shows what's happening.
 Getting Started
-Clone the repo. See DEPLOYMENT.md for Jetson setup and hardware wiring. See AUTONOMY_README.md for the state machine logic.
+Clone the repo. MAP.md explains the repo layout (live code vs. legacy/). Setup and hardware guides are in docs/guides/ (see ASSEMBLY_AND_BRINGUP.md and DEPTH_CAMERA_SETUP.md). See AUTONOMY_README.md for the state machine logic.
 To test inference locally:
 bashpip install -r requirements.txt
 modal token new
@@ -32,7 +32,7 @@ python scripts/test_inference.py data/test_images/example.jpg
 To run the full system on hardware:
 bashcd ~/porch-patrol
 source venv/bin/activate
-python3 control_ui.py
+python3 -u control_ui.py
 # Open Safari to http://[jetson-ip]:5002
 Status
 Full autonomy pipeline implemented and tested on hardware. Single-object grasping verified. Depth camera integration solid. Encoder odometry calibrated. PAN_CENTER state handles off-center objects by automatically recentering before approach. Threading fixed for concurrent UI polling and autonomy reads.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Test script for Flask motor control endpoints
-# Run this on the Jetson after starting Flask: python3 app.py
+# Run this on the Jetson after starting Flask: python3 -u control_ui.py
 
 set -e
 
