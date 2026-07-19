@@ -24,11 +24,13 @@ This is the *working* system. The May 15 BOM included speculative parts (PCA9685
 
 | Component | Model/Spec | Qty | Status | Notes |
 |-----------|-----------|-----|--------|-------|
-| **RGB Camera** | IMX219-160 (8MP) | 1 | ✅ Deployed | 160° wide angle, CSI connected to Jetson, 1280×720 streaming |
-| **Depth Camera** | Orbbec Astra Pro | 1 | ✅ Deployed | 640×480 @ 10 FPS, USB 3.0, ±3mm accuracy, range 150–373mm |
+| **RGB + Depth Camera** | Orbbec Astra Pro | 1 | ✅ Deployed | Built-in RGB (1280×720) + depth (640×480 @ 10 FPS), USB 3.0, ±3mm depth accuracy, range 150–373mm |
 | **USB Hub (powered)** | 2A+ USB 3.0 | 1 | ✅ Deployed | Powers Astra Pro (draws 1–2A) |
 
-**Camera Calibration:**
+**Camera System:**
+- Single Orbbec Astra Pro device provides both RGB and depth streams over one USB 3.0 connection
+- RGB probed as `/dev/video*` device (concurrent_capture.py finds it automatically)
+- Depth extracted via OrbbecSDK C++ wrapper (depth_wrapper.cpp) spawned as subprocess
 - RGB/depth intrinsics from Astra factory defaults (~5% reprojection error)
 - Depth readings stored at SCAN phase, reused in APPROACH to avoid frame-lag issues
 - Depth scaling calibrated to 8.0× multiplier (raw sensor → millimeters)
@@ -153,11 +155,10 @@ The depth frame timestamp is unreliable. The depth-at-SCAN is stored at APPROACH
   [XiaoR Chassis]  [Gripper]
 ```
 
-**Camera & Sensors (USB + CSI):**
+**Camera & Sensors (Single USB):**
 ```
 Jetson:
-  ├─ CSI → IMX219 RGB camera (1280×720)
-  └─ USB 3.0 → Astra Pro depth camera (640×480)
+  └─ USB 3.0 → Orbbec Astra Pro (RGB 1280×720 + depth 640×480)
        ↓
     concurrent_capture.py reads both at ~10 FPS
        ↓
@@ -282,8 +283,8 @@ echo "?ENCODER" | screen /dev/ttyACM0 9600
 
 ### **Jetson Physical Setup**
 - Mount Jetson in a case with heatsink (passive or small fan)
-- CSI camera cable routed cleanly to avoid pinching
-- USB ports: one for Astra Pro hub, one for Arduino Mega
+- USB 3.0 hub with external power (2A+) for Astra Pro
+- USB ports: one for powered Astra Pro hub, one for Arduino Mega
 - Power input: 5V via USB-C (regulated from LM2596 buck converter)
 
 ### **Arduino Mounting**
@@ -321,8 +322,8 @@ See `FIRMWARE.md` for detailed firmware notes and v4.1 changelog.
 - [ ] Serial connection: `echo "?ENCODER" | screen /dev/ttyACMX 9600` returns tick counts
 - [ ] Motors spin: `echo "FORWARD:100" | screen ...` on safe surface (wheels off ground)
 - [ ] Servo moves: `echo "S0:0" | screen ...` (claw opens), `echo "S0:180" | screen ...` (claw closes)
-- [ ] Camera feed: `python3 control_ui.py` and check `http://localhost:5002` for RGB video
-- [ ] Depth camera: `python3 bot/depth_test.py` prints raw depth stats (no fallbacks)
+- [ ] Astra Pro RGB + depth: `python3 control_ui.py` and check `http://localhost:5002` for live RGB (1280×720) and depth stream
+- [ ] Raw depth stats: `python3 bot/depth_test.py` prints sensor data (no fallbacks, verifies depth_wrapper subprocess)
 - [ ] Encoder calibration: drive 1m forward, log tick count, calculate ticks/mm
 - [ ] Full autonomy: `python3 run_autonomy.py --object pill_bottle` and watch the state machine
 
