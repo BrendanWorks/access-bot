@@ -24,12 +24,20 @@ python3 -u control_ui.py        # -u matters: unbuffered logs
 - `bot/` diagnostics (Jetson-run, keep): `depth_test.py`,
   `diagnose_stop_timing.py`, `encoder_distance_test.py`,
   `isolate_stuck_motor.py`, `probe_turn_pulse.py`.
-- `modal_app/` — MIXED. `molmo2_er.py` is the live grasp-reasoning
-  endpoint. `classifier.py`, `inference.py`, `prompts.py` are the gen-1
-  doorbell theft classifier (deployed as `porch-patrol-inference`), and
-  `tests/test_classifier.py` (5 tests, pass on Mac) covers that gen-1
-  parser. Left intact because which Modal apps are still deployed can't
-  be verified from the laptop; check `modal app list` before splitting.
+- `modal_app/` + `backend/` — Modal deploy sources. Verified against
+  `modal app list` + the robot's .env on July 18 2026, the robot depends
+  on FOUR deployed Modal apps; do not stop any of them:
+  - `porch-patrol-inference` (source `modal_app/inference.py`) — hosts
+    the LIVE dropped-object endpoint. The same app also carries the
+    gen-1 doorbell/theft classifier endpoint (`classifier.py`,
+    `prompts.py`; `tests/test_classifier.py` covers its parser), so the
+    app name looks legacy but is not.
+  - `molmo-7b-d-api` (source `backend/molmo_7b_d_final.py`) — MolmoPoint.
+  - `molmo2-er-grasp-reasoning` — called by control_ui.py (v1 URL).
+  - `molmo2-er-grasp-reasoning-v2` — called by bot/grasp_executor.py.
+  The account also carries ~12 other deployed apps from the WCAG/happypdf
+  projects plus June 19-23 olmocr/alt-text experiments; those belong to
+  other repos and are out of scope here.
 - `templates/`, `static/` — Flask UI.
 - `depth_wrapper.cpp` + `build_depth_wrapper.sh`, `rebuild_*.sh`,
   `debug_depth_build.sh` — the depth wrapper build chain. Keep.
