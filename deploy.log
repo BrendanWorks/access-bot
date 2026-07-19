@@ -1,8 +1,0 @@
-╭───────────────────── Traceback (most recent call last) ──────────────────────╮
-│ /Users/brendanworks/porch-patrol/modal_app/inference.py:22 in <module>       │
-│                                                                              │
-│    21                                                                        │
-│ ❱  22 from . import prompts                                                  │
-│    23 from .classifier import parse_response, parse_dropped_object_response  │
-╰──────────────────────────────────────────────────────────────────────────────╯
-ImportError: attempted relative import with no known parent package

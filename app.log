@@ -1,8 +1,0 @@
-nohup: ignoring input
-load extensions from /home/jetson/porch-patrol/venv/lib/python3.10/site-packages/extensions
-✓ Depth camera initialized
-Loading YOLO model...
-✓ YOLO model loaded
-✓ RGB camera capture thread started
-⚠️  Depth camera not available, running in RGB-only mode
-AccessBot UI running on http://0.0.0.0:5000

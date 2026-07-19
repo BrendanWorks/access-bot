@@ -43,3 +43,11 @@ data/results_running.md
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Logs, backups, generated outputs (added July 2026 cleanup)
+*.log
+*.bak
+*~
+flask.pid
+test_output_*.jpg
+*.pt
