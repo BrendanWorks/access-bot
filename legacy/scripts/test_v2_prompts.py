@@ -20,7 +20,7 @@ from pathlib import Path
 
 
 # v2 Endpoint URL
-ENDPOINT_URL = "https://brendanworks--molmo2-er-grasp-reasoning-v2-api.modal.run"
+ENDPOINT_URL = "https://yourname--molmo2-er-grasp-reasoning-v2-api.modal.run"
 POST_URL = f"{ENDPOINT_URL}/api/grasp-reason"
 
 

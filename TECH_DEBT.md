@@ -91,12 +91,9 @@ Listed here so nobody "cleans it up" casually.
 
 ## P2 — Needs verification before acting
 
-### 10. `ui/` directory is probably dead
-Old dropped-objects HTML UI plus a uvicorn server (`ui/server.py`), served
-by the gen-1 Makefile's `make ui` target (now in `legacy/Makefile`). The
-live UI is Flask `templates/` + `static/`.
-**Verify:** nothing imports or serves `ui/` (import trace already found
-nothing live), then move to `legacy/`.
+### 10. ~~`ui/` directory is probably dead~~ DONE July 18
+Verified nothing live references it; moved to `legacy/ui/`. The live UI is
+Flask `templates/` + `static/`.
 
 ### 11. `porch-patrol-inference` carries dead endpoints alongside a live one
 The robot's dropped-object endpoint lives in the same Modal app
@@ -115,11 +112,15 @@ Deployed-idle apps cost nothing (scale to zero), so this is hygiene, not
 urgency. **Audit from the happypdf repo** (which endpoints does its prod
 actually call?) before stopping anything.
 
-### 13. `BACKLOG.md` and `DECISIONS.md` predate the golden runs
-Both dated June 10, before depth calibration, encoder retreat, the grasp
-fixes, and POV recording existed. Some entries are likely resolved or
-obsolete. **Recommendation:** skim and prune; move dead entries to
-`docs/archive/`.
+### 13. `BACKLOG.md` archived; `DECISIONS.md` needs a refresh
+BACKLOG.md (June 10) moved to `docs/archive/` on July 18 — it was mostly
+pre-June-4-demo prep and calibration work that later sessions completed.
+Possibly salvageable from it: the "Web UI/UX Polish & Accessibility"
+section and the "Production Roadmap" tail.
+DECISIONS.md stays at root — an engineering-decisions log is strong
+portfolio material — but it predates the July milestones. Refresh it with
+the camera-gated DROP, encoder-distance RETREAT, and one-servo discoveries
+before the repo goes public.
 
 ---
 
@@ -143,6 +144,48 @@ resurrect the old one.
   repo is `access-bot`. Rename is optional and will break absolute paths.
 - Untracked local artifacts (v2_*.json, tools/*.png, personal PDFs in
   docs/) are hidden via `.git/info/exclude` on the Mac, not `.gitignore`.
+
+---
+
+## Going public — the flip-time checklist
+
+The plan is to make this repo public as a portfolio piece once grip
+reliability is solved and there's golden-run video to lead the README.
+The July 18 scrub masked the Modal account slug and Jetson credentials in
+all docs and legacy code, but **git history still contains every secret
+and the repo's endpoints have no auth**. Do ALL of the following in one
+session, with Jetson access, immediately before flipping visibility:
+
+1. **Move the hardcoded endpoint URLs to `.env`** in `control_ui.py:341`,
+   `bot/grasp_executor.py:27`, and `backend/molmo_7b_d_final.py` (items
+   4-5 above), then verify a full autonomy run on the robot. These three
+   files are the only remaining places the real account slug appears in
+   the working tree — kept there deliberately because editing live robot
+   code blind was riskier than the exposure in a private repo.
+2. **Add auth to the Modal endpoints** (Modal proxy auth or a shared
+   token checked in the endpoint) — the four live apps are listed in
+   MAP.md. Alternatively rename the apps so every historical URL dies.
+   Without this, anyone reading the git history can invoke your A100s.
+3. **Rewrite history**: `git filter-repo --replace-text` mapping the
+   account slug and the old Jetson password to placeholders, plus
+   `--strip-blobs-bigger-than 1M` to drop the deleted JPGs/weights
+   (~30MB of dead blobs; also shrinks clone size). Force-push, then
+   **re-clone on the Jetson** (its clone becomes incompatible). The tag
+   `golden-runs-2026-07-18` must be re-pointed or re-created after the
+   rewrite.
+4. **Change the Jetson SSH password** — the old one is in pre-rewrite
+   history forever once cloned by anyone, and it was weak anyway.
+5. **Refresh `AUTONOMY_README.md`** (item 17 below) and `DECISIONS.md`
+   (item 13), and give `docs/archive/` a final skim for anything you
+   don't want public.
+6. **Embed the golden-run video** at the top of the README, re-check the
+   repo description, then flip visibility.
+
+### 17. `AUTONOMY_README.md` is the flagship doc and it's stale
+Dated June 2: predates PAN_CENTER, stored-depth-at-SCAN, encoder-distance
+RETREAT, camera-gated DROP, and the one-servo reality. It will be the
+most-read technical page after the README once public. Needs a careful
+accuracy pass against `bot/autonomy.py` as it runs today.
 
 ---
 

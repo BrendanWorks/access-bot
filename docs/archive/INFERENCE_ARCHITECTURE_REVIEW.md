@@ -252,7 +252,7 @@ PORCH_ENDPOINT_URL=https://yourname--porch-patrol-inference-porch-endpoint.modal
 ```bash
 ANTHROPIC_API_KEY=sk-ant-...
 DROPPED_OBJECT_ENDPOINT=https://yourname--dropped-object-endpoint.modal.run
-MOLMO_CLASSIFIER_ENDPOINT=https://brendanworks--molmo-1b-final-api.modal.run  # [NEW]
+MOLMO_CLASSIFIER_ENDPOINT=https://yourname--molmo-1b-final-api.modal.run  # [NEW]
 MOLMO_POLL_TIMEOUT=600
 MOLMO_POLL_INTERVAL=2
 ```

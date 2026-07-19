@@ -32,7 +32,7 @@ Implemented Molmo2-ER model warm-up on Flask startup to eliminate cold-start lat
 
 ### 2. Molmo2-ER Endpoint Behavior
 
-**Endpoint:** `https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run`
+**Endpoint:** `https://yourname--molmo2-er-grasp-reasoning-fastapi-app.modal.run`
 
 **Latency Profile:**
 - Cold start (first inference): 88+ seconds (model load on A100-40GB GPU)

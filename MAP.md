@@ -50,10 +50,8 @@ near 60°, the encoder cannot witness a stop, cv2 buffers frames.
 
 ## Not verified either way (left in place, investigate before touching)
 
-- `backend/molmo_7b_d_final.py` — possibly the deploy source for a live
-  Modal endpoint. Do not move or delete until checked against what is
-  deployed on Modal.
-- `ui/` — old dropped-objects HTML UI; probably dead, unverified.
+- `backend/molmo_7b_d_final.py` — CONFIRMED live deploy source for the
+  `molmo-7b-d-api` Modal app. Do not move or delete.
 - Root shell scripts still present: `deploy_to_jetson.sh`,
   `run_diagnostics.sh`, `test_motor_endpoints.sh` (curls the live motor
   endpoints), plus the depth-wrapper build scripts. Scripts that launched
@@ -64,9 +62,11 @@ near 60°, the encoder cannot witness a stop, cv2 buffers frames.
 
 ## Quarantined
 
-- `legacy/` — the generation-1 porch-patrol stack, orphaned modules, and
-  one-off debug scripts. Zero live importers, verified. Read
-  `legacy/README.md` before deleting anything, especially the systemd note.
+- `legacy/` — the generation-1 porch-patrol stack, orphaned modules,
+  one-off debug scripts, the old dropped-objects web UI (`legacy/ui/`),
+  and the AprilTag assets (`legacy/data/apriltags/`, used only by gen-1
+  code). Zero live importers, verified. Read `legacy/README.md` before
+  deleting anything, especially the systemd note.
 
 ## Docs
 

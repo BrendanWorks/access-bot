@@ -2,7 +2,7 @@
 
 **Status**: Fully deployed and tested  
 **Date**: May 24, 2026  
-**Endpoint**: `https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run`
+**Endpoint**: `https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run`
 
 ## What Fixed It
 

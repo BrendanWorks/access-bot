@@ -69,14 +69,14 @@ Once past the gate, APPROACH should finally hand off to ALIGN → GRASP.
 
 ```bash
 # Deploy latest
-sshpass -p jetson ssh jetson@10.0.0.193 'cd ~/porch-patrol && git pull origin main'
-sshpass -p jetson ssh jetson@10.0.0.193 "pkill -f '[c]ontrol_ui[.]py'"
+sshpass -p <jetson-password> ssh jetson@10.0.0.193 'cd ~/porch-patrol && git pull origin main'
+sshpass -p <jetson-password> ssh jetson@10.0.0.193 "pkill -f '[c]ontrol_ui[.]py'"
 # Restart UNBUFFERED (critical — else autonomy _log() output is buffered away)
-sshpass -p jetson ssh jetson@10.0.0.193 'cd ~/porch-patrol && source venv/bin/activate && PYTHONUNBUFFERED=1 nohup python3 -u control_ui.py > /tmp/flask.log 2>&1 < /dev/null &'
+sshpass -p <jetson-password> ssh jetson@10.0.0.193 'cd ~/porch-patrol && source venv/bin/activate && PYTHONUNBUFFERED=1 nohup python3 -u control_ui.py > /tmp/flask.log 2>&1 < /dev/null &'
 
 # Wait for "Running on", then SEARCH (object_type read from inference_state) then RETRIEVE.
 # No curl on the Jetson — use python3 urllib:
-sshpass -p jetson ssh jetson@10.0.0.193 'python3 -c "
+sshpass -p <jetson-password> ssh jetson@10.0.0.193 'python3 -c "
 import urllib.request, json, time
 d=json.dumps({\"object_type\":\"prescription bottle\"}).encode()
 r=urllib.request.Request(\"http://localhost:5002/api/inference/search\",data=d,headers={\"Content-Type\":\"application/json\"},method=\"POST\")
@@ -87,7 +87,7 @@ for i in range(60):
     time.sleep(2)
 "'
 # Then POST /api/inference/retrieve the same way; inspect:
-sshpass -p jetson ssh jetson@10.0.0.193 'grep -E "\[autonomy|\[AUTONOMY" /tmp/flask.log | tail -50'
+sshpass -p <jetson-password> ssh jetson@10.0.0.193 'grep -E "\[autonomy|\[AUTONOMY" /tmp/flask.log | tail -50'
 ```
 
 ---

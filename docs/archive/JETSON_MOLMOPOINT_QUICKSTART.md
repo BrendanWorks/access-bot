@@ -1,6 +1,6 @@
 # MolmoPoint on Jetson - Quick Start
 
-**Endpoint**: `https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run`  
+**Endpoint**: `https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run`  
 **Latency**: 1.7-2.0 seconds per object
 
 ## Test It
@@ -63,7 +63,7 @@ servo.grip(result.bounding_box)
 - Ensure image is clear and has good lighting
 
 ### "Connection refused"
-- Verify Modal endpoint is deployed: `https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run`
+- Verify Modal endpoint is deployed: `https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run`
 - Check Jetson has internet access
 - Check firewall allows outbound HTTPS
 

@@ -38,8 +38,8 @@ from modal_app.prompts import (
 # Endpoints
 # ============================================================================
 
-MOLMOPOINT_ENDPOINT = "https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run"
-MOLMO2ER_V2_ENDPOINT = "https://brendanworks--molmo2-er-grasp-reasoning-v2-api.modal.run"
+MOLMOPOINT_ENDPOINT = "https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run"
+MOLMO2ER_V2_ENDPOINT = "https://yourname--molmo2-er-grasp-reasoning-v2-api.modal.run"
 
 # ============================================================================
 # VQA Questions (from modal_app/prompts.py with coordinate placeholders)

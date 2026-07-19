@@ -5,7 +5,7 @@ Simulates what Jetson robot will do.
 """
 
 import os
-os.environ["DROPPED_OBJECT_ENDPOINT"] = "https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run"
+os.environ["DROPPED_OBJECT_ENDPOINT"] = "https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run"
 
 from bot.retrieval import retrieve_object
 from PIL import Image

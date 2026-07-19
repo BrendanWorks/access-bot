@@ -272,8 +272,8 @@ else:
 ## Environment Variables (Required for Modal)
 
 ```bash
-export MOLMO_CLASSIFIER_ENDPOINT="https://brendanworks--molmo-7b-d-api-api.modal.run"
-export DROPPED_OBJECT_ENDPOINT="https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run"
+export MOLMO_CLASSIFIER_ENDPOINT="https://yourname--molmo-7b-d-api-api.modal.run"
+export DROPPED_OBJECT_ENDPOINT="https://yourname--molmo2-er-grasp-reasoning-fastapi-app.modal.run"
 ```
 
 Set in `~/.bashrc` on Jetson. If not set:

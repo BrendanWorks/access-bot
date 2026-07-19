@@ -50,8 +50,8 @@ Verified: `grep "DepthCamera()" control_ui.py` returns no matches ✓
 - Added exports to ~/.bashrc on Jetson
 - Launch with inline environment variables before nohup:
 ```bash
-export MOLMO_CLASSIFIER_ENDPOINT="https://brendanworks--molmo-7b-d-api-api.modal.run"
-export DROPPED_OBJECT_ENDPOINT="https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run"
+export MOLMO_CLASSIFIER_ENDPOINT="https://yourname--molmo-7b-d-api-api.modal.run"
+export DROPPED_OBJECT_ENDPOINT="https://yourname--molmo2-er-grasp-reasoning-fastapi-app.modal.run"
 nohup python3 control_ui.py > /tmp/control_ui.log 2>&1 &
 ```
 

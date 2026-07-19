@@ -74,7 +74,7 @@ References:
 ```bash
 # Terminal 1: leave this running
 cd ~/porch-patrol && source .venv/bin/activate
-export PORCH_ENDPOINT_URL=https://brendanworks--porch-patrol-inference-porch-endpoint.modal.run
+export PORCH_ENDPOINT_URL=https://yourname--porch-patrol-inference-porch-endpoint.modal.run
 python scripts/watch_and_classify.py
 ```
 

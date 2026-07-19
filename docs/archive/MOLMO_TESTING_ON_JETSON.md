@@ -9,7 +9,7 @@
 - ✅ Cold start: 255.2s (target 250-300s)
 - ✅ Warm start: 60-62s (target 60-90s)
 - ✅ Confidence: 0.85 (target >0.70)
-- ✅ Endpoint: https://brendanworks--molmo-7b-d-api-api.modal.run
+- ✅ Endpoint: https://yourname--molmo-7b-d-api-api.modal.run
 
 ---
 

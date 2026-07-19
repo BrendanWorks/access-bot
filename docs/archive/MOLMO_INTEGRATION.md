@@ -9,7 +9,7 @@ Claude Opus 4.1 is deprecated and only used as fallback if Molmo fails.
 - **Cold start:** 255s (model loading + inference)
 - **Warm start:** 60-62s per image
 - **Confidence:** 0.85 (target >0.70) ✅
-- **Endpoint:** https://brendanworks--molmo-7b-d-api-api.modal.run
+- **Endpoint:** https://yourname--molmo-7b-d-api-api.modal.run
 
 ## Quick Start
 

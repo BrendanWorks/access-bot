@@ -183,7 +183,7 @@ def classify_one(filename: str) -> dict:
         
         # Stage 2: Molmo2-ER - grasp planning with object_type parameter
         print(f"[{filename}] Stage 2: Calling Molmo2-ER for grasp planning...", flush=True)
-        endpoint = os.environ.get("DROPPED_OBJECT_ENDPOINT", "https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run")
+        endpoint = os.environ.get("DROPPED_OBJECT_ENDPOINT", "https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run")
         
         response = requests.post(
             endpoint,
@@ -245,7 +245,7 @@ This rebuilt the inference container with:
 Confirmed the endpoint responds correctly to the new parameter format:
 
 ```bash
-curl -X POST https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run \
+curl -X POST https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run \
   -H "Content-Type: application/json" \
   -d '{
     "image_b64": "<base64>",

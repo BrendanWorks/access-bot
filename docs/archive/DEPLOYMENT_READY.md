@@ -186,13 +186,13 @@
 **Status:** ✅ Both endpoints production-ready on Modal
 
 ### MolmoPoint-8B (Coordinate Extraction)
-- **Endpoint:** https://brendanworks--molmo-point-inference-fastapi-app.modal.run
+- **Endpoint:** https://yourname--molmo-point-inference-fastapi-app.modal.run
 - **Input:** RGB frame + object type
 - **Output:** [x, y] grasp point coordinates (pixel-space)
 - **Latency:** 1.7–2.0s per inference (Modal A100-40GB)
 
 ### Molmo2-ER-4B (Grasp Reasoning)
-- **Endpoint:** https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run
+- **Endpoint:** https://yourname--molmo2-er-grasp-reasoning-fastapi-app.modal.run
 - **Input:** Image + object type + grasp point [x, y]
 - **Output:** Structured reasoning (approach angle, surface type, obstacles, confidence 0–1)
 - **Latency:** 88.0s cold start (78.9s model load + 5.7s inference)

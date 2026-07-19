@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 import os
 
 # Modal endpoint
-ENDPOINT = "https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run"
+ENDPOINT = "https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run"
 
 # Test cases: (image_path, object_name)
 TEST_CASES = [

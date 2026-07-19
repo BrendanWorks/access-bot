@@ -147,7 +147,7 @@ Hard-won progress through several distinct phases:
 ```bash
 cd ~/porch-patrol
 source .venv/bin/activate
-export PORCH_ENDPOINT_URL="https://brendanworks--porch-patrol-inference-porch-endpoint.modal.run"
+export PORCH_ENDPOINT_URL="https://yourname--porch-patrol-inference-porch-endpoint.modal.run"
 nohup uvicorn ui.server:app --host 127.0.0.1 --port 8000 > /tmp/porch-ui.log 2>&1 &
 ```
 

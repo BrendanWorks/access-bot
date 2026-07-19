@@ -305,7 +305,7 @@ robot.close_gripper()
 **Check:**
 ```bash
 # Test Modal endpoint directly
-curl -X POST https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run/dropped_object \
+curl -X POST https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run/dropped_object \
   -H "Content-Type: application/json" \
   -d '{"image_b64":"...","object_type":"bottle"}'
 ```

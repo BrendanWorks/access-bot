@@ -1,7 +1,0 @@
-timestamp,filename,object_type,confidence,grasp_point,approach_angle,location,surface_type,obstacles,reasoning,success,latency_ms,source,grasp_method,vqa_result
-2026-05-25T08:21:02.620548,GameController.jpeg,controller,0.00,"[1844, 3909]",,,unknown,,,No,1273872.1,claude
-2026-05-25T08:25:22.930331,Glasses.jpeg,Glasses,0.00,"[2208, 2473]",,,unknown,," (1) Glasses
-(2) Hardwood floor
-(3) Obstacle: One lens missingStep-by-step routine:
-1. Identify the ",No,260308.0,molmo
-2026-06-04T00:06:41.009685,test_image.jpg,test_bottle,0.85,"[640, 360]",front-on,center,tile,none,Good grasp point detected,Yes,5000.0,test,depth,

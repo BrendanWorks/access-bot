@@ -2,7 +2,7 @@
 
 **Status**: Fully implemented, tested, and ready for Jetson  
 **Last updated**: May 24, 2026  
-**Modal endpoint**: `https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run`
+**Modal endpoint**: `https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run`
 
 ## Summary
 

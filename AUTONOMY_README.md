@@ -59,7 +59,7 @@ Any state → ERROR (sensor/motor failure)
 ### Modal Inference Endpoints (Cloud)
 
 **MolmoPoint Grasp Detection**
-- **URL**: `https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run`
+- **URL**: `https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run`
 - **Method**: POST `/dropped_object`
 - **Timeout**: 120 seconds
 - **Request**:
@@ -81,7 +81,7 @@ Any state → ERROR (sensor/motor failure)
 - **Constraints**: Images up to 5712×4284 pixels (tested on 960×664 recommended for speed)
 
 **Molmo2-ER Grasp Reasoning**
-- **URL**: `https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run`
+- **URL**: `https://yourname--molmo2-er-grasp-reasoning-fastapi-app.modal.run`
 - **Method**: POST `/api/grasp-reason`
 - **Timeout**: 120 seconds
 - **Request**:
@@ -122,7 +122,7 @@ Any state → ERROR (sensor/motor failure)
 When primary inference pipeline is unavailable or fails, the system falls back to one of two alternative vision classifiers to determine object type before proceeding to grasp planning.
 
 **Molmo-7B-D Classifier** (Lightweight on-device fallback)
-- **URL**: `https://brendanworks--molmo-7b-d-api-api.modal.run`
+- **URL**: `https://yourname--molmo-7b-d-api-api.modal.run`
 - **Method**: POST (async job pattern, similar to Molmo2-ER)
 - **Timeout**: 60 seconds
 - **Request**:

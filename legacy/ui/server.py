@@ -311,7 +311,7 @@ def assemble_state() -> dict:
     }
     mode = get_mode()
     if mode == "dropped-objects":
-        endpoint = os.environ.get("DROPPED_OBJECT_ENDPOINT", "https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run")
+        endpoint = os.environ.get("DROPPED_OBJECT_ENDPOINT", "https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run")
     else:
         endpoint = os.environ.get("PORCH_ENDPOINT_URL", "")
     return {"images": items, "stats": stats, "endpoint_url": endpoint, "ts": datetime.now().isoformat()}
@@ -367,7 +367,7 @@ def classify_one(filename: str) -> dict:
 
         # Stage 2: Molmo2-ER - grasp planning with object_type parameter
         print(f"[{filename}] Stage 2: Calling Molmo2-ER for grasp planning...", flush=True)
-        endpoint = os.environ.get("DROPPED_OBJECT_ENDPOINT", "https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run")
+        endpoint = os.environ.get("DROPPED_OBJECT_ENDPOINT", "https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run")
 
         response = requests.post(
             endpoint,

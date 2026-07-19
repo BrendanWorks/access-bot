@@ -11,7 +11,7 @@ Quick test (uses Modal's local entrypoint):
     modal run modal_app/inference.py::main --image-path data/test_images/example.jpg --object-type mug
 
 Test the deployed HTTP endpoint:
-    curl -X POST https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run/ \
+    curl -X POST https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run/ \
       -H "Content-Type: application/json" \
       -d '{"image_b64": "...", "object_type": "mug"}'
 """

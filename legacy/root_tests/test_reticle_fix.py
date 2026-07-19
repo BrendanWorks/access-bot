@@ -90,7 +90,7 @@ def main():
         time.sleep(0.5)
 
     print(f"\n=== Test complete ===")
-    print(f"Check Jetson logs: sshpass -p jetson ssh jetson@{JETSON_IP} 'grep DEPTH /tmp/flask.log | tail -50'")
+    print(f"Check Jetson logs: sshpass -p <jetson-password> ssh jetson@{JETSON_IP} 'grep DEPTH /tmp/flask.log | tail -50'")
 
 if __name__ == "__main__":
     main()
