@@ -160,7 +160,22 @@ DEPTH_MIN_MM = 150
 DEPTH_MAX_MM = 10000
 DEPTH_INVALID = 0  # Depth of 0 = sensor error / out of range
 DEPTH_FALLBACK_MM = 1000  # Fallback distance when depth unavailable
-APPROACH_STANDOFF_MM = 10  # Stop this much short so the claw centers on the object
+# Distance to stop SHORT of the measured object distance. Negative means drive
+# PAST it, which is what the geometry actually calls for: depth is measured from
+# the camera, but the jaws close behind the camera reference point, so stopping
+# short of the measured distance leaves the object on the front edge of the claw.
+#
+# July 25 2026: at +10 the robot twice stopped slightly short — take 1 closed on
+# air, take 2 caught only the front of the bottle and it slipped out during
+# retreat with no servo relaxation. Both takes logged an identical drive (1315mm,
+# 62 ticks), so the deficit is a fixed offset, not placement scatter. Moving the
+# object cannot correct it, since the target distance is derived from the
+# measured distance and the shortfall follows the object.
+#
+# -40 drives 50mm farther than the previous +10. UNVALIDATED: this is a
+# calibration guess sized to the observed miss, not a ruler measurement. If it
+# overshoots and knocks the object over, the true value is between -40 and +10.
+APPROACH_STANDOFF_MM = -40
 
 
 # ============================================================================

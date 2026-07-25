@@ -32,9 +32,33 @@ from .servo_controller import _pixel_x_to_pan_angle, PAN_CENTER_ANGLE
 # 80 was stall force with no gain in grip. 65 is the lowest angle that
 # held on a tug test, plus a margin.
 #
+# LOWERED 65 -> 30 on July 25 2026. The sweep above is superseded, and the
+# relationship it implies is BACKWARDS. Read this before "fixing" the angle up.
+#
+# The sweep measured static grip on a tug test and picked the lowest angle that
+# resisted a pull. But the failure mode is not the bottle pulling free. It is the
+# servo going limp: commanded angle held, nothing sent, and the jaws drift open
+# on their own. Verified with an empty claw — at 65 the servo could not hold an
+# UNLOADED position for five seconds, so no amount of clamping was ever the fix.
+#
+# What actually predicts failure is stall current. A higher command means the
+# servo strains harder against the object, draws more from the shared LM2596 5V
+# rail (Jetson + Astra Pro are on it too), browns out, and releases. Measured
+# the same afternoon:
+#   65  -> released ~10cm into RETREAT; on the bench, drifted open in ~5s
+#   80  -> released at the same ~10cm, i.e. +23% force changed nothing
+#   30  -> held the bottle through ~12m of driving and 8 in-place turns
+# In-place turns counter-rotate the wheels and are the highest-current maneuver
+# available, so that is the strongest case this rail will see.
+#
+# So: if grip fails, go DOWN, not up. The floor is where the jaws stop touching
+# the object at all. The real fix is a separate regulator for the servo with a
+# common ground; until then 30 is the working value. See
+# docs/archive/HANDOFF_07252026_GRIP_CALIBRATION.md.
+#
 # This only sets the autonomy grasp. The UI's manual claw button still
 # goes through the CLOSE alias, which the firmware hardcodes to 180.
-GRASP_CLAW_ANGLE = 65
+GRASP_CLAW_ANGLE = 30
 
 # Rear-left wheel encoder calibration (see bot/m2_motor_controller/.../
 # m2_motor_servo_controller.ino v4.3 and the accessbot_rear_left_encoder memory).
