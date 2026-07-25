@@ -905,6 +905,12 @@ def resume():
 global_sm = None
 global_sm_lock = threading.Lock()
 
+# Guards against a second autonomy run starting while one is in flight.
+# /api/autonomy/start blocks for the whole sequence, so the UI looks dead
+# and invites re-clicking; without this, each click built its own state
+# machine and they fought over the same wheels (July 25 2026).
+autonomy_running = False
+
 # =============================================================================
 # Autonomy Sequence Endpoint
 # =============================================================================
@@ -914,7 +920,19 @@ def start_autonomy():
     """Start autonomous retrieval sequence"""
     print("[START_AUTONOMY] Function entered", flush=True)
     global motor_controller, motor_controller_available, global_sm, global_sm_lock, inference_state
+    global autonomy_running
     print(f"[START_AUTONOMY] motor_controller_available = {motor_controller_available}", flush=True)
+
+    # Atomic check-and-claim: two clicks must not become two state machines.
+    with global_sm_lock:
+        if autonomy_running:
+            print("[START_AUTONOMY] ✗ Rejected: a sequence is already running", flush=True)
+            return jsonify({
+                "status": "busy",
+                "final_state": control_state.status,
+                "message": "A retrieval sequence is already running. Wait for it to finish or hit emergency stop.",
+            }), 409
+        autonomy_running = True
 
     try:
         # Get object_type from inference_state (populated by SEARCH)
@@ -1038,6 +1056,13 @@ def start_autonomy():
             "final_state": "ERROR",
             "message": str(e)
         }), 500
+
+    finally:
+        # Release the claim on every path, including the 500s above, or the
+        # robot stays locked out until Flask restarts.
+        with global_sm_lock:
+            autonomy_running = False
+        print("[START_AUTONOMY] Sequence claim released", flush=True)
 
 # =============================================================================
 # Synchronous Inference Helper for Autonomy State Machine
