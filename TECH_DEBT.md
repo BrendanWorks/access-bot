@@ -14,19 +14,32 @@ robot. If anything here goes wrong, that is the rollback anchor.
 
 ## P0 — Next Jetson session (gates everything else)
 
-### 1. Sync the Jetson and prove nothing broke
-The July 18 cleanup (junk removal, docs reorg, `legacy/` quarantine) was
-done entirely from the Mac. The Jetson has not pulled it.
+### 1. ~~Sync the Jetson and prove nothing broke~~ DONE July 25
+Jetson pulled to `cbd44dd` and beyond. Verified: systemd unit inactive,
+no gen-1 crontab entries, nothing live imports `legacy/`, all live files
+compile, `control_ui.py` boots on the reorganized tree (depth 28fps/0
+errors, RGB on /dev/video0, serial open), and a full SEARCH -> autonomy
+run executed on the floor.
 
-```bash
-git pull
-systemctl status porch-patrol   # MUST be inactive/not-found (unit launches quarantined bot.main)
-crontab -l | grep -E 'bot.main|robot_control|app.py'   # must be empty
-python3 -u control_ui.py        # full smoke test: SEARCH -> autonomy run
-```
+Deleting `legacy/` (the final cleanup phase) is now on the table. See
+`legacy/README.md` for the remaining preconditions.
 
-Only after this passes is deleting `legacy/` (the final cleanup phase) on
-the table. See `legacy/README.md` for the full preconditions.
+### 1a. Flask gives no feedback while a retrieval is running
+`/api/autonomy/start` runs the whole sequence inside the request handler,
+so the POST does not return for the length of the run and the UI looks
+dead. That is what produced the three-machine pileup on July 25: three
+clicks in 28 seconds because nothing on screen acknowledged the first.
+
+Item 18 below is now a guard against the consequence, not a fix for the
+cause. The fix: return 202 immediately and let the run continue in a
+background thread. The polling half already exists -- the UI polls
+`/api/status` and `/api/inference/state`, and the latter already carries
+`autonomy_state` -- so the work is returning early, keeping `control_state`
+updated from the worker, and having the button show in-progress and
+disable itself until the state returns to IDLE or ERROR.
+
+Changes the request contract, so it wants its own session rather than
+being wedged in between robot runs.
 
 ### 2. Grasp-success depth check is unreliable in both directions
 It reported failure on good grasps (triggering retries that used to drop
@@ -36,10 +49,19 @@ the check itself is still bad data driving behavior.
 noise. A camera-based check (object present in claw region of the frame)
 would at least fail in only one direction.
 
-### 3. `log_grasp_result_to_csv()` throws every run
-Unexpected `confidence` kwarg; caught and logged, harmless but noisy.
-Two-line fix, but it is live robot code — fix and verify on the Jetson,
-not blind from the Mac.
+July 25 added a third failure mode: it can decline to answer at all
+(`⚠️ Cannot verify grasp, invalid depth: 137mm`, below `DEPTH_MIN_MM`),
+and the recorded `depth_delta_mm` was 2mm and 1mm on the two attempts.
+At grasp range the object fills the frame, so the reading falls under the
+150mm floor exactly when the check is needed most.
+
+### 3. ~~`log_grasp_result_to_csv()` throws every run~~ DONE July 25
+Worse than the noisy-kwarg it looked like: autonomy passed eight kwargs
+the function never declared, so it raised before writing anything and no
+grasp had ever been logged. Signature now matches the caller, the
+scan-derived fields have columns to land in, and the path is repo-relative
+(`Path.home() / "porch-patrol"` would have broken on the rename in item
+16). Verified live on the Jetson: two rows written on the July 25 run.
 
 ---
 
@@ -86,6 +108,35 @@ refactor of control_ui.py.
 It works and was verified end-to-end on July 18. Do NOT refactor it until
 item 8 provides a safety net and the robot is available for verification.
 Listed here so nobody "cleans it up" casually.
+
+### 18. ~~Nothing stopped two autonomy runs at once~~ DONE July 25
+Each POST to `/api/autonomy/start` built its own `AutonomyStateMachine`
+and they drove the same wheels. Also a safety hole: every start overwrote
+`global_sm`, which emergency stop and the voice handler hold, so E-STOP
+reached only the newest machine while the others kept moving.
+Atomic check-and-claim under `global_sm_lock`, 409 on the second caller,
+released in a `finally`. `/api/inference/retrieve` delegates here and is
+covered. The cause is item 1a; this only bounds the damage.
+
+### 19. ALIGN is a no-op that prints a checkmark
+`bot/autonomy.py` ALIGN logs the target angle, prints
+`✓ Alignment check passed (demo: no IMU available)`, and transitions to
+GRASP without correcting anything. Placement accuracy is entirely on
+whoever set the object down. The checkmark reads like a verification and
+is not one, which is misleading in a log that will be portfolio-facing.
+**Decide:** make it real (wheel-based pan, since there is no pan servo)
+or say plainly in the log that alignment is not corrected.
+
+### 20. The approach angle is degenerate for anything on the floor
+`bot/grasp_executor.py:229` computes `atan2` from image center to the
+grasp point, so it reports where the object sits in the frame rather than
+how the object is oriented. Anything on the floor ahead of the robot is
+below center, which is ~270°, and the July 25 run recorded 269.97° on
+every attempt. That value is then handed to GRASP as a pan target, and
+pan and claw are the same servo.
+**Decide alongside item 19:** either derive a real orientation (Molmo2-ER
+already returns one) or drop the angle from the grasp path instead of
+feeding a constant into the servo.
 
 ---
 
