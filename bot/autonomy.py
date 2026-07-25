@@ -971,7 +971,7 @@ class AutonomyStateMachine:
                     surface_type=getattr(self.scan_result, 'surface_type', None),
                     obstacles=getattr(self.scan_result, 'obstacles', None),
                     reasoning=getattr(self.scan_result, 'reasoning', None),
-                    latency_ms=grasp_result.get('depth_delta_mm'),  # Placeholder
+                    depth_delta_mm=grasp_result.get('depth_delta_mm'),
                     source="autonomy",
                 )
             except Exception as e:

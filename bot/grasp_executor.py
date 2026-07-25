@@ -571,10 +571,39 @@ class GraspExecutor:
 # Logging (preserved for compatibility)
 # ============================================================================
 
+CSV_FIELDNAMES = [
+    "timestamp", "filename", "object_type", "decision", "reason",
+    "grasp_point", "approach_angle", "location", "surface_type",
+    "scene_complexity", "object_stability", "obstacles", "reasoning",
+    "confidence", "go_no_go", "depth_delta_mm", "latency_ms", "source",
+]
+
+
+def _csv_value(explicit, fallback):
+    """Pick the caller's value over the grasp_result one, and unwrap it.
+
+    Molmo2-ER fields arrive as {"value": ..., ...} dicts; the same fields
+    read off scan_result are already scalars.
+    """
+    field = explicit if explicit is not None else fallback
+    if isinstance(field, dict):
+        field = field.get("value", "")
+    return "" if field is None else field
+
+
 def log_grasp_result_to_csv(
     object_type: str,
     grasp_result: dict,
     filename: str = None,
+    confidence=None,
+    grasp_point=None,
+    approach_angle=None,
+    location: str = None,
+    surface_type=None,
+    obstacles=None,
+    reasoning=None,
+    depth_delta_mm=None,
+    latency_ms=None,
     source: str = "autonomy",
 ) -> bool:
     """Log grasp result to demo_results.csv.
@@ -585,19 +614,16 @@ def log_grasp_result_to_csv(
         filename: Original image filename (optional)
         source: Data source identifier (default "autonomy")
 
+    Every other argument is a scan-derived override: autonomy passes what
+    Molmo2-ER reported at SCAN, which is richer than what the grasp result
+    carries. Anything left None falls back to grasp_result.
+
     Returns:
         True if successful, False otherwise
     """
     try:
-        csv_path = Path.home() / "porch-patrol" / "results" / "demo_results.csv"
+        csv_path = Path(__file__).resolve().parent.parent / "results" / "demo_results.csv"
         csv_path.parent.mkdir(parents=True, exist_ok=True)
-
-        fieldnames = [
-            "timestamp", "filename", "object_type", "decision", "reason",
-            "grasp_point", "approach_angle",
-            "scene_complexity", "object_stability", "obstacles", "confidence", "go_no_go",
-            "latency_ms", "source",
-        ]
 
         row = {
             "timestamp": datetime.now().isoformat(),
@@ -605,21 +631,37 @@ def log_grasp_result_to_csv(
             "object_type": object_type,
             "decision": grasp_result.get("decision", ""),
             "reason": grasp_result.get("reason", ""),
-            "grasp_point": grasp_result.get("grasp_point", ""),
-            "approach_angle": grasp_result.get("approach_angle", ""),
-            "scene_complexity": grasp_result.get("scene_complexity", {}).get("value", "") if grasp_result.get("scene_complexity") else "",
-            "object_stability": grasp_result.get("object_stability", {}).get("value", "") if grasp_result.get("object_stability") else "",
-            "obstacles": grasp_result.get("obstacles", {}).get("value", "") if grasp_result.get("obstacles") else "",
-            "confidence": grasp_result.get("confidence", {}).get("value", "") if grasp_result.get("confidence") else "",
-            "go_no_go": grasp_result.get("go_no_go", {}).get("value", "") if grasp_result.get("go_no_go") else "",
-            "latency_ms": grasp_result.get("latency_ms", ""),
+            "grasp_point": _csv_value(grasp_point, grasp_result.get("grasp_point")),
+            "approach_angle": _csv_value(approach_angle, grasp_result.get("approach_angle")),
+            "location": location or "",
+            "surface_type": _csv_value(surface_type, grasp_result.get("surface_type")),
+            "scene_complexity": _csv_value(None, grasp_result.get("scene_complexity")),
+            "object_stability": _csv_value(None, grasp_result.get("object_stability")),
+            "obstacles": _csv_value(obstacles, grasp_result.get("obstacles")),
+            "reasoning": _csv_value(reasoning, grasp_result.get("reasoning")),
+            "confidence": _csv_value(confidence, grasp_result.get("confidence")),
+            "go_no_go": _csv_value(None, grasp_result.get("go_no_go")),
+            "depth_delta_mm": _csv_value(depth_delta_mm, grasp_result.get("depth_delta_mm")),
+            "latency_ms": _csv_value(latency_ms, grasp_result.get("latency_ms")),
             "source": source,
         }
+
+        # An older file with the pre-July-25 header would silently misalign
+        # every appended row, so retire it and start a clean one.
+        if csv_path.exists() and csv_path.stat().st_size > 0:
+            with csv_path.open(newline="") as f:
+                existing_header = next(csv.reader(f), [])
+            if existing_header != CSV_FIELDNAMES:
+                retired = csv_path.with_name(
+                    f"demo_results.{datetime.now():%Y%m%d_%H%M%S}.csv"
+                )
+                csv_path.rename(retired)
+                print(f"[grasp-csv] Header changed; retired old log to {retired.name}", flush=True)
 
         file_exists = csv_path.exists()
 
         with csv_path.open("a", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAMES)
 
             if not file_exists or csv_path.stat().st_size == 0:
                 writer.writeheader()
