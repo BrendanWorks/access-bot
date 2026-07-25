@@ -129,7 +129,18 @@ PAN_MAX_ATTEMPTS = 8
 PAN_CENTER_TOLERANCE_PX = 50  # ± pixels from frame center to count as "centered"
 
 GRASP_SUCCESS_THRESHOLD_MM = 50  # Depth increase > this = success
-GRASP_RETRY_ATTEMPTS = 1  # Retry once if first grasp fails
+GRASP_RETRY_ATTEMPTS = 1  # Retry once if the grasp EXECUTION fails (serial
+                          # error, exception). Not used for the depth check --
+                          # see GRASP_RETRY_ON_DEPTH_CHECK.
+
+# Whether a failed depth verification should re-run the grasp. Off since
+# July 25 2026. The check needs depth to grow by GRASP_SUCCESS_THRESHOLD_MM
+# and measures ~1mm at grasp range, where the object fills the frame, so it
+# reports failure on every run including grasps that visibly worked. The
+# retry's only action is re-sending the same S0:<GRASP_CLAW_ANGLE> the claw
+# is already holding, so it cannot improve a grasp -- it can only disturb
+# one, and on July 25 the bottle came out of a working grip during it.
+GRASP_RETRY_ON_DEPTH_CHECK = False
 
 RETREAT_DISTANCE_CM = 20  # Back up this far after grasping
 
@@ -945,18 +956,23 @@ class AutonomyStateMachine:
                     f"{self.depth_at_approach:.0f}mm → {reading2.depth_center_mm:.0f}mm"
                 )
             else:
-                # Object may not have been lifted
-                self._grasp_attempts += 1
-                if self._grasp_attempts < GRASP_RETRY_ATTEMPTS + 1:
-                    self._log(
-                        f"⚠️  Grasp may have failed. Depth: "
-                        f"{self.depth_at_approach:.0f}mm → {reading2.depth_center_mm:.0f}mm "
-                        f"(method: {grasp_result['method']})"
-                    )
-                    self._log(f"↻ Retrying grasp (attempt {self._grasp_attempts + 1})")
-                    return  # Stay in GRASP state, will retry on next step()
-                else:
-                    self._log(f"⚠️  Grasp may have failed after {self._grasp_attempts} attempts, proceeding to retreat")
+                # The check cannot see a lifted object at this range, so this
+                # branch is the normal path, not an exception. Say so plainly
+                # rather than implying a verdict the sensor did not earn.
+                self._log(
+                    f"◦ Grasp not confirmed by depth (expected >"
+                    f"{GRASP_SUCCESS_THRESHOLD_MM}mm, got "
+                    f"{grasp_result['depth_delta_mm']:.1f}mm). The check is "
+                    f"unreliable at grasp range; keeping the grip."
+                )
+
+                if GRASP_RETRY_ON_DEPTH_CHECK:
+                    self._grasp_attempts += 1
+                    if self._grasp_attempts < GRASP_RETRY_ATTEMPTS + 1:
+                        self._log(f"↻ Retrying grasp (attempt {self._grasp_attempts + 1})")
+                        return  # Stay in GRASP state, will retry on next step()
+                    else:
+                        self._log(f"⚠️  Grasp may have failed after {self._grasp_attempts} attempts, proceeding to retreat")
 
             # Log result to CSV
             try:
