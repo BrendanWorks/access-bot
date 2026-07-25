@@ -27,8 +27,14 @@ from .config import CONFIG
 from .servo_controller import _pixel_x_to_pan_angle, PAN_CENTER_ANGLE
 
 # Claw hold angle for grasping (0=open, 90=neutral, 180=full close).
-# Below 180 so the servo grips without stalling against the object.
-GRASP_CLAW_ANGLE = 180
+# Calibrated on the bottle July 25 2026 by sweeping 60/80/100/120/140/160
+# with the grippy jaw wrap fitted: it holds from 60, and everything above
+# 80 was stall force with no gain in grip. 65 is the lowest angle that
+# held on a tug test, plus a margin.
+#
+# This only sets the autonomy grasp. The UI's manual claw button still
+# goes through the CLOSE alias, which the firmware hardcodes to 180.
+GRASP_CLAW_ANGLE = 65
 
 # Rear-left wheel encoder calibration (see bot/m2_motor_controller/.../
 # m2_motor_servo_controller.ino v4.3 and the accessbot_rear_left_encoder memory).
