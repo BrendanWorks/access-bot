@@ -186,6 +186,11 @@ nothing, which separates stall current from thermal.
 
 ## Where to pick up
 
+> **SUPERSEDED — read the addendum at the end of this file first.** The
+> afternoon session of the same day ran the claw-65 experiment described
+> below and then overturned most of the conclusions above, including the
+> claim that no code change can improve the grip. The grip works now.
+
 The user was about to run with `GRASP_CLAW_ANGLE = 65` and had been offered,
 but had not accepted, a standoff bump from 10mm to 60mm to stop the 5cm
 overshoot knocking the bottle over. **That run has not happened yet.** In the
@@ -205,3 +210,133 @@ Preserved logs on the Jetson, oldest first: `/tmp/cui_run_3way.log` (the
 three-machine pileup), `/tmp/cui_run_grasp_retry.log` (retry drops the
 bottle), `/tmp/cui_run_claw180.log` (two clean runs at claw 180, both
 overshooting ~5cm), `/tmp/cui_run.log` (current).
+
+---
+---
+
+# ADDENDUM — July 25 2026, afternoon: the grip is solved
+
+**A full autonomous retrieval was filmed.** Detect, approach, grasp, retreat,
+bottle still in the jaws at the end. The fix is one constant, and it goes in
+the opposite direction from everything above.
+
+## The working configuration
+
+```
+bot/robot_controller.py:  GRASP_CLAW_ANGLE    =  30   (was 65, then 80)
+bot/autonomy.py:          APPROACH_STANDOFF_MM = -40   (was 10)
+```
+
+Do not "improve" either number upward without reading the rest of this.
+
+## The finding: lower is better, because the enemy is stall current
+
+The morning's calibration sweep asked "what is the lowest angle that resists a
+tug?" and answered 65. That was the wrong question. The bottle was never being
+pulled free. **The servo was going limp**, and how hard it clamps is what
+determines whether it goes limp.
+
+A higher command means the servo strains harder against the object, draws more
+from the shared LM2596 5V rail, browns out, and releases. So clamping harder
+makes the grip *worse*. The whole day up to this point was spent walking the
+wrong way.
+
+## How that was established
+
+Six autonomy takes and a bench sequence:
+
+| # | Claw | Standoff | Result |
+|---|------|----------|--------|
+| 1 | 65 | +10 | Closed on air. Misaligned; distance about right. |
+| 2 | 65 | +10 | Caught the front edge only, slipped out during retreat. Operator saw **no relaxation** — a genuine mechanical slip. |
+| 3 | 65 | -40 | Alignment and distance called "essentially perfect." Got a proper grip, then **relaxed ~10cm into retreat**. |
+| 4 | 80 | -40 | Released at the same ~10cm. **+23% clamping force changed nothing.** |
+| 5 | 30 | -40 | Bottle was misplaced on the floor, so it was hand-fed to the claw. **Brought it home.** |
+| 6 | 30 | -40 | Clean end-to-end autonomous run. **Filmed.** |
+
+Take 3 is what killed the geometry explanation: a good grip, good approach, and
+it still let go. Take 4 killed the clamping-force explanation.
+
+Then the bench work, all via `POST /api/command/servo` with an explicit angle,
+which is far better than running full sequences:
+
+- **`S0:65` on the bottle, motors idle → released almost immediately.** The log
+  shows the single servo POST and nothing after it. Software exonerated under
+  controlled conditions rather than by inference.
+- **`S0:65` on an EMPTY claw → drifted open in about 5 seconds.** This is the
+  one that matters. With no load at all it cannot hold a commanded position, so
+  no clamping strategy was ever going to work. Every grasp today was doomed
+  before it started.
+- **Sweep on an empty claw, 20/45/65/90/120 → only 20 held.** Everything that
+  required the servo to do work drifted. That is a torque signature, not a worn
+  feedback pot, which would fail at scattered angles instead.
+- **Bottle at `S0:30` → held 60s idle, then 1m forward and back, then 8 in-place
+  turns and 6 more laps, roughly 12m total.** In-place turns counter-rotate the
+  wheels and are the highest-current maneuver available, so that is the hardest
+  case this rail will see.
+
+## What this corrects in the document above
+
+- **"No amount of code will resolve it" is wrong.** The rail is still the root
+  cause and a separate regulator with a common ground is still the proper fix.
+  But stall current is a software-controllable input to it, and lowering it
+  works. There is a usable robot today.
+- **The standoff sign was backwards.** The text above proposes 10mm → 60mm to
+  stop *earlier* and stop the "5cm overshoot." The robot was stopping *short*:
+  take 1 closed on air, take 2 caught the front edge. Driving 50mm farther
+  produced two clean grasps. Both takes at +10 logged an identical 1315mm / 62
+  ticks, so the deficit is a fixed drive offset, not placement scatter. Moving
+  the object cannot correct it, because the target distance is derived from the
+  measured distance and the shortfall follows the object.
+- **The depth check is probably not salvageable by unit conversion.** The
+  verification pixel read 176 at SCAN, 179 at ALIGN, 180 at GRASP while the
+  robot drove 1315mm toward the target. If it were tracking the object it would
+  have collapsed toward zero. It is watching background roughly 1.43m out, so
+  the before/after comparison is taken against the wrong surface. Units are a
+  real bug; this is a second, independent one that scaling does not fix.
+- **TECH_DEBT item 6 (stillness gate) is misdiagnosed.** It is not a threshold
+  problem. Take 6 logged `motion=3.11` and `motion=3.02`, both *below* the 5.0
+  threshold, and the gate still reported "Still moving after 15s." The
+  condition is satisfied and not accepted, so it is a comparison or counter bug.
+  Costs 15 seconds of stalled servo on every run.
+
+## Also observed
+
+- **MolmoPoint detection is flaky**: 4 misses today on a plainly visible,
+  upright bottle. `"pill bottle"` succeeded where `"bottle"` failed every time,
+  so the object label matters more than expected. Fetching
+  `GET /api/camera/frame` and looking at it is the fastest way to tell a
+  placement problem from a detection problem, and settled it twice today.
+- **The retry fix from this morning held up live.** Takes 1-6 all logged a
+  single grasp attempt. Take 2 exercised the exact path it was written for:
+  `Depth delta: -1.0mm`, keep the grip, retreat.
+- **The depth wrapper stalls and force-restarts on a ~60s cycle at idle**,
+  dying at almost exactly 1491 frames each time with `queue_size` pinned at 8.
+  A fixed frame count is not thermal and not a brownout; it looks like queue
+  saturation with nothing consuming frames while idle. It bit once mid-run, in
+  take 1's APPROACH, costing 9 seconds before the watchdog recovered. The
+  `depth_stall_resolved` memory from May says this was driven to zero failures
+  in 13,000+ frames, so it has regressed.
+
+## Where to pick up (revised)
+
+1. **The multimeter is still worth doing**, but it is no longer blocking. And
+   there is now a far better trigger for it than "catch a sag mid-retreat":
+   `S0:65` on an empty claw fails within 5 seconds, on demand, repeatably, with
+   no bottle and no driving. Probe the 5V rail and fire that.
+2. **The stillness gate logic bug.** 15 seconds per run, and the servo is
+   stalled for all of it, which is exactly the condition implicated in the grip
+   failures.
+3. **TECH_DEBT item 1a**, the non-blocking retrieve endpoint. Still the user's
+   own stated near-future item, and the polling half already exists.
+4. **ALIGN corrects nothing** (item 19). Deferred deliberately today: the user's
+   call was to solve grasp and retreat first. Now that those work, this is next
+   for reliability. Note that pan and the gripper are the same servo, so lateral
+   correction cannot use pan; it has to turn the base.
+
+Logs preserved on the Jetson for this session:
+`/tmp/cui_run_claw65_takes12.log` (takes 1-2),
+`/tmp/cui_run_claw65_take3.log` (take 3, the perfect-approach relax),
+`/tmp/cui_run_claw80_take4_and_bench.log` (take 4 plus the whole bench
+sequence: the idle release, the empty-claw drift, the angle sweep, and the
+12m drive at 30), `/tmp/cui_run.log` (takes 5 and 6).
