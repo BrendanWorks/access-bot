@@ -4,7 +4,7 @@
 
 A robot that finds dropped objects and picks them up. It costs less than $1,000 to build. It uses AI2's Molmo models. It works.
 
-**Status (July 2026):** full autonomous retrieve-and-return verified on hardware. The robot searches for a named object, drives to it, grasps it, carries it back to where it started, and sets it down, recording POV video with live state overlays along the way.
+**Status (Q4 2026):** full autonomous retrieve-and-return verified on hardware. The robot searches for a named object, drives to it, grasps it, carries it back to where it started, and sets it down, recording POV video with live state overlays along the way.
 
 ## The Problem
 
