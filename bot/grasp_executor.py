@@ -345,6 +345,15 @@ def extract_vqa_response(reasoning: str) -> Tuple[str, str]:
     # Normalize first_token: strip punctuation and lowercase for consistent gate comparisons
     first_token = first_token.strip(string.punctuation).lower()
 
+    # The confidence question answers in two words ("Very Low", "Very High").
+    # Keep both, or "Very Low" collapses to "very" and slips past the gate.
+    if first_token == "very" and rationale:
+        rest = rationale.split(None, 1)
+        second = rest[0].strip(string.punctuation).lower()
+        if second in ("low", "high"):
+            first_token = f"very {second}"
+            rationale = rest[1].strip() if len(rest) > 1 else ""
+
     return first_token, rationale
 
 
@@ -503,8 +512,17 @@ class GraspExecutor:
 
         print(f"[grasp] Decision tree...", flush=True)
 
+        # If no question got an answer (Molmo2-ER down, auth rejected, every
+        # poll timed out), every check below sees "" and the tree used to fall
+        # through to GO. Report it as NO_GO instead.
+        answered = [r for r in vqa_results.values() if r.get("value")]
         obstacles_value = vqa_results.get(3, {}).get("value", "")
-        if obstacles_value == "yes":
+        if not answered:
+            decision = "NO_GO"
+            reason = "molmo2er_unavailable"
+            print(f"[grasp] Decision: NO_GO (molmo2er_unavailable: no VQA answers)", flush=True)
+
+        elif obstacles_value == "yes":
             decision = "NO_GO"
             reason = "path_blocked"
             print(f"[grasp] Decision: NO_GO (path_blocked)", flush=True)

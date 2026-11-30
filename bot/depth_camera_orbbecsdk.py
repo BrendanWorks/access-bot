@@ -200,7 +200,7 @@ class DepthCamera:
                                 break
 
                         if not sync_found:
-                            logger.error(f"❌ Could not resynchronize after {search_limit} bytes")
+                            logger.error(f"❌ Could not resynchronize after {SEARCH_LIMIT} bytes")
                             break
                         # Continue to header reading with synchronized marker_bytes
                     else:

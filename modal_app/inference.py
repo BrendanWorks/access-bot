@@ -158,7 +158,7 @@ class PorchVision:
 
             # Decode to see actual tokens
             try:
-                sample_text = processor.decode(generated_tokens[0])
+                sample_text = self.processor.decode(generated_tokens[0])
                 print(f"[MolmoPoint] Decoded sample (first 100 chars): {sample_text[:100]}")
             except Exception as e:
                 print(f"[MolmoPoint] Decode failed: {e}")

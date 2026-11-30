@@ -71,8 +71,9 @@ of November 30 2026, from the code:
   `modal_app/inference.py`.
 - `molmo2-er-grasp-reasoning-v2`: LIVE. Molmo2-ER, every VQA call from
   `bot/grasp_executor.py`. Source: `modal_app/molmo2_er.py`.
-- `molmo2-er-grasp-reasoning` (v1): only the startup warm-up in
-  `control_ui.py:341` calls it. Source not in repo. TECH_DEBT.md item 4.
+- `molmo2-er-grasp-reasoning` (v1): nothing calls it on branch
+  `claude/public-prep` (the warm-up moved to v2). Source not in repo.
+  Stop it once that branch is verified on the robot. TECH_DEBT.md item 4.
 - `molmo-7b-d-api`: Molmo-7B-D, NOT MolmoPoint. No live code path calls
   it. Source: `backend/molmo_7b_d_final.py`. TECH_DEBT.md item 21.
 
@@ -83,9 +84,10 @@ robot. Never stop the two LIVE apps.
 
 See the `jetson_connection` memory for current IP and SSH details. They
 are deliberately not in this repo (`docs/guides/` has none; old addresses
-in `docs/archive/` are stale and due to be scrubbed). The IP has changed
+in `docs/archive/` were replaced with `<jetson-ip>`). The IP has changed
 over time, so ping before assuming. Run Flask with
-`python3 -u`. No curl on the Jetson. `pkill` self-matches over SSH.
+`python3 -u`. Modal URLs and the proxy token come from `.env` (see
+`.env.example`, loaded by `bot/endpoints.py`). No curl on the Jetson. `pkill` self-matches over SSH.
 
 ## Rules for changes
 

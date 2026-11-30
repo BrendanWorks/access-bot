@@ -330,11 +330,20 @@ def warm_up_molmo2er():
     """Pre-load Molmo2-ER model on GPU to avoid cold-start delay on first inference."""
     import requests
 
-    if not test_images or not current_test_image:
-        print("⚠ Molmo2-ER warm-up skipped: no test images available")
-        return
-
+    # The test-image folder only exists on the dev Mac, so on the Jetson this
+    # used to skip every time. Fall back to a small grey frame: the point is
+    # to load the model onto a GPU, not to get a useful answer.
     try:
+        if current_test_image:
+            warmup_b64 = current_test_image["base64"]
+        else:
+            import numpy as np
+            ok, jpg = cv2.imencode(".jpg", np.full((240, 320, 3), 128, dtype=np.uint8))
+            if not ok:
+                print("⚠ Molmo2-ER warm-up skipped: could not encode placeholder image")
+                return
+            warmup_b64 = base64.b64encode(jpg.tobytes()).decode("utf-8")
+
         print("[WARM-UP] Starting Molmo2-ER model pre-load...")
         # Warm the same Molmo2-ER app the pipeline calls (v2, via GraspExecutor).
         # This used to hit the v1 app, which left v2 cold for the first real call.
@@ -343,7 +352,7 @@ def warm_up_molmo2er():
             return
         molmo2er_url = MOLMO2ER_ENDPOINT
         payload = {
-            "image_base64": current_test_image["base64"],
+            "image_base64": warmup_b64,
             "prompt": "Describe this scene in one sentence.",
             "object_type": "shoe",
         }

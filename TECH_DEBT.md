@@ -100,10 +100,12 @@ it self-heals, but the underlying cause was never found.
 **Diagnostic already in place:** `bot/depth_test.py` (run on the Jetson)
 prints raw sensor data with no fallbacks.
 
-### 8. Zero test coverage on live code
-`tests/` contains 5 tests — all for the gen-1 doorbell classifier's
-response parser. Nothing covers the autonomy state machine, depth scaling,
-retreat math, or grasp sequencing.
+### 8. Almost no test coverage on live code
+`tests/test_classifier.py` (5 tests) covers the gen-1 doorbell parser.
+`tests/test_grasp_executor.py` (added November 30 2026, 12 tests) covers
+Molmo2-ER answer parsing and the GO/NO_GO tree with fake HTTP. Nothing
+covers the autonomy state machine, depth scaling, retreat math, or grasp
+sequencing.
 **Recommendation:** extract the pure logic (8.0x depth scaling, encoder
 tick -> mm conversion, state-transition decisions) into functions testable
 without hardware, and grow `make test` around them. Do this BEFORE any
@@ -165,13 +167,19 @@ entry points (pass `None`), move `inference_client.py` and
 then `modal app stop molmo-7b-d-api`. Robot run required, since it
 touches `control_ui.py`.
 
-### 22. "Very Low" confidence slips past the gate
+### 22. ~~"Very Low" confidence slips past the gate~~ FIXED on `claude/public-prep`
 `extract_vqa_response()` keeps only the first word, lowercased, so a
 Molmo2-ER answer of "Very Low" becomes `very`. The gate at
 `bot/grasp_executor.py:515` checks for `"low"` or `"very low"`, so
 `very` never matches and a very-low-confidence scan falls through to GO.
 "Very High" also becomes `very`. Low impact while the gate is bypassed
 (autonomy.py SCAN), but fix it before the gate is turned on.
+Fixed November 30 2026: `extract_vqa_response()` keeps "very low" and
+"very high" as two words. Also fixed in the same pass: when no Molmo2-ER
+question gets an answer (service down, auth rejected), the tree used to
+fall through to GO; it now returns NO_GO `molmo2er_unavailable`. Both are
+covered by `tests/test_grasp_executor.py`. Motion is unaffected while the
+gate is bypassed.
 
 ### 23. Depth range constants disagree, and validation runs before scaling
 HARDWARE.md says the Astra Pro range is 150-373mm, `autonomy.py`
