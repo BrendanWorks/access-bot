@@ -18,11 +18,9 @@ import glob
 import subprocess
 from pathlib import Path
 
-# Set Modal endpoints if not already set.
-# DROPPED_OBJECT_ENDPOINT is the MolmoPoint dropped-object endpoint (consumed by
-# DroppedObjectClient via bot/config.py) — NOT the Molmo2-ER grasp-reasoning app.
-if not os.environ.get("DROPPED_OBJECT_ENDPOINT"):
-    os.environ["DROPPED_OBJECT_ENDPOINT"] = "https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run"
+# Modal endpoint URLs and proxy-auth headers come from the environment / .env.
+# Imported first so .env is loaded before bot/config.py reads os.environ.
+from bot.endpoints import MOLMO2ER_ENDPOINT, modal_auth_headers
 
 from flask import Flask, render_template, jsonify, request, Response
 import time
@@ -338,17 +336,23 @@ def warm_up_molmo2er():
 
     try:
         print("[WARM-UP] Starting Molmo2-ER model pre-load...")
-        molmo2er_url = "https://brendanworks--molmo2-er-grasp-reasoning-fastapi-app.modal.run"
+        # Warm the same Molmo2-ER app the pipeline calls (v2, via GraspExecutor).
+        # This used to hit the v1 app, which left v2 cold for the first real call.
+        if not MOLMO2ER_ENDPOINT:
+            print("⚠ Molmo2-ER warm-up skipped: MOLMO2ER_ENDPOINT not set")
+            return
+        molmo2er_url = MOLMO2ER_ENDPOINT
         payload = {
             "image_base64": current_test_image["base64"],
+            "prompt": "Describe this scene in one sentence.",
             "object_type": "shoe",
-            "grasp_point": [320, 240]
         }
 
         # Start job
         job_resp = requests.post(
             f"{molmo2er_url}/api/grasp-reason",
             json=payload,
+            headers=modal_auth_headers(),
             timeout=30
         )
         job_resp.raise_for_status()
@@ -370,6 +374,7 @@ def warm_up_molmo2er():
 
             poll_resp = requests.get(
                 f"{molmo2er_url}/api/grasp-reason/{job_id}",
+                headers=modal_auth_headers(),
                 timeout=10
             )
             poll_resp.raise_for_status()

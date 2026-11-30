@@ -23,8 +23,12 @@ from datetime import datetime
 # Endpoints
 # ============================================================================
 
-MOLMOPOINT_ENDPOINT = "https://brendanworks--porch-patrol-inference-dropped-object-endpoint.modal.run"
-MOLMO2ER_V2_ENDPOINT = "https://brendanworks--molmo2-er-grasp-reasoning-v2-api.modal.run"
+# URLs and proxy-auth headers come from the environment / .env (bot/endpoints.py).
+from bot.endpoints import (
+    MOLMOPOINT_ENDPOINT,
+    MOLMO2ER_ENDPOINT as MOLMO2ER_V2_ENDPOINT,
+    modal_auth_headers,
+)
 
 
 # ============================================================================
@@ -203,6 +207,7 @@ def call_molmopoint(image_b64: str, object_type: str, frame_width: int = 1280, f
         response = requests.post(
             MOLMOPOINT_ENDPOINT,
             json=payload,
+            headers=modal_auth_headers(),
             timeout=60,
         )
         response.raise_for_status()
@@ -281,6 +286,7 @@ def post_vqa_question(image_base64: str, prompt: str, object_type: str) -> dict:
         resp = requests.post(
             f"{MOLMO2ER_V2_ENDPOINT}/api/grasp-reason",
             json=payload,
+            headers=modal_auth_headers(),
             timeout=30,
         )
         resp.raise_for_status()
@@ -304,7 +310,7 @@ def poll_vqa_job(job_id: str, max_wait: int = 300) -> dict:
 
     while time.time() - start < max_wait:
         try:
-            resp = requests.get(poll_url, timeout=10)
+            resp = requests.get(poll_url, headers=modal_auth_headers(), timeout=10)
             resp.raise_for_status()
             data = resp.json()
 

@@ -26,8 +26,11 @@ from modal_app.prompts import APPROACH_ANGLE
 # Endpoints
 # ============================================================================
 
-MOLMOPOINT_ENDPOINT = "https://yourname--porch-patrol-inference-dropped-object-endpoint.modal.run"
-MOLMO2ER_V2_ENDPOINT = "https://yourname--molmo2-er-grasp-reasoning-v2-api.modal.run"
+from bot.endpoints import (
+    MOLMOPOINT_ENDPOINT,
+    MOLMO2ER_ENDPOINT as MOLMO2ER_V2_ENDPOINT,
+    modal_auth_headers,
+)
 
 # ============================================================================
 # Helper Functions
@@ -50,6 +53,7 @@ def call_molmopoint(image_b64: str, object_type: str) -> tuple[bool, float, floa
         response = requests.post(
             MOLMOPOINT_ENDPOINT,
             json=payload,
+            headers=modal_auth_headers(),
             timeout=60,
         )
         response.raise_for_status()
@@ -79,6 +83,7 @@ def post_q4(image_base64: str, prompt: str, object_type: str) -> dict:
         resp = requests.post(
             f"{MOLMO2ER_V2_ENDPOINT}/api/grasp-reason",
             json=payload,
+            headers=modal_auth_headers(),
             timeout=30,
         )
         resp.raise_for_status()
@@ -94,7 +99,7 @@ def poll_q4(job_id: str, max_wait: int = 300) -> dict:
 
     while time.time() - start < max_wait:
         try:
-            resp = requests.get(poll_url, timeout=10)
+            resp = requests.get(poll_url, headers=modal_auth_headers(), timeout=10)
             resp.raise_for_status()
             data = resp.json()
 

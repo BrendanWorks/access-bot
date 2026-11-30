@@ -88,7 +88,13 @@ modal deploy modal_app/molmo2_er.py
 
 `modal_app/inference.py` deploys the app `porch-patrol-inference` (MolmoPoint, on an A100-40GB). `modal_app/molmo2_er.py` deploys `molmo2-er-grasp-reasoning-v2` (Molmo2-ER, on an A100). Both scale to zero when idle, so the first call after a quiet period waits for a cold start.
 
-The endpoint URLs are currently hardcoded for the author's Modal account. To use your own deployment, change them in `bot/grasp_executor.py` (`MOLMOPOINT_ENDPOINT`, `MOLMO2ER_V2_ENDPOINT`) and in `control_ui.py` (the `DROPPED_OBJECT_ENDPOINT` default and the Molmo2-ER warm-up URL). The endpoints have no authentication.
+Both apps require Modal proxy auth (`requires_proxy_auth=True`), so a request without a valid proxy token is rejected before it reaches a GPU. Create a proxy token for the robot:
+
+```bash
+modal workspace proxy-tokens create
+```
+
+The robot reads the endpoint URLs and the token from `.env` in the repo root. Copy `.env.example` to `.env` on the Jetson and fill in `DROPPED_OBJECT_ENDPOINT`, `MOLMO2ER_ENDPOINT`, `MODAL_PROXY_KEY` and `MODAL_PROXY_SECRET`. `bot/endpoints.py` loads it.
 
 ### 2. Flash the Arduino firmware
 
@@ -152,7 +158,6 @@ This runs `tests/`, which currently covers only a parser from an earlier version
 - A separate regulator for the servo, then re-test grip.
 - Gate motion on the Molmo2-ER decision once the clear-floor false positive is fixed.
 - Make `/api/autonomy/start` return immediately and run in the background.
-- Move endpoint URLs to `.env` and add authentication to the Modal endpoints.
 - Validate PAN_CENTER so off-center objects can be picked up.
 
 See [TECH_DEBT.md](TECH_DEBT.md) for the full list and [MAP.md](MAP.md) for which code is live and which is in `legacy/`.

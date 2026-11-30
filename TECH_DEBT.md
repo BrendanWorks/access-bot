@@ -71,30 +71,21 @@ scan-derived fields have columns to land in, and the path is repo-relative
 ## P1 — Code debt in the live system
 
 ### 4. Two Molmo2-ER Modal apps are deployed, but only v2 does real work
-- `control_ui.py:341` hardcodes the **v1** URL (`molmo2-er-grasp-reasoning`),
-  and the only thing that uses it is the startup warm-up
-  (`warm_up_molmo2er()`).
-- `bot/grasp_executor.py:27` hardcodes the **v2** URL (`...-v2`). Every
-  real Molmo2-ER call goes here, from both autonomy and the UI's manual
-  SEARCH (`_run_inference_pipeline()` builds a `GraspExecutor`).
+Every real Molmo2-ER call goes to v2 (`molmo2-er-grasp-reasoning-v2`), from
+both autonomy and the UI's manual SEARCH. Until November 30 2026 the
+startup warm-up in `control_ui.py` hit v1 instead, so v2 stayed cold for
+the first real call. Branch `claude/public-prep` points the warm-up at v2
+(`MOLMO2ER_ENDPOINT`). v1's source is not in this repo, so it cannot be
+given auth.
+**Remaining:** after a robot run on that branch shows the warm-up
+completing against v2, `modal app stop molmo2-er-grasp-reasoning`.
 
-Corrected November 30 2026: an earlier version of this item said the
-manual SEARCH path goes through v1. It does not. The practical effect is
-that the warm-up loads Molmo2-ER on v1's container while the first real
-call still cold-starts v2. v1's source is also not in this repo.
-**Recommendation:** point the warm-up at v2's `/api/grasp-reason`, verify
-on the robot that the first SEARCH after boot is faster, then
-`modal app stop molmo2-er-grasp-reasoning`.
-
-### 5. Hardcoded Modal URLs
-Four places, not two: `control_ui.py:25` (the `DROPPED_OBJECT_ENDPOINT`
-default, which is the MolmoPoint URL), `control_ui.py:341` (v1 warm-up),
-and `bot/grasp_executor.py:26-27` (`MOLMOPOINT_ENDPOINT`,
-`MOLMO2ER_V2_ENDPOINT`). `backend/molmo_7b_d_final.py:7` also names the
-account slug in a docstring. `GraspExecutor` ignores `.env` entirely, so
-setting `DROPPED_OBJECT_ENDPOINT` does not change where detection goes.
-**Recommendation:** move all of them to `.env` when doing item 4. Same
-testing cost, and rotating endpoints stops requiring code edits.
+### 5. ~~Hardcoded Modal URLs~~ DONE on `claude/public-prep`, needs robot run
+All Modal URLs now come from `.env` via `bot/endpoints.py`
+(`DROPPED_OBJECT_ENDPOINT`, `MOLMO2ER_ENDPOINT`), along with the proxy-auth
+headers (`MODAL_PROXY_KEY`, `MODAL_PROXY_SECRET`). No account slug remains
+in the working tree. Checked offline with mocked HTTP (correct URLs, auth
+headers on every call). Not yet run on the robot.
 
 ### 6. DROP stillness gate has a long timeout tail
 The camera-based stillness check times out at 15s when people or pets move
@@ -265,32 +256,35 @@ The plan is to make this repo public as a portfolio piece once grip
 reliability is solved and there's golden-run video to lead the README.
 The July 18 scrub masked the Modal account slug and most Jetson
 credentials in docs and legacy code, but **git history still contains
-every secret and the repo's endpoints have no auth**.
+every secret**. The endpoints get auth on `claude/public-prep` (step 2).
 
-Found November 30 2026: the scrub missed some files. The working tree
-still has the default Jetson login (`jetson/jetson`) in
-`docs/archive/HANDOFF_06142026_PM.md:9` and as `sshpass -p "jetson"` in
-`docs/archive/HANDOFF_2026-06-10.md:45-62`. Private IPs (10.0.0.193,
-192.168.0.174) appear throughout `docs/archive/`, and three archived docs
-name a person's home as a test location (`HANDOFF_07042026.md`,
-`HANDOFF_06142026_PM.md`, `DEMO_QUICK_REFERENCE.md`). A scan of the full
+Found and fixed November 30 2026: the July 18 scrub missed the default
+Jetson login in two archived handoffs, private Jetson IPs throughout
+`docs/archive/`, and a person's home named as the test location. All are
+now placeholders (`<jetson-password>`, `<jetson-ip>`, "the Lab") in the
+working tree. They remain in git history. A scan of the full
 history (455 commits) found no API keys or tokens and no committed `.env`.
 The password appears about 29 times in history. Also note that the Flask
 UI listens on 0.0.0.0:5002 with no auth, so anyone on the robot's network
-can drive it. Do ALL of the following in one
+can drive it.
+
+Do ALL of the following in one
 session, with Jetson access, immediately before flipping visibility:
 
-1. **Move the hardcoded endpoint URLs to `.env`** in `control_ui.py:25`
-   and `:341`, `bot/grasp_executor.py:26-27`, and
-   `backend/molmo_7b_d_final.py` (items 4-5 above), then verify a full
-   autonomy run on the robot. These three files are the only remaining
-   places the real account slug appears in the working tree — kept there deliberately because editing live robot
-   code blind was riskier than the exposure in a private repo.
-2. **Add auth to the Modal endpoints** (Modal proxy auth or a shared
-   token checked in the endpoint) — the four live apps are listed in
-   MAP.md. Alternatively rename the apps so every historical URL dies.
-   Without this, anyone reading the git history can invoke your A100s.
-3. **Rewrite history**: `git filter-repo --replace-text` mapping the
+1. ~~**Move the hardcoded endpoint URLs to `.env`**~~ Done on
+   `claude/public-prep` (items 4-5 above). Still needs a full autonomy
+   run on the robot.
+2. **Add auth to the Modal endpoints.** Code done on
+   `claude/public-prep`: `requires_proxy_auth=True` on
+   `modal_app/inference.py`, `modal_app/molmo2_er.py` and
+   `backend/molmo_7b_d_final.py`. Still to do: create a proxy token, put it
+   in the Jetson's `.env`, redeploy, then stop v1 (no source, can't be
+   given auth) and `molmo-7b-d-api` (nothing calls it). Until this is
+   deployed, anyone reading the git history can invoke your A100s.
+3. **Rewrite history (optional once 2 and 4 are done)**: with auth on
+   the endpoints and a new Jetson password, the old URLs and password in
+   history are harmless; what's left is private IPs and a first name.
+   If you still want it: `git filter-repo --replace-text` mapping the
    account slug and the old Jetson password to placeholders, plus
    `--strip-blobs-bigger-than 1M` to drop the deleted JPGs/weights
    (~30MB of dead blobs; also shrinks clone size). Force-push, then
@@ -300,9 +294,7 @@ session, with Jetson access, immediately before flipping visibility:
 4. **Change the Jetson SSH password** — the old one is in pre-rewrite
    history forever once cloned by anyone, and it was weak anyway.
 5. **Refresh `AUTONOMY_README.md`** (item 17 below) and `DECISIONS.md`
-   (item 13), and scrub or remove the `docs/archive/` files listed above
-   (credentials, private IPs, the home location) before the history
-   rewrite, so they don't survive into the new history.
+   (item 13). The `docs/archive/` scrub is done (see above).
 6. **Embed the golden-run video** at the top of the README, re-check the
    repo description, then flip visibility.
 

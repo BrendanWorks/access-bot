@@ -21,7 +21,8 @@ python3 -u control_ui.py        # -u matters: unbuffered logs
   autonomy entry points.
 - `bot/` live modules: `autonomy`, `robot_controller`, `motor_controller`,
   `arduino_unified`, `servo_controller`, `grasp_executor`,
-  `inference_client`, `depth_camera`, `depth_camera_orbbecsdk`,
+  `inference_client`, `endpoints` (Modal URLs and proxy-auth headers
+  from `.env`), `depth_camera`, `depth_camera_orbbecsdk`,
   `video_recorder`, `voice_commands`, `config`.
 - `bot/` diagnostics (Jetson-run, keep): `depth_test.py`,
   `diagnose_stop_timing.py`, `encoder_distance_test.py`,

@@ -204,7 +204,7 @@ class PorchVision:
 
 
 @app.function(image=image)
-@modal.fastapi_endpoint(method="POST")
+@modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)
 def dropped_object_endpoint(payload: dict) -> dict:
     """HTTPS endpoint for dropped object grasp planning with MolmoPoint.
     POST {"image_b64": "<base64 jpeg>", "object_type": "<object name>", "prompt": "<optional custom prompt>"}

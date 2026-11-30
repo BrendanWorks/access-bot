@@ -373,7 +373,7 @@ def health():
 # ============================================================================
 
 @app.function(image=image)
-@modal.asgi_app()
+@modal.asgi_app(requires_proxy_auth=True)
 def api():
     """Serve FastAPI app via ASGI."""
     return web_app

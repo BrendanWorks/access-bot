@@ -4,7 +4,7 @@ Molmo-7B-D Vision-Language Model Classifier (AI2-First Architecture)
 Async GPU job pattern with modal.Dict persistent job store.
 
 Deploy: modal deploy backend/molmo_7b_d_final.py
-Endpoint: https://brendanworks--molmo-7b-d-api-api.modal.run
+Endpoint: https://<workspace>--molmo-7b-d-api-api.modal.run
 """
 
 import base64
@@ -301,7 +301,7 @@ def health():
 # ============================================================================
 
 @app.function(image=image)
-@modal.asgi_app()
+@modal.asgi_app(requires_proxy_auth=True)
 def api():
     """Serve FastAPI app via ASGI."""
     return web_app
