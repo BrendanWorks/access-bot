@@ -35,7 +35,7 @@ Inference completes → Results stored in inference_state →
 You can also manually log results via the `/api/log-result` endpoint:
 
 ```bash
-curl -X POST http://192.168.0.174:5000/api/log-result \
+curl -X POST http://<jetson-ip>:5000/api/log-result \
   -H "Content-Type: application/json" \
   -d '{
     "filename": "porch_001.jpg",

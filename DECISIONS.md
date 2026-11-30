@@ -198,9 +198,9 @@ Format: each entry has a date, a one-line decision, the context that forced it, 
 
 ---
 
-## 2026-05-05 — Project Folder: Standalone /Users/brendanworks/porch-patrol/
+## 2026-05-05 — Project Folder: Standalone ~/porch-patrol/
 
-**Decision:** Create a fresh project folder at `/Users/brendanworks/porch-patrol/` separate from the existing `fbi-most-wanted` React project.
+**Decision:** Create a fresh project folder at `~/porch-patrol/` separate from the existing `fbi-most-wanted` React project.
 
 **Context:** Original cwd was `fbi-most-wanted/src` which contains an unrelated React PWA.
 

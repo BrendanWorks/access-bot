@@ -4,7 +4,7 @@
 
 ```bash
 # SSH to Jetson
-ssh jetson@10.0.0.193
+ssh jetson@<jetson-ip>
 
 # Navigate to project
 cd ~/porch-patrol

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Simple deployment script to copy files to Jetson and run diagnostic test
 
-JETSON_IP="10.0.0.193"
+JETSON_IP="<jetson-ip>"
 JETSON_USER="jetson"
 JETSON_PATH="/home/jetson/porch-patrol"
 
@@ -17,11 +17,11 @@ if ! ssh -o ConnectTimeout=5 "${JETSON_USER}@${JETSON_IP}" "exit" 2>/dev/null; t
     echo "❌ Cannot connect to Jetson via SSH."
     echo ""
     echo "Manual deployment steps:"
-    echo "1. SSH to your Jetson: ssh jetson@10.0.0.193"
+    echo "1. SSH to your Jetson: ssh jetson@<jetson-ip>"
     echo "2. Copy this to /home/jetson/porch-patrol/concurrent_capture.py:"
-    echo "   (save from /Users/brendanworks/porch-patrol/concurrent_capture.py)"
+    echo "   (save from ~/porch-patrol/concurrent_capture.py)"
     echo "3. Copy this to /home/jetson/porch-patrol/test_depth_stall_diagnosis.py:"
-    echo "   (save from /Users/brendanworks/porch-patrol/test_depth_stall_diagnosis.py)"
+    echo "   (save from ~/porch-patrol/test_depth_stall_diagnosis.py)"
     echo "4. Run: cd /home/jetson/porch-patrol && python3 test_depth_stall_diagnosis.py ./depth_wrapper 300"
     echo ""
     exit 1
@@ -80,5 +80,5 @@ echo "✓ Diagnostic test complete!"
 echo "Logs saved at: /tmp/depth_diagnosis.log on Jetson"
 echo ""
 echo "To view the results:"
-echo "ssh jetson@10.0.0.193 'tail -100 /tmp/depth_diagnosis.log | grep \"TIMEOUT\\|EOF\\|select()\"'"
+echo "ssh jetson@<jetson-ip> 'tail -100 /tmp/depth_diagnosis.log | grep \"TIMEOUT\\|EOF\\|select()\"'"
 echo ""

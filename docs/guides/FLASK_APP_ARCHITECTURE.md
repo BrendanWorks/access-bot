@@ -4,7 +4,7 @@
 
 The Flask app (`control_ui.py`) is the **real-time web interface** for controlling AccessBot. It streams live camera feeds, captures user input, triggers inference pipelines, and executes robot movements.
 
-**Live on Jetson**: http://10.0.0.193:5002 (after `python3 control_ui.py`)
+**Live on Jetson**: http://<jetson-ip>:5002 (after `python3 control_ui.py`)
 
 ---
 
@@ -42,7 +42,7 @@ The Flask app (`control_ui.py`) is the **real-time web interface** for controlli
 ## File Locations
 
 ```
-/Users/brendanworks/porch-patrol/
+~/porch-patrol/
 ├── control_ui.py                 ← Main Flask app (953 lines)
 ├── templates/
 │   ├── robot_control.html        ← Frontend UI with inline CSS/JS (60KB)
@@ -289,12 +289,12 @@ Set in `~/.bashrc` on Jetson. If not set:
 cd /home/jetson/porch-patrol
 source ~/.bashrc  # Load MOLMO_CLASSIFIER_ENDPOINT
 nohup python3 control_ui.py > /tmp/control_ui.log 2>&1 &
-# Access at http://10.0.0.193:5002
+# Access at http://<jetson-ip>:5002
 ```
 
 ### On Laptop (Development)
 ```bash
-cd /Users/brendanworks/porch-patrol
+cd ~/porch-patrol
 python3 control_ui.py
 # Access at http://localhost:5002
 # Runs in mock mode (no motors, simulated frames)
@@ -323,7 +323,7 @@ source ~/.bashrc && nohup python3 control_ui.py > /tmp/control_ui.log 2>&1 &
 
 ### Test Search Endpoint
 ```bash
-curl -X POST http://10.0.0.193:5002/api/inference/search
+curl -X POST http://<jetson-ip>:5002/api/inference/search
 # Returns: {"status": "success", "object_type": "...", ...} or 
 #          {"status": "failed", "message": "No object detected"}
 ```

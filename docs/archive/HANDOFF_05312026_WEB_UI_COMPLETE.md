@@ -1,12 +1,12 @@
 # AccessBot Web UI Integration Complete - Handoff (May 31, 2026)
 
 ## Session Summary
-Completed full web UI integration with live RGB camera feed, colorized depth visualization, and raw depth data (numbers) display. All systems tested and verified working on Jetson (10.0.0.193:5002).
+Completed full web UI integration with live RGB camera feed, colorized depth visualization, and raw depth data (numbers) display. All systems tested and verified working on Jetson (<jetson-ip>:5002).
 
 ## Current System State: PRODUCTION READY ✅
 
 ### Live on Jetson
-- **Address:** http://10.0.0.193:5002
+- **Address:** http://<jetson-ip>:5002
 - **App:** `control_ui.py` (Python 3, Flask)
 - **Status:** Running and streaming
 
@@ -200,7 +200,7 @@ Completed full web UI integration with live RGB camera feed, colorized depth vis
 
 ```bash
 # SSH to Jetson
-ssh jetson@10.0.0.193
+ssh jetson@<jetson-ip>
 
 # Kill existing process
 killall python3
@@ -219,19 +219,19 @@ tail /tmp/control_ui.log
 
 ## Access
 
-**Browser:** http://10.0.0.193:5002  
+**Browser:** http://<jetson-ip>:5002  
 **From local network:** Works on iPad, desktop, any device  
 **Motor control:** Fully functional  
 **Streaming:** Non-blocking, responsive  
 
 ## Critical Files for Next Session
 
-- `/Users/brendanworks/porch-patrol/control_ui.py` - Main Flask app
-- `/Users/brendanworks/porch-patrol/templates/robot_control.html` - Web UI
-- `/Users/brendanworks/porch-patrol/bot/servo_controller.py` - Grasp coordination (uses computed pan angles)
-- `/Users/brendanworks/porch-patrol/bot/robot_controller.py` - Robot control layer (wires grasp points to servo)
-- `/Users/brendanworks/porch-patrol/CAMERA_INTEGRATION.md` - Architecture documentation
-- `/Users/brendanworks/porch-patrol/docs/V2_ROADMAP.md` - Future development roadmap
+- `~/porch-patrol/control_ui.py` - Main Flask app
+- `~/porch-patrol/templates/robot_control.html` - Web UI
+- `~/porch-patrol/bot/servo_controller.py` - Grasp coordination (uses computed pan angles)
+- `~/porch-patrol/bot/robot_controller.py` - Robot control layer (wires grasp points to servo)
+- `~/porch-patrol/CAMERA_INTEGRATION.md` - Architecture documentation
+- `~/porch-patrol/docs/V2_ROADMAP.md` - Future development roadmap
 
 ## Status: Ready for Demo & Further Integration ✅
 

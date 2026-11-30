@@ -12,7 +12,7 @@ The AccessBot motor control system allows real-time wireless control of the robo
 │  Browser    │
 │ (5002 port) │
 └──────┬──────┘
-       │ WiFi (10.0.0.193)
+       │ WiFi (<jetson-ip>)
        │
 ┌──────▼──────────────────┐
 │  Jetson Orin Nano       │
@@ -132,7 +132,7 @@ You should see:
     ║  Press Ctrl+C to stop                                    ║
     ╚═══════════════════════════════════════════════════════════╝
 
- * Running on http://10.0.0.193:5002
+ * Running on http://<jetson-ip>:5002
 ```
 
 ### 4. Access the Web UI
@@ -140,10 +140,10 @@ You should see:
 From any device on the WiFi network, open:
 
 ```
-http://10.0.0.193:5002
+http://<jetson-ip>:5002
 ```
 
-(Replace 10.0.0.193 with your Jetson's actual IP if different)
+(Replace <jetson-ip> with your Jetson's actual IP if different)
 
 ## Using the Control UI
 
@@ -168,7 +168,7 @@ The web interface has:
 
 ```bash
 # Move forward
-curl -X POST http://10.0.0.193:5002/api/command/move \
+curl -X POST http://<jetson-ip>:5002/api/command/move \
   -H "Content-Type: application/json" \
   -d '{"direction":"forward"}'
 
@@ -223,7 +223,7 @@ Arduino responds with:
 
 3. **Test Serial Communication**:
    ```bash
-   curl -X POST http://10.0.0.193:5002/api/command/move \
+   curl -X POST http://<jetson-ip>:5002/api/command/move \
      -H "Content-Type: application/json" \
      -d '{"direction":"forward"}'
    ```

@@ -19,7 +19,7 @@
   - Command set via serial: play files, control volume, playback modes
 - **Status**: Backlog - awaiting integration planning post-June 4 demo
 - **Priority**: Medium (enhances accessibility, not blocking current demo)
-- **Manual**: `/Users/brendanworks/Downloads/MP3 Voice prompter User Manual V1.0.pdf`
+- **Manual**: `~/Downloads/MP3 Voice prompter User Manual V1.0.pdf`
 
 ---
 

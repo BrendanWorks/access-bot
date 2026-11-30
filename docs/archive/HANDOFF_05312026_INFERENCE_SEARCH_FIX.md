@@ -121,8 +121,8 @@ nohup python3 control_ui.py > /tmp/control_ui.log 2>&1 &
 
 ## Files Modified
 
-- `/Users/brendanworks/porch-patrol/control_ui.py` (3 changes, uploaded to Jetson)
-- `/Users/brendanworks/porch-patrol/BACKLOG.md` (new Pre-Ship UI/UX section added)
+- `~/porch-patrol/control_ui.py` (3 changes, uploaded to Jetson)
+- `~/porch-patrol/BACKLOG.md` (new Pre-Ship UI/UX section added)
 
 ## Deployment Checklist
 

@@ -2,7 +2,7 @@
 
 **Date:** June 4, 2026  
 **Target:** 8/10 successful object pickups  
-**Location:** Will's place  
+**Location:** the Lab  
 **Duration:** ~30 minutes (10 trials × ~2 min setup + 18s execution)
 
 ---
@@ -20,7 +20,7 @@
 ### Software Status
 - [ ] Jetson system time is correct (`timedatectl` on Jetson)
 - [ ] Flask app starts without errors: `python3 control_ui.py`
-- [ ] Web UI accessible: `http://10.0.0.193:5002` (from iPad/laptop)
+- [ ] Web UI accessible: `http://<jetson-ip>:5002` (from iPad/laptop)
 - [ ] Depth camera visible on web UI (colored heatmap)
 - [ ] Motor test passed (wheels spin when commanded)
 
@@ -43,7 +43,7 @@
 
 ```bash
 # SSH into Jetson
-ssh jetson@10.0.0.193
+ssh jetson@<jetson-ip>
 
 # Navigate to repo
 cd ~/porch-patrol
@@ -73,7 +73,7 @@ AccessBot Live Control Interface (Unified)
 
 ### Step 2: Web UI Verification (2 min)
 
-Open browser/iPad to: `http://10.0.0.193:5002`
+Open browser/iPad to: `http://<jetson-ip>:5002`
 
 **Check these:**
 - [ ] Color camera feed visible (top panel)
@@ -413,7 +413,7 @@ STATE_TIMEOUT_SEC = 60.0          # Abort if stuck >60s
 
 **Start demo:**
 ```bash
-ssh jetson@10.0.0.193
+ssh jetson@<jetson-ip>
 cd ~/porch-patrol
 python3 control_ui.py &  # Start Flask
 sleep 3
@@ -422,7 +422,7 @@ python3 run_autonomy.py --trials 10 --log results.json
 
 **Check status:**
 ```bash
-curl http://10.0.0.193:5002/api/state | python3 -m json.tool
+curl http://<jetson-ip>:5002/api/state | python3 -m json.tool
 ```
 
 **View logs:**

@@ -6,7 +6,7 @@
 ## Test It
 
 ```bash
-ssh jetson@10.0.0.193
+ssh jetson@<jetson-ip>
 cd ~/porch-patrol
 
 python3 << 'EOF'

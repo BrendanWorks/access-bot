@@ -650,7 +650,7 @@ export HF_HOME=~/huggingface
 ## References
 
 - NVIDIA Jetson Orin Nano: https://developer.nvidia.com/jetson-orin-nano-developer-kit
-- Jetpack 6.0 Documentation: https://docs.nvidia.com/jetson/jetson-linux/
+- Jetpack 6.0 Documentation: https://docs.nvidia.com/<jetson-user>/<jetson-password>-linux/
 - AutoGPTQ (quantization): https://github.com/AutoGPTQ/AutoGPTQ
 - TensorRT: https://docs.nvidia.com/deeplearning/tensorrt/
 - Molmo Model: https://huggingface.co/allenai/Molmo-7B-D-0924

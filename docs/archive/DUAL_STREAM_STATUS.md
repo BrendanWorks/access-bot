@@ -6,7 +6,7 @@ All code modifications for dual-stream depth+RGB are **complete and verified on 
 
 ### 1. C++ Wrapper (depth_wrapper.cpp) ✅
 - **Status:** Source code modified, ready for compilation
-- **Location:** `/Users/brendanworks/porch-patrol/depth_wrapper.cpp`
+- **Location:** `~/porch-patrol/depth_wrapper.cpp`
 - **Changes:**
   - Line 97: `config->enableVideoStream(OB_STREAM_COLOR);` enables RGB stream
   - Lines 124-127: Captures `colorFrame` from OrbbecSDK
@@ -17,7 +17,7 @@ All code modifications for dual-stream depth+RGB are **complete and verified on 
 
 ### 2. Python Reader (bot/depth_camera_orbbecsdk.py) ✅
 - **Status:** Ready to read dual-stream format from wrapper
-- **Location:** `/Users/brendanworks/porch-patrol/bot/depth_camera_orbbecsdk.py`
+- **Location:** `~/porch-patrol/bot/depth_camera_orbbecsdk.py`
 - **Changes:**
   - Lines 44-50: `RGBFrame` dataclass defined
   - Lines 60-61: Separate queues for depth and RGB
@@ -28,7 +28,7 @@ All code modifications for dual-stream depth+RGB are **complete and verified on 
 
 ### 3. Depth Process Manager (bot/depth_process.py) ✅
 - **Status:** Ready to manage both streams
-- **Location:** `/Users/brendanworks/porch-patrol/bot/depth_process.py`
+- **Location:** `~/porch-patrol/bot/depth_process.py`
 - **Changes:**
   - Lines 28: `depth_camera_worker(depth_queue, rgb_queue)` signature accepts both
   - Lines 93-102: Calls `capture_rgb()` and outputs to `rgb_queue`
@@ -77,7 +77,7 @@ This script:
 **If rebuild script is not yet on Jetson:** Copy from Mac to Jetson:
 ```bash
 # On Mac:
-scp /Users/brendanworks/porch-patrol/rebuild_wrapper_correct.sh jetson@192.168.0.174:~/porch-patrol/
+scp ~/porch-patrol/rebuild_wrapper_correct.sh jetson@<jetson-ip>:~/porch-patrol/
 
 # Or manually create it on Jetson with the content from:
 # https://github.com/your-repo/porch-patrol/blob/main/rebuild_wrapper_correct.sh

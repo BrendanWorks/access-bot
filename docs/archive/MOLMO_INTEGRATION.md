@@ -317,4 +317,4 @@ Added to `bot/config.py`:
 
 - Modal docs: https://modal.com/docs
 - Molmo model: https://huggingface.co/allenai/Molmo-7B-D-0924
-- AccessBot inference pipeline: `/Users/brendanworks/porch-patrol/bot/inference_client.py`
+- AccessBot inference pipeline: `~/porch-patrol/bot/inference_client.py`

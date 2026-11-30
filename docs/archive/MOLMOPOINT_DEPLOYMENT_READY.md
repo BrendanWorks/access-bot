@@ -30,7 +30,7 @@ MolmoPoint is now generating accurate pixel coordinates for object grasping. The
 
 ## Files Changed
 
-### 1. `/Users/brendanworks/porch-patrol/modal_app/inference.py`
+### 1. `~/porch-patrol/modal_app/inference.py`
 
 **Changes**:
 - Line 106: Simplified prompt to `"Point to the [OBJECT_TYPE]."`
@@ -51,7 +51,7 @@ DROPPED_OBJECT_PROMPT = """Point to the [OBJECT_TYPE]."""
 "image_height": img.height,
 ```
 
-### 2. `/Users/brendanworks/porch-patrol/bot/retrieval.py`
+### 2. `~/porch-patrol/bot/retrieval.py`
 
 **Status**: Already compatible, no changes needed
 
@@ -123,7 +123,7 @@ POST /dropped_object_endpoint
 
 ### Phase 1: Verify on Jetson (today)
 ```bash
-ssh jetson@10.0.0.193
+ssh jetson@<jetson-ip>
 
 # Test endpoint
 python3 << 'EOF'
@@ -173,8 +173,8 @@ servo.execute_grasp(result.grasp_point)   # Grip
 
 - HuggingFace: https://huggingface.co/allenai/MolmoPoint-8B
 - Modal: https://modal.com/docs
-- Retrieval pipeline: `/Users/brendanworks/porch-patrol/bot/retrieval.py`
-- Test script: `/Users/brendanworks/porch-patrol/test_molmopoint_e2e.py`
+- Retrieval pipeline: `~/porch-patrol/bot/retrieval.py`
+- Test script: `~/porch-patrol/test_molmopoint_e2e.py`
 
 ## Sign-Off
 

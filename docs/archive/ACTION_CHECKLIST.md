@@ -4,7 +4,7 @@
 
 ### ✅ Web UI Depth Data Integration - COMPLETE
 - **Date:** May 31, 2026
-- **Status:** Live on Jetson (10.0.0.193:5002)
+- **Status:** Live on Jetson (<jetson-ip>:5002)
 - **What was done:**
   - RGB camera feed: Live JPEG polling (100ms) - 640×480
   - Colorized depth visualization: TURBO colormap (100ms) - 160×120
@@ -39,14 +39,14 @@
 - ✅ Python reader has desync detection and recovery
 - ✅ No more misaligned reads
 
-## Deploy on Jetson (10.0.0.193)
+## Deploy on Jetson (<jetson-ip>)
 
 ### Option A: If you can SCP files
 ```bash
 # From Mac:
-scp /Users/brendanworks/porch-patrol/depth_wrapper.cpp jetson@10.0.0.193:~/porch-patrol/
-scp /Users/brendanworks/porch-patrol/rebuild_depth_only.sh jetson@10.0.0.193:~/porch-patrol/
-scp /Users/brendanworks/porch-patrol/test_depth_only_fix.py jetson@10.0.0.193:~/porch-patrol/
+scp ~/porch-patrol/depth_wrapper.cpp jetson@<jetson-ip>:~/porch-patrol/
+scp ~/porch-patrol/rebuild_depth_only.sh jetson@<jetson-ip>:~/porch-patrol/
+scp ~/porch-patrol/test_depth_only_fix.py jetson@<jetson-ip>:~/porch-patrol/
 
 # Then continue with "On Jetson" steps below
 ```
@@ -115,7 +115,7 @@ python3 app.py
 - Do you need to clear old `.pyc` files? (run `find . -name "*.pyc" -delete`)
 
 ### Step 4: Verify in Browser
-Visit: `http://10.0.0.193:5000`
+Visit: `http://<jetson-ip>:5000`
 
 **Should see:**
 - Depth stream video playing

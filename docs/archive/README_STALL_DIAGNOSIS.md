@@ -16,7 +16,7 @@ Added **stage-by-stage diagnostic logging** to identify exactly where the depth 
 
 ### Option A: Auto-Deploy (If SSH key configured)
 ```bash
-cd /Users/brendanworks/porch-patrol
+cd ~/porch-patrol
 ./deploy_and_test.sh
 ```
 This will automatically deploy and run the 5-minute diagnostic test on Jetson.
@@ -24,14 +24,14 @@ This will automatically deploy and run the 5-minute diagnostic test on Jetson.
 ### Option B: Manual Deployment
 1. **SSH to Jetson:**
    ```bash
-   ssh jetson@10.0.0.193
+   ssh jetson@<jetson-ip>
    cd /home/jetson/porch-patrol
    ```
 
 2. **Copy files** (from your local machine, open new terminal):
    ```bash
-   scp /Users/brendanworks/porch-patrol/concurrent_capture.py jetson@10.0.0.193:/home/jetson/porch-patrol/
-   scp /Users/brendanworks/porch-patrol/test_depth_stall_diagnosis.py jetson@10.0.0.193:/home/jetson/porch-patrol/
+   scp ~/porch-patrol/concurrent_capture.py jetson@<jetson-ip>:/home/jetson/porch-patrol/
+   scp ~/porch-patrol/test_depth_stall_diagnosis.py jetson@<jetson-ip>:/home/jetson/porch-patrol/
    ```
 
 3. **Kill existing Flask and run diagnostic:**
@@ -64,7 +64,7 @@ After test runs, check the detailed logs:
 tail -100 /tmp/depth_diagnosis.log | grep "TIMEOUT\|EOF"
 
 # Or from your Mac:
-ssh jetson@10.0.0.193 'tail -100 /tmp/depth_diagnosis.log' | grep "TIMEOUT\|EOF"
+ssh jetson@<jetson-ip> 'tail -100 /tmp/depth_diagnosis.log' | grep "TIMEOUT\|EOF"
 ```
 
 Look for messages like:

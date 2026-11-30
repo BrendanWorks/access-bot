@@ -8,7 +8,7 @@ The dual-stream depth+RGB implementation is 95% complete. All source code is mod
 
 ```bash
 # On Mac:
-scp rebuild_wrapper_correct.sh jetson@192.168.0.174:~/porch-patrol/
+scp rebuild_wrapper_correct.sh jetson@<jetson-ip>:~/porch-patrol/
 ```
 
 Or if you can SSH directly, just run the rebuild script that's already there.
@@ -46,7 +46,7 @@ cd ~/porch-patrol
 python3 app.py
 ```
 
-Visit: `http://192.168.0.174:5000` in browser
+Visit: `http://<jetson-ip>:5000` in browser
 
 ## Verify Everything Works
 
@@ -180,7 +180,7 @@ python3 app.py
 Once Flask is running:
 
 1. **Web UI test:**
-   - Visit http://192.168.0.174:5000
+   - Visit http://<jetson-ip>:5000
    - Click buttons and verify both depth and RGB streams show
 
 2. **Log inspection:**
@@ -201,7 +201,7 @@ Once Flask is running:
 - [ ] Wrapper outputs "Depth X x Y + RGB X x Y" format
 - [ ] verify_dual_stream.sh passes all checks
 - [ ] Flask starts without "Address already in use"
-- [ ] Web UI loads at http://192.168.0.174:5000
+- [ ] Web UI loads at http://<jetson-ip>:5000
 - [ ] No "0x0 resolution" errors
 - [ ] No EBUSY ioctl errors
 - [ ] Frame numbers incrementing in logs

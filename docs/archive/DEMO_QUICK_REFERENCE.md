@@ -1,6 +1,6 @@
 # AccessBot Demo Quick Reference Card
 
-**Print this. Take to Will's place. Reference during hardware testing.**
+**Print this. Take to the Lab. Reference during hardware testing.**
 
 ---
 
@@ -169,5 +169,5 @@ After 8/10+ success achieved:
 ---
 
 **Last Updated**: May 23, 2026  
-**Ready for**: Hardware demo at Will's place (May 27, 2026)  
+**Ready for**: Hardware demo at the Lab (May 27, 2026)  
 **Success Target**: 8/10 successful grasps

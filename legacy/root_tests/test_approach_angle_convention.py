@@ -14,7 +14,7 @@ from pathlib import Path
 from bot.grasp_executor import call_molmopoint, calculate_approach_angle
 
 # Test image folder
-TEST_IMAGE_DIR = Path("/Users/brendanworks/porch-patrol/data/test_images")
+TEST_IMAGE_DIR = Path("~/porch-patrol/data/test_images")
 
 # Test images
 TEST_IMAGES = [

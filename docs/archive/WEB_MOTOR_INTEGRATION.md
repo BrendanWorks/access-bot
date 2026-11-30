@@ -204,7 +204,7 @@ Immediately stops all motors via serial command.
 
 ### Manual Test (Web UI)
 ```bash
-cd /Users/brendanworks/porch-patrol
+cd ~/porch-patrol
 python3 control_ui.py
 # Open http://localhost:5002 in browser
 # Click movement buttons

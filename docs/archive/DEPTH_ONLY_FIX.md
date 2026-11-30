@@ -22,9 +22,9 @@ Removed RGB stream configuration. Wrapper now:
 
 ```bash
 # On Mac:
-scp /Users/brendanworks/porch-patrol/depth_wrapper.cpp jetson@10.0.0.193:~/porch-patrol/
-scp /Users/brendanworks/porch-patrol/rebuild_depth_only.sh jetson@10.0.0.193:~/porch-patrol/
-scp /Users/brendanworks/porch-patrol/test_depth_only_fix.py jetson@10.0.0.193:~/porch-patrol/
+scp ~/porch-patrol/depth_wrapper.cpp jetson@<jetson-ip>:~/porch-patrol/
+scp ~/porch-patrol/rebuild_depth_only.sh jetson@<jetson-ip>:~/porch-patrol/
+scp ~/porch-patrol/test_depth_only_fix.py jetson@<jetson-ip>:~/porch-patrol/
 ```
 
 Or if files are already on Jetson with the new Python reader code, just need to update wrapper source.
@@ -78,7 +78,7 @@ python3 app.py
 
 ### Step 5: Verify in Browser
 
-Visit: `http://10.0.0.193:5000`
+Visit: `http://<jetson-ip>:5000`
 
 You should see:
 - Depth stream working

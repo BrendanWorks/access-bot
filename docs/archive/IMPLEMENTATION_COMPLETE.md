@@ -190,7 +190,7 @@ Documentation/
 
 ### On Laptop (Logic Tests Only)
 ```bash
-cd /Users/brendanworks/porch-patrol
+cd ~/porch-patrol
 python3 scripts/test_autonomy_local.py
 ```
 

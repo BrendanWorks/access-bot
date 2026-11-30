@@ -2,7 +2,7 @@
 
 **Status:** ✅ **BOUNDING BOX VISUALIZATION FIXED** - Full inference pipeline with live video annotation  
 **Hardware:** Jetson Orin Nano + Astra Pro USB depth camera  
-**Web UI:** http://192.168.0.174:5000
+**Web UI:** http://<jetson-ip>:5000
 
 ---
 
@@ -178,7 +178,7 @@ Physical Astra Pro Camera (USB)
 ### Check Bounding Box is Drawing
 ```bash
 # SSH to Jetson
-ssh jetson@192.168.0.174
+ssh jetson@<jetson-ip>
 
 # Pull latest changes
 cd ~/porch-patrol && git pull origin main
@@ -187,7 +187,7 @@ cd ~/porch-patrol && git pull origin main
 bash restart.sh
 
 # Open web UI
-http://192.168.0.174:5000
+http://<jetson-ip>:5000
 
 # Click "Locate Object" - should see green box around detected item
 ```

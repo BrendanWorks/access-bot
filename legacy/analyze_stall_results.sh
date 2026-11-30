@@ -1,7 +1,7 @@
 #!/bin/bash
 # Quick analysis script to interpret diagnostic test results
 
-JETSON_IP="10.0.0.193"
+JETSON_IP="<jetson-ip>"
 JETSON_USER="jetson"
 
 echo "=========================================="
@@ -11,7 +11,7 @@ echo ""
 
 # Get the test summary
 echo "Fetching test results from Jetson..."
-sshpass -p "jetson" ssh -o StrictHostKeyChecking=no ${JETSON_USER}@${JETSON_IP} << 'EOF'
+sshpass -p "<jetson-password>" ssh -o StrictHostKeyChecking=no ${JETSON_USER}@${JETSON_IP} << 'EOF'
 echo "=== TEST SUMMARY ==="
 grep "TEST COMPLETE\|Frames read:\|FPS:\|Errors:\|Subprocess" /tmp/depth_only_diagnosis.log | tail -10
 echo ""

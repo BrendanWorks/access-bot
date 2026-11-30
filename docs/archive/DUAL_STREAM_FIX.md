@@ -162,7 +162,7 @@ Watch for:
 - ✓ "Depth camera process starting"
 - ✓ Frames being captured
 
-Visit: `http://192.168.0.174:5000` in your browser and test the depth stream.
+Visit: `http://<jetson-ip>:5000` in your browser and test the depth stream.
 
 ## Troubleshooting
 

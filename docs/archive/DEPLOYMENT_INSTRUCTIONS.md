@@ -20,8 +20,8 @@ I've added **detailed stage-by-stage logging** to `concurrent_capture.py` to ide
 
 ```bash
 # From your local machine:
-scp /Users/brendanworks/porch-patrol/concurrent_capture.py jetson@10.0.0.193:/home/jetson/porch-patrol/
-scp /Users/brendanworks/porch-patrol/test_depth_stall_diagnosis.py jetson@10.0.0.193:/home/jetson/porch-patrol/
+scp ~/porch-patrol/concurrent_capture.py jetson@<jetson-ip>:/home/jetson/porch-patrol/
+scp ~/porch-patrol/test_depth_stall_diagnosis.py jetson@<jetson-ip>:/home/jetson/porch-patrol/
 ```
 
 ### Option 2: Direct File Edit on Jetson

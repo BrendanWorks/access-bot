@@ -132,7 +132,7 @@ All of these are useful artifacts whether or not we go on to build the robot.
 
 ## Tonight's Tasks (~30 min)
 
-1. `cd /Users/brendanworks/porch-patrol`
+1. `cd ~/porch-patrol`
 2. `python3 -m venv .venv && source .venv/bin/activate`
 3. `pip install -r requirements.txt`
 4. `modal token new`

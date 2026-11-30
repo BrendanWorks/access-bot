@@ -127,7 +127,7 @@ Once the test shows real depth values:
    ```
 
 2. **Check web UI:**
-   - Open http://192.168.0.174:5000
+   - Open http://<jetson-ip>:5000
    - Click "Locate Object"
    - Should show real distance and 3D coordinates
 
@@ -157,7 +157,7 @@ Once the test shows real depth values:
 2. **If successful:**
    ```bash
    python3 app.py
-   # Check web UI at http://192.168.0.174:5000
+   # Check web UI at http://<jetson-ip>:5000
    ```
 
 3. **If issues:**

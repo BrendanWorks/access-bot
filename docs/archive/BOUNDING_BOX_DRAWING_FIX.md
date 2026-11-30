@@ -203,7 +203,7 @@ source venv/bin/activate
 python3 app.py
 
 # Open web UI
-http://192.168.0.174:5000
+http://<jetson-ip>:5000
 
 # Click "Locate Object"
 # Should see green box around detected item

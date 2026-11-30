@@ -61,7 +61,7 @@ Removed cosmetic or hardcoded UI that did not reflect reality:
 
 ## Verification
 
-Backend behavior was verified live against the production Jetson (192.168.0.174):
+Backend behavior was verified live against the production Jetson (<jetson-ip>):
 - Four-step search/reset sequences show clean per-search state with no cross-search bleed.
 - Concurrent searches are rejected with 409.
 - `/api/wifi-ssid` returns the real SSID and signal (`{"ssid":"Arpanet","signal":59}`).

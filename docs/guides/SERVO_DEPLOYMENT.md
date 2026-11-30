@@ -27,7 +27,7 @@ All components have been integrated and verified:
 ### 2. Jetson Setup
 ```bash
 # Make sure .env is configured
-cat /Users/brendanworks/porch-patrol/.env | grep -E "ANTHROPIC|PORCH"
+cat ~/porch-patrol/.env | grep -E "ANTHROPIC|PORCH"
 
 # Verify hardware
 lsusb | grep -E "Jetson|Arduino|Orbbec"
@@ -41,7 +41,7 @@ screen /dev/ttyACM0 9600
 
 ### 3. Start Robot Control App
 ```bash
-cd /Users/brendanworks/porch-patrol
+cd ~/porch-patrol
 source .venv/bin/activate
 python3 robot_control.py
 
@@ -307,7 +307,7 @@ screen /dev/ttyACM0 9600
 
 ```bash
 # Start robot control app
-alias robot='kill $(lsof -t -i:5002) 2>/dev/null; cd /Users/brendanworks/porch-patrol && source .venv/bin/activate && python3 robot_control.py'
+alias robot='kill $(lsof -t -i:5002) 2>/dev/null; cd ~/porch-patrol && source .venv/bin/activate && python3 robot_control.py'
 robot
 
 # Test servo open

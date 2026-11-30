@@ -118,7 +118,7 @@ dedicated Arduino voice-recognition module. The interface should support
 multiple accessibility needs, since voice may work well for some users and
 poorly for others.
 
-## Test Environment / Will's Living Room
+## Test Environment (the Lab)
 
 The drywall laser was helpful for alignment during test runs. A permanent
 alignment laser could improve repeatable testing and target alignment.

@@ -29,6 +29,6 @@ cd ~/porch-patrol
 python3 app.py &
 
 echo "✓ Flask app started (PID: $!)"
-echo "🌐 AccessBot available at http://192.168.0.174:5000"
+echo "🌐 AccessBot available at http://<jetson-ip>:5000"
 echo ""
 echo "Monitor logs with: tail -f ~/.porch-patrol.log"

@@ -151,5 +151,5 @@ Both timeout and network errors trigger:
 ## References
 
 - Project: [AccessBot](https://github.com/BrendanWorks/access-bot)
-- Memory: `/Users/brendanworks/.claude/projects/-Users-brendanworks-porch-patrol/memory/handoff_06022026_molmo2er_verification.md`
+- Memory: `~/.claude/projects/-Users-brendanworks-porch-patrol/memory/handoff_06022026_molmo2er_verification.md`
 - Status: Ready for June 4, 2026 demo (target: 8/10 successful grasps)

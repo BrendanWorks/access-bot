@@ -44,7 +44,7 @@ DEPLOYMENT CHECKLIST
 ==========================================================================
 
 BEFORE JETSON DEPLOYMENT:
-  ☐ Update /Users/brendanworks/porch-patrol/.env with API keys
+  ☐ Update ~/porch-patrol/.env with API keys
   ☐ Verify Orbbec camera USB connections
   ☐ Test Arduino Mega2560 connection via USB
   ☐ Verify servo motor wired to pin D2
@@ -63,7 +63,7 @@ QUICK START
 ==========================================================================
 
 LOCAL TESTING (macOS):
-  cd /Users/brendanworks/porch-patrol
+  cd ~/porch-patrol
   source .venv/bin/activate
   python3 robot_control.py
   # Open http://localhost:5002
@@ -107,7 +107,7 @@ Arduino setup instructions:
   → arduino_servo_firmware/README.md
 
 Architecture overview:
-  → /Users/brendanworks/porch-patrol/.claude/CLAUDE.md
+  → ~/porch-patrol/.claude/CLAUDE.md
 
 ==========================================================================
 TECHNICAL DETAILS

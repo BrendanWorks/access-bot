@@ -37,7 +37,7 @@
 - Accurate for navigation and grasp planning
 
 ### 5. Web UI (Flask)
-- **URL:** http://192.168.0.174:5000
+- **URL:** http://<jetson-ip>:5000
 - **Features:**
   - Live RGB video feed
   - "Locate Object" button triggers inference
@@ -168,7 +168,7 @@ python3 -m bot.test_depth_camera_advanced --discover-api
 ### Run Flask
 ```bash
 python3 app.py
-# Visit http://192.168.0.174:5000
+# Visit http://<jetson-ip>:5000
 ```
 
 ---

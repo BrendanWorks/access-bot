@@ -192,17 +192,17 @@ def camera_feed_generator():
 ### Endpoint Tests (Jetson → Local)
 ```bash
 # Streaming (returns infinite MJPEG stream)
-curl http://10.0.0.193:5002/video_feed > stream.mjpeg
+curl http://<jetson-ip>:5002/video_feed > stream.mjpeg
 
 # Snapshot (returns single JPEG)
-curl http://10.0.0.193:5002/api/camera/frame > frame.jpg
+curl http://<jetson-ip>:5002/api/camera/frame > frame.jpg
 # Result: JPEG image data, 640×480, 99KB ✓
 ```
 
 ### Motor Verification (During Streaming)
 ```bash
 # Motors remain responsive while /video_feed is streaming
-curl -X POST http://10.0.0.193:5002/api/command/move \
+curl -X POST http://<jetson-ip>:5002/api/command/move \
   -H "Content-Type: application/json" \
   -d '{"direction": "forward"}'
 # Result: HTTP 200 OK ✓

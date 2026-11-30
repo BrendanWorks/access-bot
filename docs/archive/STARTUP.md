@@ -54,7 +54,7 @@ http://<jetson-ip>:5000
 
 Example:
 ```
-http://10.0.0.193:5000
+http://<jetson-ip>:5000
 ```
 
 ## Stopping the App

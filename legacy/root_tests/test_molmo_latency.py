@@ -200,8 +200,8 @@ def main():
     print(f"🔥 MOLMO-7B-D LATENCY TESTING")
     print(f"{'='*70}")
 
-    image_mug = "/Users/brendanworks/porch-patrol/data/test_images/Mug.jpg"
-    image_bottle = "/Users/brendanworks/porch-patrol/data/test_images/RX_Bottle.jpg"
+    image_mug = "~/porch-patrol/data/test_images/Mug.jpg"
+    image_bottle = "~/porch-patrol/data/test_images/RX_Bottle.jpg"
 
     results = []
 

@@ -123,8 +123,8 @@ result = retrieve_object(
 
 - Official MolmoPoint docs: https://huggingface.co/allenai/MolmoPoint-8B
 - Modal docs: https://modal.com/docs
-- Current integration: `/Users/brendanworks/porch-patrol/modal_app/inference.py`
-- Retrieval pipeline: `/Users/brendanworks/porch-patrol/bot/retrieval.py`
+- Current integration: `~/porch-patrol/modal_app/inference.py`
+- Retrieval pipeline: `~/porch-patrol/bot/retrieval.py`
 
 ## Production Ready
 

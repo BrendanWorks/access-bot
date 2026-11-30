@@ -6,7 +6,7 @@ floor. The headline is not any of the code: it is that **the servo was
 observed relaxing its grip with no command sent to it**, which moves the
 grip-reliability blocker from software to the power rail.
 
-HEAD at write time: `f0d8e72`. The Jetson at 10.0.0.193 is on the same
+HEAD at write time: `f0d8e72`. The Jetson at <jetson-ip> is on the same
 commit with `control_ui.py` running.
 
 ---

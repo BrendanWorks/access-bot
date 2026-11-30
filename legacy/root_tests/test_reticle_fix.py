@@ -5,7 +5,7 @@ import requests
 import time
 import sys
 
-JETSON_IP = "192.168.0.174"
+JETSON_IP = "<jetson-ip>"
 BASE_URL = f"http://{JETSON_IP}:5002"
 
 def select_test_image(idx):

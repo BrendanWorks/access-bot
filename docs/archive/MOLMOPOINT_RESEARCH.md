@@ -222,8 +222,8 @@ This unblocks the robot integration while leaving MolmoPoint on the backlog.
 - Model Card: https://huggingface.co/allenai/MolmoPoint-8B
 - Official Example: https://huggingface.co/allenai/MolmoPoint-8B (README tab)
 - Modal Docs: https://modal.com/docs
-- Current Modal Code: `/Users/brendanworks/porch-patrol/modal_app/inference.py`
-- Test Images: `/Users/brendanworks/porch-patrol/data/test_images/`
+- Current Modal Code: `~/porch-patrol/modal_app/inference.py`
+- Test Images: `~/porch-patrol/data/test_images/`
 
 ## What Would Solving This Enable
 

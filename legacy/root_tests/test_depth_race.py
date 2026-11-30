@@ -7,7 +7,7 @@ import base64
 from pathlib import Path
 
 BASE_URL = "http://localhost:5002"
-TEST_IMAGE = Path("/Users/brendanworks/porch-patrol/data/test_images/RXUpperCenter.jpeg")
+TEST_IMAGE = Path("~/porch-patrol/data/test_images/RXUpperCenter.jpeg")
 
 def load_image_b64(path):
     with open(path, "rb") as f:

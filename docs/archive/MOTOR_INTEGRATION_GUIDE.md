@@ -52,7 +52,7 @@
 ### Run Full Integration Test
 
 ```bash
-cd /Users/brendanworks/porch-patrol
+cd ~/porch-patrol
 python3 bot/test_motor_controller.py
 ```
 

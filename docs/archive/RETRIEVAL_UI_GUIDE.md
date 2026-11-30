@@ -8,7 +8,7 @@ The Flask web interface now has a **Targeted Retrieval** section that lets you s
 
 ### Step 1: Open the Web UI
 ```
-http://10.0.0.193:5000/
+http://<jetson-ip>:5000/
 ```
 
 ### Step 2: Enter Target Object
@@ -94,7 +94,7 @@ The left panel will show:
 **No object found?**
 - Ensure object is clearly visible in camera feed
 - Try different object name
-- Check that `/api/state` endpoint works (curl http://10.0.0.193:5000/api/state)
+- Check that `/api/state` endpoint works (curl http://<jetson-ip>:5000/api/state)
 
 **Distance showing null?**
 - Depth sensor might not have valid data at that point

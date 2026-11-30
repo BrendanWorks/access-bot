@@ -81,12 +81,12 @@
 4. **Quick endpoint test:**
    ```bash
    # From Jetson or any networked machine:
-   curl http://10.0.0.193:5002/api/state
+   curl http://<jetson-ip>:5002/api/state
    # Should return JSON with inference_state and WiFi info
    ```
 
 5. **Web UI test (from iPad or browser):**
-   - Navigate to: http://10.0.0.193:5002
+   - Navigate to: http://<jetson-ip>:5002
    - Verify layout displays three panels
    - Test motor buttons: Forward/Back/Left/Right/Stop
    - Verify wheels respond
@@ -173,7 +173,7 @@
 ## Success Criteria
 
 ✅ App starts without errors  
-✅ Web UI loads at http://10.0.0.193:5002  
+✅ Web UI loads at http://<jetson-ip>:5002  
 ✅ Motor control buttons respond (wheels turn)  
 ✅ Color camera displays in top panel  
 ✅ Inference data updates in lower left  

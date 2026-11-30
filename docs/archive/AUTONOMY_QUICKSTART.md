@@ -27,7 +27,7 @@ Get the state machine running on Jetson Orin Nano in 5 minutes.
 Verify full state machine logic without hardware:
 
 ```bash
-cd /Users/brendanworks/porch-patrol
+cd ~/porch-patrol
 python3 scripts/test_autonomy_mock.py
 ```
 

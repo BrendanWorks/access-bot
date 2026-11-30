@@ -228,7 +228,7 @@ else:  # dropped-objects mode
 **This was the blocking issue:** The Modal endpoint was never redeployed after code changes.
 
 ```bash
-cd /Users/brendanworks/porch-patrol
+cd ~/porch-patrol
 modal deploy modal_app/inference.py
 ```
 
@@ -394,7 +394,7 @@ Before hardware build (May 23-26):
 ### Local Testing
 ```bash
 # Start UI server
-cd /Users/brendanworks/porch-patrol
+cd ~/porch-patrol
 python3 ui/server.py
 
 # Open browser

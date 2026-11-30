@@ -225,7 +225,7 @@ Main Process (Flask/bot.main)
 ## Files Structure
 
 ```
-/Users/brendanworks/porch-patrol/
+~/porch-patrol/
 ├── .env.example                    # Secrets template
 ├── .gitignore                      # Excludes .env, logs, venv
 ├── DEPLOYMENT.md                   # ✅ Jetson deployment guide

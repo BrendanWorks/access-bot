@@ -5,7 +5,7 @@ import time
 import json
 from datetime import datetime
 
-JETSON_IP = "10.0.0.193"
+JETSON_IP = "<jetson-ip>"
 API_BASE = f"http://{JETSON_IP}:5000"
 
 def test_api():

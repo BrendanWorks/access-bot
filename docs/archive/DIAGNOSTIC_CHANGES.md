@@ -81,7 +81,7 @@ Once we run the test and get logs, we can determine:
 
 ## Deployment
 
-Run from `/Users/brendanworks/porch-patrol/`:
+Run from `~/porch-patrol/`:
 
 ```bash
 # Option 1: Automatic (if SSH key configured)

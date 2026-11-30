@@ -28,7 +28,7 @@ The Modal endpoint now supports a new `dropped_object_endpoint` that analyzes fl
 
 ### Quick Local Test
 ```bash
-cd /Users/brendanworks/porch-patrol
+cd ~/porch-patrol
 
 # Test with porch security (original)
 modal run modal_app/inference.py::main --image-path path/to/image.jpg

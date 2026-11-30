@@ -36,7 +36,7 @@ Jetson binary had old `write_frame()` signature missing `stream_type` parameter.
 - Updated status messages: "✓ Flask ready with live depth camera"
 
 ## Verification
-Tested on Jetson Orin Nano (10.0.0.193):
+Tested on Jetson Orin Nano (<jetson-ip>):
 - ✅ Wrapper streams frames continuously (~30 FPS)
 - ✅ Reader correctly parses frame format with STREAM_TYPE
 - ✅ 300+ frames captured and queued in first 10 seconds
