@@ -1,6 +1,7 @@
 # Repo map — what is live and what is not
 
-Traced by import analysis on July 18 2026. If you change what imports what,
+Traced by import analysis on July 18 2026. Corrected November 30 2026
+against the code (Modal app roles below). If you change what imports what,
 update this file. For what needs doing (prioritized, with verification
 steps), see TECH_DEBT.md.
 
@@ -25,17 +26,34 @@ python3 -u control_ui.py        # -u matters: unbuffered logs
 - `bot/` diagnostics (Jetson-run, keep): `depth_test.py`,
   `diagnose_stop_timing.py`, `encoder_distance_test.py`,
   `isolate_stuck_motor.py`, `probe_turn_pulse.py`.
-- `modal_app/` + `backend/` — Modal deploy sources. Verified against
-  `modal app list` + the robot's .env on July 18 2026, the robot depends
-  on FOUR deployed Modal apps; do not stop any of them:
-  - `porch-patrol-inference` (source `modal_app/inference.py`) — hosts
-    the LIVE dropped-object endpoint. The same app also carries the
-    gen-1 doorbell/theft classifier endpoint (`classifier.py`,
-    `prompts.py`; `tests/test_classifier.py` covers its parser), so the
-    app name looks legacy but is not.
-  - `molmo-7b-d-api` (source `backend/molmo_7b_d_final.py`) — MolmoPoint.
-  - `molmo2-er-grasp-reasoning` — called by control_ui.py (v1 URL).
-  - `molmo2-er-grasp-reasoning-v2` — called by bot/grasp_executor.py.
+- `modal_app/` + `backend/`: Modal deploy sources. Four apps were seen
+  deployed in `modal app list` on July 18 2026. Their roles, corrected
+  against the code on November 30 2026:
+  - `porch-patrol-inference` (source `modal_app/inference.py`): LIVE.
+    This is MolmoPoint (`allenai/MolmoPoint-8B`, A100-40GB), exposed as
+    `dropped_object_endpoint`. Every detection goes through it, via
+    `bot/grasp_executor.py:26`. The current source defines only that one
+    endpoint; `classifier.py` is not imported by it (the gen-1 parser is
+    covered by `tests/test_classifier.py` and nothing else). If the
+    deployed app still serves porch/classifier endpoints, they came from
+    an older deploy. The app name looks legacy but the app is not.
+  - `molmo2-er-grasp-reasoning-v2` (source `modal_app/molmo2_er.py`):
+    LIVE. Molmo2-ER (code loads `allenai/Molmo2-ER-4B`, which Hugging
+    Face now redirects to `allenai/Molmo2-ER`). Called by
+    `bot/grasp_executor.py:27` for every VQA question, from both the
+    autonomy run and the UI's manual SEARCH.
+  - `molmo2-er-grasp-reasoning` (v1): only called by the startup
+    warm-up in `control_ui.py:341`. Its source is NOT in this repo. The
+    warm-up therefore heats v1 while the pipeline uses v2, so it does not
+    shorten the first real call. See TECH_DEBT.md item 4.
+  - `molmo-7b-d-api` (source `backend/molmo_7b_d_final.py`): NOT
+    MolmoPoint, despite what earlier notes said. It serves
+    `allenai/Molmo-7B-D-0924` as a classifier. Its only caller is
+    `DroppedObjectClient.classify_and_grasp()` in
+    `bot/inference_client.py` (via `MOLMO_CLASSIFIER_ENDPOINT`), and no
+    live entry point calls that method. See TECH_DEBT.md item 21.
+  Don't stop any of these until the item that covers it has been checked
+  on the robot.
   The account also carries ~12 other deployed apps from the WCAG/happypdf
   projects plus June 19-23 olmocr/alt-text experiments; those belong to
   other repos and are out of scope here.
@@ -50,8 +68,14 @@ near 60°, the encoder cannot witness a stop, cv2 buffers frames.
 
 ## Not verified either way (left in place, investigate before touching)
 
-- `backend/molmo_7b_d_final.py` — CONFIRMED live deploy source for the
-  `molmo-7b-d-api` Modal app. Do not move or delete.
+- `backend/molmo_7b_d_final.py`: deploy source for the `molmo-7b-d-api`
+  Modal app (Molmo-7B-D, not MolmoPoint). No live code path calls that
+  app (see above). Leave it in place until TECH_DEBT.md item 21 is done.
+- `bot/inference_client.py`: imported live, but only for
+  `DroppedObjectClient`, which `control_ui.py` and `run_autonomy.py`
+  construct and never call. It holds the dead AprilTag, Molmo-7B-D and
+  Claude-fallback pipeline, and its top-level `import anthropic` makes the
+  `anthropic` package a boot dependency. See TECH_DEBT.md item 21.
 - Root shell scripts still present: `deploy_to_jetson.sh`,
   `run_diagnostics.sh`, `test_motor_endpoints.sh` (curls the live motor
   endpoints), plus the depth-wrapper build scripts. Scripts that launched
@@ -71,5 +95,8 @@ near 60°, the encoder cannot witness a stop, cv2 buffers frames.
 ## Docs
 
 - Root: README, HARDWARE, FIRMWARE, AUTONOMY_README, BACKLOG, DECISIONS.
-- `docs/guides/` — timeless how-to references.
+- `docs/guides/`: how-to references. Caution: `JETSON_SETUP.md` and
+  `DEPLOYMENT.md` still describe the gen-1 setup (`~/porch-patrol`,
+  systemd `porch-patrol` unit, `PORCH_ENDPOINT_URL`). The README's setup
+  section is current.
 - `docs/archive/` — session-dated handoffs and status snapshots.

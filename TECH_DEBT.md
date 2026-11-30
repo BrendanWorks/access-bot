@@ -3,6 +3,9 @@
 Written July 18 2026 after a full-repo audit (import tracing, Modal
 deployment verification, dead-code quarantine). Companion to MAP.md, which
 documents what is live. This file is the to-do list; MAP.md is the map.
+Updated November 30 2026 after a README audit against the code (items 4,
+5, 11, 14, 20, the going-public checklist and the grip section changed;
+items 21-23 are new).
 
 Everything below was observed, not guessed. Where a claim needed hardware or
 a deployed service to verify, the verification step is spelled out.
@@ -67,20 +70,31 @@ scan-derived fields have columns to land in, and the path is repo-relative
 
 ## P1 — Code debt in the live system
 
-### 4. Two Molmo2-ER Modal apps are deployed and BOTH are load-bearing
-- `control_ui.py:341` hardcodes the **v1** URL (`molmo2-er-grasp-reasoning`)
-- `bot/grasp_executor.py:27` hardcodes the **v2** URL (`...-v2`)
+### 4. Two Molmo2-ER Modal apps are deployed, but only v2 does real work
+- `control_ui.py:341` hardcodes the **v1** URL (`molmo2-er-grasp-reasoning`),
+  and the only thing that uses it is the startup warm-up
+  (`warm_up_molmo2er()`).
+- `bot/grasp_executor.py:27` hardcodes the **v2** URL (`...-v2`). Every
+  real Molmo2-ER call goes here, from both autonomy and the UI's manual
+  SEARCH (`_run_inference_pipeline()` builds a `GraspExecutor`).
 
-That is two A100-class Modal apps doing one job.
-**Recommendation:** point control_ui at v2, verify a full autonomy run on
-the robot, then `modal app stop molmo2-er-grasp-reasoning`. Do not stop v1
-before the robot verification — the manual SEARCH path goes through it.
+Corrected November 30 2026: an earlier version of this item said the
+manual SEARCH path goes through v1. It does not. The practical effect is
+that the warm-up loads Molmo2-ER on v1's container while the first real
+call still cold-starts v2. v1's source is also not in this repo.
+**Recommendation:** point the warm-up at v2's `/api/grasp-reason`, verify
+on the robot that the first SEARCH after boot is faster, then
+`modal app stop molmo2-er-grasp-reasoning`.
 
 ### 5. Hardcoded Modal URLs
-The two URLs above are baked into source while every other endpoint comes
-from `.env` (`DROPPED_OBJECT_ENDPOINT`, `MOLMO_CLASSIFIER_ENDPOINT`).
-**Recommendation:** move both to `.env` when doing item 4 — same testing
-cost, and rotating endpoints stops requiring code edits.
+Four places, not two: `control_ui.py:25` (the `DROPPED_OBJECT_ENDPOINT`
+default, which is the MolmoPoint URL), `control_ui.py:341` (v1 warm-up),
+and `bot/grasp_executor.py:26-27` (`MOLMOPOINT_ENDPOINT`,
+`MOLMO2ER_V2_ENDPOINT`). `backend/molmo_7b_d_final.py:7` also names the
+account slug in a docstring. `GraspExecutor` ignores `.env` entirely, so
+setting `DROPPED_OBJECT_ENDPOINT` does not change where detection goes.
+**Recommendation:** move all of them to `.env` when doing item 4. Same
+testing cost, and rotating endpoints stops requiring code edits.
 
 ### 6. DROP stillness gate has a long timeout tail
 The camera-based stillness check times out at 15s when people or pets move
@@ -132,11 +146,52 @@ or say plainly in the log that alignment is not corrected.
 grasp point, so it reports where the object sits in the frame rather than
 how the object is oriented. Anything on the floor ahead of the robot is
 below center, which is ~270°, and the July 25 run recorded 269.97° on
-every attempt. That value is then handed to GRASP as a pan target, and
-pan and claw are the same servo.
-**Decide alongside item 19:** either derive a real orientation (Molmo2-ER
-already returns one) or drop the angle from the grasp path instead of
-feeding a constant into the servo.
+every attempt.
+Updated November 30 2026: the angle no longer reaches the servo.
+`RobotController.grasp()` (`bot/robot_controller.py:842+`) only logs
+`approach_angle`, and the pan angle it computes from the grasp x is not
+written (pan and claw are the same servo). So the value is display-only:
+logs, UI and the CSV. Molmo2-ER does not currently supply an orientation
+either; the `APPROACH_ANGLE` prompt exists in `modal_app/prompts.py` but
+is not in `get_vqa_questions()` (the question list skips index 4).
+**Decide alongside item 19:** either derive a real orientation or stop
+labelling the image-plane direction as an "approach angle" in the UI.
+
+### 21. Dead inference pipeline still loaded at boot
+`bot/inference_client.py`'s `DroppedObjectClient` is constructed by
+`control_ui.py:948`, `run_autonomy.py:229` and
+`scripts/run_autonomy_with_video.py:46`, but `classify_and_grasp()` is
+never called. Autonomy uses `inference_callback` (GraspExecutor) instead.
+That method is the only route to the AprilTag stage, the Molmo-7B-D
+classifier (`molmo-7b-d-api`) and the Claude fallback, so none of them run.
+Side effects that remain: the module's top-level `import anthropic` makes
+`anthropic` a boot dependency, the constructor builds an AprilTag detector
+if `pupil_apriltags` is installed, and `autonomy.py` still has AprilTag
+branches in SCAN and an AprilTag TODO in DELIVER.
+**Recommendation:** stop constructing `DroppedObjectClient` in the live
+entry points (pass `None`), move `inference_client.py` and
+`backend/molmo_7b_d_final.py` to `legacy/`, drop the AprilTag branches,
+then `modal app stop molmo-7b-d-api`. Robot run required, since it
+touches `control_ui.py`.
+
+### 22. "Very Low" confidence slips past the gate
+`extract_vqa_response()` keeps only the first word, lowercased, so a
+Molmo2-ER answer of "Very Low" becomes `very`. The gate at
+`bot/grasp_executor.py:515` checks for `"low"` or `"very low"`, so
+`very` never matches and a very-low-confidence scan falls through to GO.
+"Very High" also becomes `very`. Low impact while the gate is bypassed
+(autonomy.py SCAN), but fix it before the gate is turned on.
+
+### 23. Depth range constants disagree, and validation runs before scaling
+HARDWARE.md says the Astra Pro range is 150-373mm, `autonomy.py`
+comments say 250-5000mm and 300-10000mm, `DEPTH_MIN_MM` is 150,
+`APPROACH_TARGET_MM` is 300 (and unused), and the README states a ~300mm
+minimum. Separately, SCAN validates the raw depth sample against
+`DEPTH_MIN_MM`/`DEPTH_MAX_MM` and only then multiplies by 8.0
+(`autonomy.py:654`, and the same pattern at 712 and 774), so the effective scaled window is 1200-80000mm.
+**Recommendation:** confirm the minimum range against Orbbec's datasheet
+for this exact unit, decide whether the 8.0 factor is a unit conversion
+or a calibration, validate after scaling, and make the docs agree.
 
 ---
 
@@ -146,12 +201,18 @@ feeding a constant into the servo.
 Verified nothing live references it; moved to `legacy/ui/`. The live UI is
 Flask `templates/` + `static/`.
 
-### 11. `porch-patrol-inference` carries dead endpoints alongside a live one
-The robot's dropped-object endpoint lives in the same Modal app
-(`modal_app/inference.py`) as the gen-1 doorbell/theft classifier
-endpoints. Slimming it means redeploying a live robot dependency.
-**Recommendation:** low priority; fold into item 4's robot-verification
-session. Never stop this app — see MAP.md for the four live Modal apps.
+### 11. `porch-patrol-inference` may still serve dead endpoints
+Updated November 30 2026: the current `modal_app/inference.py` defines
+only `dropped_object_endpoint` (MolmoPoint). The gen-1 porch endpoint is
+gone from source, and `classifier.py` is not imported by it. If the
+deployed app still answers on a porch URL, it was deployed from older
+source. `scripts/test_inference.py` and `.env.example`'s
+`PORCH_ENDPOINT_URL` still target that porch endpoint, so the script no
+longer tests anything the robot uses.
+**Recommendation:** next time this app is redeployed anyway, check the
+deployed endpoint list, and retire or rewrite `scripts/test_inference.py`
+to call `dropped_object_endpoint` with an `object_type`. Never stop this
+app. It is MolmoPoint.
 
 ### 12. ~12 stale-looking Modal apps from other projects
 June 19-23 experiments visible in `modal app list`: `olmocr`,
@@ -177,11 +238,11 @@ before the repo goes public.
 
 ## P3 — Small stuff
 
-### 14. README overstates the hardware
-The architecture paragraph says alignment is "servo-driven pan/tilt to the
-detected angle." There is no pan servo — pan and claw are ONE servo, and
-panning is done with the wheels (the misconception behind the July 18
-grasp-retry bug). Portfolio-facing accuracy fix.
+### 14. ~~README overstates the hardware~~ DONE November 30
+README rewritten against the code (commit `4df4abb`). It now separates
+what works, what is experimental and what is not built, and marks unknowns
+as TODO (build cost, Jetson install steps, OrbbecSDK version, motor driver
+model, latency, success rate).
 
 ### 15. No systemd unit for the live app
 The old unit (quarantined in `legacy/systemd/`) launched gen-1 `bot.main`.
@@ -202,16 +263,28 @@ resurrect the old one.
 
 The plan is to make this repo public as a portfolio piece once grip
 reliability is solved and there's golden-run video to lead the README.
-The July 18 scrub masked the Modal account slug and Jetson credentials in
-all docs and legacy code, but **git history still contains every secret
-and the repo's endpoints have no auth**. Do ALL of the following in one
+The July 18 scrub masked the Modal account slug and most Jetson
+credentials in docs and legacy code, but **git history still contains
+every secret and the repo's endpoints have no auth**.
+
+Found November 30 2026: the scrub missed some files. The working tree
+still has the default Jetson login (`jetson/jetson`) in
+`docs/archive/HANDOFF_06142026_PM.md:9` and as `sshpass -p "jetson"` in
+`docs/archive/HANDOFF_2026-06-10.md:45-62`. Private IPs (10.0.0.193,
+192.168.0.174) appear throughout `docs/archive/`, and three archived docs
+name a person's home as a test location (`HANDOFF_07042026.md`,
+`HANDOFF_06142026_PM.md`, `DEMO_QUICK_REFERENCE.md`). A scan of the full
+history (455 commits) found no API keys or tokens and no committed `.env`.
+The password appears about 29 times in history. Also note that the Flask
+UI listens on 0.0.0.0:5002 with no auth, so anyone on the robot's network
+can drive it. Do ALL of the following in one
 session, with Jetson access, immediately before flipping visibility:
 
-1. **Move the hardcoded endpoint URLs to `.env`** in `control_ui.py:341`,
-   `bot/grasp_executor.py:27`, and `backend/molmo_7b_d_final.py` (items
-   4-5 above), then verify a full autonomy run on the robot. These three
-   files are the only remaining places the real account slug appears in
-   the working tree — kept there deliberately because editing live robot
+1. **Move the hardcoded endpoint URLs to `.env`** in `control_ui.py:25`
+   and `:341`, `bot/grasp_executor.py:26-27`, and
+   `backend/molmo_7b_d_final.py` (items 4-5 above), then verify a full
+   autonomy run on the robot. These three files are the only remaining
+   places the real account slug appears in the working tree — kept there deliberately because editing live robot
    code blind was riskier than the exposure in a private repo.
 2. **Add auth to the Modal endpoints** (Modal proxy auth or a shared
    token checked in the endpoint) — the four live apps are listed in
@@ -227,8 +300,9 @@ session, with Jetson access, immediately before flipping visibility:
 4. **Change the Jetson SSH password** — the old one is in pre-rewrite
    history forever once cloned by anyone, and it was weak anyway.
 5. **Refresh `AUTONOMY_README.md`** (item 17 below) and `DECISIONS.md`
-   (item 13), and give `docs/archive/` a final skim for anything you
-   don't want public.
+   (item 13), and scrub or remove the `docs/archive/` files listed above
+   (credentials, private IPs, the home location) before the history
+   rewrite, so they don't survive into the new history.
 6. **Embed the golden-run video** at the top of the README, re-check the
    repo description, then flip visibility.
 
@@ -242,10 +316,16 @@ accuracy pass against `bot/autonomy.py` as it runs today.
 
 ## Hardware (not code debt, but the top open issue)
 
-**Grip reliability.** Take 15 lost the bottle mid-retreat on a clean
-single-attempt grasp — suspected servo holding-torque fade (the servo sits
-stalled against the object 15s+ per run) and/or smooth-jaw-on-smooth-bottle
-friction. Software levers are exhausted; the claw also bottoms out
-mechanically near 60°, so grip-angle tuning above that does nothing.
-**Next step is physical:** grippy material on the jaws, a lighter bottle,
-or a stronger servo. Two-minute experiment, no code.
+**Grip reliability.** Updated November 30 2026 to match the July 25
+findings (`docs/archive/HANDOFF_07252026_GRIP_CALIBRATION.md` and the
+comment above `GRASP_CLAW_ANGLE` in `bot/robot_controller.py`). The
+earlier diagnosis (holding-torque fade, smooth jaws, needs a stronger
+servo) is superseded. The servo was seen going limp with no command sent
+and an empty claw, and higher close angles made it worse: more stall
+current on the LM2596 5V rail it shares with the Jetson and Astra Pro,
+a brownout, and the grip lets go. At 65 and 80 the bottle dropped about
+10cm into RETREAT; at 30 it held through about 12m of driving and 8
+in-place turns. `GRASP_CLAW_ANGLE` is now 30.
+**Next step is physical:** a separate regulator for the servo with a
+common ground, then re-test whether a higher angle is useful. If grip
+fails before then, lower the angle, don't raise it.
