@@ -16,7 +16,7 @@ Cost: $647.43, excluding tax and shipping. See [Cost](#cost).
 
 | Component | Model/Spec | Qty | Status | Notes |
 |-----------|-----------|-----|--------|-------|
-| **Development Board** | NVIDIA Jetson Orin Nano | 1 | ✅ Deployed | 8GB LPDDR5, 128GB eMMC, JetPack 6.x |
+| **Development Board** | NVIDIA Jetson Orin Nano | 1 | ✅ Deployed | 8GB LPDDR5, boots from 512GB microSD, JetPack 6.x |
 | **Microcontroller** | Arduino Mega 2560 | 1 | ✅ Deployed | Motor and servo control via serial (ttyACM0/ttyACM1) |
 | **Serial Connection** | USB-A to micro-USB cable | 1 | ✅ Deployed | Jetson ↔ Arduino Mega communication |
 
