@@ -563,6 +563,17 @@ class AutonomyStateMachine:
             return None
 
         executor_result = self.inference_callback(image_b64, self.object_type, frame_w=1280, frame_h=720)
+
+        # A failed call to the MolmoPoint endpoint is not "no object". A 4xx or
+        # missing URL is config (wrong DROPPED_OBJECT_ENDPOINT, bad proxy token)
+        # and retrying cannot fix it, so go to ERROR. Timeouts and 5xx return
+        # None without a state change so SCAN can retry.
+        if executor_result and executor_result.get("reason") == "endpoint_error":
+            self._log(f"❌ {executor_result.get('error')}")
+            if not executor_result.get("retryable"):
+                self._enter_state(AutonomyState.ERROR)
+            return None
+
         result = ScanResult(executor_result, self.object_type)
 
         if not result or not result.grasp_pixel_x:
@@ -589,8 +600,10 @@ class AutonomyStateMachine:
                 result = self._detect_object()
                 if result is not None:
                     break
+                if self.state == AutonomyState.ERROR:
+                    return  # _detect_object hit a failure a retry cannot fix
                 if attempt < 2:
-                    self._log(f"↻ No detection (attempt {attempt + 1}/3), retrying inference...")
+                    self._log(f"↻ Attempt {attempt + 1}/3 failed, retrying inference...")
             if result is None:
                 self._log(f"❌ Inference failed or no detection after 3 attempts")
                 self._enter_state(AutonomyState.ERROR)
@@ -753,6 +766,8 @@ class AutonomyStateMachine:
         self._pan_attempts += 1
 
         result = self._detect_object()
+        if result is None and self.state == AutonomyState.ERROR:
+            return
         if result is None:
             self._log("⚠ Object lost after pan -- proceeding to APPROACH with fallback depth")
             self._enter_state(AutonomyState.APPROACH)

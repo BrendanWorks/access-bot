@@ -16,6 +16,7 @@ import math
 import csv
 import string
 from pathlib import Path
+from urllib.parse import urlparse
 from datetime import datetime
 
 
@@ -186,6 +187,21 @@ def encode_image(image_b64_or_path: str) -> str:
         return image_b64_or_path
 
 
+def _endpoint_error(message: str, status_code: Optional[int] = None, retryable: bool = False) -> dict:
+    """raw_data for a MolmoPoint call that failed before a usable answer came back.
+
+    Kept separate from "no object found" so a wrong or dead endpoint is not
+    reported as an empty scene. retryable is True only for failures a retry can
+    fix (timeout, connection error, 5xx). A 4xx or a missing URL is config.
+    """
+    return {
+        "error": message,
+        "endpoint_error": True,
+        "status_code": status_code,
+        "retryable": retryable,
+    }
+
+
 def call_molmopoint(image_b64: str, object_type: str, frame_width: int = 1280, frame_height: int = 720) -> Tuple[bool, Optional[float], Optional[float], dict, int, int]:
     """Call MolmoPoint endpoint to locate object.
 
@@ -197,11 +213,20 @@ def call_molmopoint(image_b64: str, object_type: str, frame_width: int = 1280, f
 
     Returns:
         (success, grasp_x, grasp_y, raw_data, image_width, image_height)
+
+        success is False both when MolmoPoint returns no point and when the
+        call itself fails. In the second case raw_data has endpoint_error=True
+        (see _endpoint_error).
     """
     payload = {
         "image_b64": image_b64,
         "object_type": object_type,
     }
+
+    if not MOLMOPOINT_ENDPOINT:
+        return False, None, None, _endpoint_error("DROPPED_OBJECT_ENDPOINT is not set"), frame_width, frame_height
+
+    host = urlparse(MOLMOPOINT_ENDPOINT).netloc or MOLMOPOINT_ENDPOINT
 
     try:
         response = requests.post(
@@ -210,7 +235,18 @@ def call_molmopoint(image_b64: str, object_type: str, frame_width: int = 1280, f
             headers=modal_auth_headers(),
             timeout=60,
         )
-        response.raise_for_status()
+    except requests.RequestException as e:
+        return (False, None, None,
+                _endpoint_error(f"{type(e).__name__} calling {host}", retryable=True),
+                frame_width, frame_height)
+
+    if not response.ok:
+        code = response.status_code
+        return (False, None, None,
+                _endpoint_error(f"HTTP {code} from {host}", status_code=code, retryable=code >= 500),
+                frame_width, frame_height)
+
+    try:
         data = response.json()
         print(f"[DIAGNOSTIC-RAW] Modal MolmoPoint raw response: {data}", flush=True)
 
@@ -227,7 +263,9 @@ def call_molmopoint(image_b64: str, object_type: str, frame_width: int = 1280, f
             return False, None, None, data, img_width, img_height
 
     except Exception as e:
-        return False, None, None, {"error": str(e)}, frame_width, frame_height
+        return (False, None, None,
+                _endpoint_error(f"unexpected response from {host}: {e}", status_code=response.status_code),
+                frame_width, frame_height)
 
 
 def calculate_approach_angle(grasp_x: float, grasp_y: float, image_width: int, image_height: int) -> float:
@@ -422,6 +460,27 @@ class GraspExecutor:
                 molmopoint_latency = int((time.time() - self.molmopoint_start) * 1000)
                 self.inference_state["steps"]["molmopoint"]["state"] = "done"
                 self.inference_state["steps"]["molmopoint"]["latency_ms"] = molmopoint_latency
+
+        if not mp_success and mp_data.get("endpoint_error"):
+            message = f"MolmoPoint endpoint error: {mp_data['error']}"
+            print(f"[grasp] {message}", flush=True)
+            if self.inference_state is not None:
+                self.inference_state["steps"]["molmopoint"]["error"] = message
+            return {
+                "decision": "NO_GO",
+                "reason": "endpoint_error",
+                "error": message,
+                "status_code": mp_data.get("status_code"),
+                "retryable": mp_data.get("retryable", False),
+                "grasp_point": None,
+                "approach_angle": None,
+                "scene_complexity": None,
+                "object_stability": None,
+                "obstacles": None,
+                "confidence": None,
+                "go_no_go": None,
+                "latency_ms": self._elapsed_ms(),
+            }
 
         if not mp_success:
             print(f"[grasp] MolmoPoint: No object found", flush=True)

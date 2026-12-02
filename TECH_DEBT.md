@@ -192,6 +192,21 @@ minimum. Separately, SCAN validates the raw depth sample against
 for this exact unit, decide whether the 8.0 factor is a unit conversion
 or a calibration, validate after scaling, and make the docs agree.
 
+### 24. ~~A dead MolmoPoint endpoint was reported as "No object found"~~ FIXED in code, not robot-verified
+On December 2 2026 the Jetson's `.env` had `DROPPED_OBJECT_ENDPOINT`
+pointing at the v1 `molmo2-er-grasp-reasoning` app. It 404'd in under a
+second, and `call_molmopoint` swallowed every exception, so the log said
+"No object found" and SCAN retried 3 times. Now any failed call (HTTP
+error, timeout, connection error, missing URL, unreadable body) returns
+reason `endpoint_error` with the status and host, logged as
+`MolmoPoint endpoint error: HTTP 404 from <host>` and shown under
+MOLMOPOINT in the UI. SCAN goes straight to ERROR on a 4xx or missing URL
+and still retries timeouts and 5xx. PAN_CENTER stops on the same errors
+instead of driving on. Covered by `tests/test_molmopoint_endpoint_errors.py`.
+**To verify on the robot:** run a SCAN with a bad URL in `.env` and
+confirm one attempt, the endpoint error line, and ERROR; then restore the
+URL and confirm a normal SCAN.
+
 ---
 
 ## P2 — Needs verification before acting
