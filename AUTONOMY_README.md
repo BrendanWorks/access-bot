@@ -311,9 +311,11 @@ Expected output: Reticle centers on actual object surface, not frame center or t
 - Test on novel objects outside training distribution
 - Integrate with AprilTag homing for full navigation + grasping pipeline
 
-## Molmo2-ER Integration (Embodied Reasoning for Grasp Planning)
+## Molmo2-ER Integration
 
-**Complement to MolmoPoint**: While MolmoPoint extracts pixel coordinates, Molmo2-ER provides structured reasoning about approach angles, surface types, obstacles, and confidence levels for optimal gripper execution.
+**Current role (December 2026):** Molmo2-ER runs scene checks only: scene complexity, object stability, obstacles, confidence, and go/no-go. It does not navigate or plan the approach. Navigation is MolmoPoint's point, the depth camera's distance at that point, and the wheel encoders; the atan2 approach angle is computed from MolmoPoint's point and logged. The go/no-go result is logged but bypassed in `bot/autonomy.py`, because Molmo2-ER reports obstacles on clear floors (10 of 10 trials on December 2 2026). The rest of this section is the original integration history and describes outputs (approach angle, surface type) the live code no longer uses.
+
+**Original design:** While MolmoPoint extracts pixel coordinates, Molmo2-ER provides structured reasoning about approach angles, surface types, obstacles, and confidence levels for optimal gripper execution.
 
 ### Problem Solved
 
@@ -587,7 +589,7 @@ The web UI is **observational only** — it mirrors inference state but does not
 
 1. **Autonomy cycle:** `bot/autonomy.py::AutonomyStateMachine.step()` executes independently
 2. **Inference trigger:** SCAN state calls MolmoPoint endpoint → updates `inference_state['molmopoint']`
-3. **Grasp planning:** After SCAN, optionally calls Molmo2-ER → updates `inference_state['molmo2_er']`
+3. **Scene checks:** After SCAN, calls Molmo2-ER → updates `inference_state['molmo2_er']` (logged, does not gate motion)
 4. **Browser poll:** `/api/inference/state` returns current `inference_state` dict
 5. **UI render:** Browser's `updateAIStepsPanel()` function formats and displays status text
 

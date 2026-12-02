@@ -10,6 +10,8 @@ This is the *working* system. The May 15 BOM included speculative parts (PCA9685
 
 ## Bill of Materials (Deployed)
 
+Cost: $647.43, excluding tax and shipping. See [Cost](#cost).
+
 ### Compute & Core
 
 | Component | Model/Spec | Qty | Status | Notes |
@@ -24,11 +26,10 @@ This is the *working* system. The May 15 BOM included speculative parts (PCA9685
 
 | Component | Model/Spec | Qty | Status | Notes |
 |-----------|-----------|-----|--------|-------|
-| **RGB + Depth Camera** | Orbbec Astra Pro | 1 | ✅ Deployed | Built-in RGB (1280×720) + depth (640×480 @ 10 FPS), USB 3.0, ±3mm depth accuracy, range 150–373mm |
-| **USB Hub (powered)** | 2A+ USB 3.0 | 1 | ✅ Deployed | Powers Astra Pro (draws 1–2A) |
+| **RGB + Depth Camera** | Orbbec Astra Pro | 1 | ✅ Deployed | Built-in RGB (1280×720) + depth (640×480 @ 10 FPS), USB 3.0, ±3mm depth accuracy, range 150–373mm. Plugs directly into the Jetson; no hub |
 
 **Camera System:**
-- Single Orbbec Astra Pro device provides both RGB and depth streams over one USB 3.0 connection
+- Single Orbbec Astra Pro device provides both RGB and depth streams over one USB 3.0 connection, plugged directly into a Jetson USB port
 - RGB probed as `/dev/video*` device (concurrent_capture.py finds it automatically)
 - Depth extracted via OrbbecSDK C++ wrapper (depth_wrapper.cpp) spawned as subprocess
 - RGB/depth intrinsics from Astra factory defaults (~5% reprojection error)
@@ -77,19 +78,24 @@ Servo +5V → regulated power rail
 
 | Component | Model/Spec | Qty | Status | Notes |
 |-----------|-----------|-----|--------|-------|
-| **LiPo Battery** | 5200mAh 3S 11.1V 50C | 1 | ✅ Deployed | XT60 connector, ~46 min runtime at full autonomy |
-| **Voltage Regulator (5V)** | LM2596 buck converter | 1 | ✅ Deployed | 11.1V → 5V (Jetson, cameras, servos) |
-| **E-Stop Button** | Latching SPDT 22mm | 1 | ✅ Deployed | Hardwired in main power circuit; cuts all power to motors/Jetson |
+| **LiPo Battery (logic)** | Volume Power 14.8V 4S 6500mAh | 1 | ✅ Deployed | XT60 connector. Feeds the LM2596 only; does not power the drive motors. Runtime: TODO, not measured on this pack |
+| **Voltage Regulator (5V)** | LM2596 buck converter | 1 | ✅ Deployed | 14.8V → 5V (Jetson, Astra Pro, servo). Not in the motor circuit |
+| **Motor Battery Pack** | TODO: model, voltage, capacity | 1 | ✅ Deployed | Powers the 4 drive motors only, separate from the LiPo. Charged with a 2670-2U USB charger |
+| **E-Stop Button** | Latching SPDT 22mm | 1 | ✅ Deployed | Hardwired in the LiPo main line; cuts the Jetson and the 5V rail. TODO: confirm whether it also cuts the motor pack |
 | **Connectors** | XT60 pigtails, Dupont wires | — | ✅ Deployed | Standard RC connectors |
 
 **Power Distribution:**
 ```
-LiPo 11.1V → E-Stop → LM2596 buck converter → 5V rail
+LiPo 14.8V (4S) → E-Stop → LM2596 buck converter → 5V rail
                     ↓
     Jetson (via USB-C power adapter),
-    Arduino Mega, RGB camera, Astra Pro (via USB hub),
+    Arduino Mega, RGB camera, Astra Pro (direct USB from Jetson),
     servo, status LEDs
+
+Motor battery pack (separate, own charger) → motor driver → 4 drive motors
 ```
+
+The motors share no supply with the Jetson, the LM2596 or the LiPo.
 
 ---
 
@@ -164,7 +170,7 @@ Jetson:
        ↓
     bot/autonomy.py pipes frames to:
     ├─ MolmoPoint (via Modal) → grasp pixel location
-    ├─ Molmo2-ER (via Modal) → grasp reasoning
+    ├─ Molmo2-ER (via Modal) → scene checks (logged, does not gate motion)
     └─ DROP stillness gate (camera motion detection)
 ```
 
@@ -214,7 +220,7 @@ Examples:
 - **Resolution:** 640×480 @ 10 FPS
 - **Range:** 150–373mm (hand-measured; sensor spec says 300–1200mm but that's overstated)
 - **Accuracy:** ±3mm in the 200–300mm sweet zone
-- **Interface:** USB 3.0 (requires external power hub; 1–2A draw)
+- **Interface:** USB 3.0, plugged directly into the Jetson (no hub); 1–2A draw
 - **Output:** depth frames as 16-bit Y16 images (raw millimeters)
 
 ### **Integration**
@@ -264,18 +270,15 @@ echo "?ENCODER" | screen /dev/ttyACM0 9600
 | **Jetson (inference)** | 5V | 2.5A | 12.5W | Running MolmoPoint |
 | **RGB Camera** | 5V | 0.2A | 1W | Streaming |
 | **Astra Pro** | 5V | 1.5A | 7.5W | Depth @ 10 FPS |
-| **Motors (2x active)** | 11.1V | 2.0A | 22W | Both wheels at ~50% PWM |
-| **Motors (4x full speed)** | 11.1V | 4.0A | 44W | Peak during aggressive turn |
 | **Servo (idle)** | 5V | 0.1A | 0.5W | Holding position |
 | **Servo (grip load)** | 5V | 0.5A | 2.5W | Squeezing object |
 | **LEDs, misc** | 5V | 0.2A | 1W | Status indicators |
-| **TOTAL (typical autonomy run)** | — | **6–8A avg** | **50–70W** | APPROACH + GRASP + RETREAT |
 
-**Battery runtime (5200 mAh):**
-- Full autonomy run (60–90 sec): ~1% battery
-- Continuous operation: ~45 minutes before voltage sag
-- Safe operating limit: 30 minutes (leaves margin for motor control)
-- LiPo storage: keep at 75% charge (11.4V) when not in use
+All rows above are on the LM2596 5V rail, fed by the 4S LiPo. The drive motors are on their own pack and are not part of this budget. The motor current figures previously listed here assumed the motors ran at 11.1V off the LiPo and have been removed. TODO: measure motor draw on the motor pack.
+
+**Battery runtime:** TODO. The old figures (~45 min continuous, ~1% per run) were for a 3S 5200mAh pack that also ran the motors. They do not apply to the 4S 6500mAh logic pack or the separate motor pack.
+
+- LiPo storage: 3.8V per cell, 15.2V for the 4S pack
 
 ---
 
@@ -283,8 +286,7 @@ echo "?ENCODER" | screen /dev/ttyACM0 9600
 
 ### **Jetson Physical Setup**
 - Mount Jetson in a case with heatsink (passive or small fan)
-- USB 3.0 hub with external power (2A+) for Astra Pro
-- USB ports: one for powered Astra Pro hub, one for Arduino Mega
+- USB ports: one for the Astra Pro (direct, no hub), one for the Arduino Mega
 - Power input: 5V via USB-C (regulated from LM2596 buck converter)
 
 ### **Arduino Mounting**
@@ -295,10 +297,31 @@ echo "?ENCODER" | screen /dev/ttyACM0 9600
 - Encoder input from rear axle (usually interrupt-capable pin on Mega)
 
 ### **Electrical Assembly**
-- Main power: LiPo XT60 → E-stop button → LM2596 buck converter → 5V rail
+- Logic power: 4S LiPo XT60 → E-stop button → LM2596 buck converter → 5V rail
+- Drive power: separate motor battery pack → motor driver → 4 motors. Not connected to the LiPo or the LM2596
 - All grounds soldered to common star point (near battery)
 - Servo power: tapped from 5V rail with separate thick wire (servos draw spiky current)
 - No separate 3.3V rail needed (Arduino runs on 5V; Jetson has internal regulators)
+
+---
+
+## Cost
+
+Parts total: **$647.43**, excluding tax and shipping.
+
+The motor battery pack has no price. It most likely came with the chassis kit.
+
+Rounded by category, as used in the demo video:
+
+| Category | Rounded cost |
+|---|---|
+| Compute (Jetson Orin Nano Super dev kit) | $249 |
+| Camera (Orbbec Astra Pro) | $80 |
+| Microcontroller (Arduino Mega 2560) | $50 |
+| Everything else: chassis and motors, motor driver, encoders, claw and servo, LiPo, regulator, e-stop, connectors and wiring, standoffs, 512GB microSD | $268 |
+| **Total** | **$647** |
+
+The 512GB microSD is $109.99 of the total; a 64GB card (about $10) would do.
 
 ---
 

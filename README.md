@@ -18,7 +18,7 @@ What works on hardware:
 Experimental:
 
 - PAN_CENTER: if there is no valid depth at the detected pixel (common near the frame edges), the robot turns in short, fixed-duration, open-loop pulses and re-runs MolmoPoint until the object is near the image center. There is no gyro or IMU, and the pulse length is an untuned starting value. If it cannot center the object in 8 pulses, it proceeds to APPROACH anyway.
-- The Molmo2-ER decision gate. It runs and its result is logged and shown in the UI, but it does not stop the robot. A NO_GO result is overridden in `bot/autonomy.py` so the approach and grasp can be tested. Molmo2-ER also returns NO_GO (path_blocked) on clear floors.
+- The Molmo2-ER decision gate. It runs and its result is logged and shown in the UI, but it does not stop the robot. A NO_GO result is overridden in `bot/autonomy.py` so the approach and grasp can be tested. Molmo2-ER also reports obstacles and returns NO_GO (path_blocked) on clear floors (10 of 10 trials on December 2 2026).
 - Voice commands (`bot/voice_commands.py`).
 - Headless autonomy (`run_autonomy.py`). TODO: confirm whether this has been run on the current build.
 
@@ -34,12 +34,14 @@ Not built:
 1. **Camera.** An Orbbec Astra Pro provides RGB (requested at 1280x720 through OpenCV) and depth. Depth is read by `depth_wrapper`, a small C++ program built on OrbbecSDK that streams frames to Python over a pipe (`concurrent_capture.py`). A watchdog restarts it if it stalls.
 2. **MolmoPoint** (`allenai/MolmoPoint-8B`). The Jetson sends the RGB frame and the object name. The Modal app prompts `Point to the <object>.` and returns pixel coordinates, and the first point is used as the grasp point. MolmoPoint does not classify the scene; it locates the object you named. SCAN retries up to 3 times if nothing is found.
 3. **Depth lookup.** The RGB pixel is mapped to the depth frame by scaling x and y proportionally. There is no RGB-to-depth registration (hardware alignment was attempted and the camera firmware rejected it), so near the frame edges the depth sample can be off target or missing.
-4. **Molmo2-ER** (`allenai/Molmo2-ER`). Five questions are sent one after another, each with the object name and the MolmoPoint coordinates in the prompt: scene complexity, object stability, obstacles, confidence, and go or no-go. The first word of each answer is parsed.
+4. **Molmo2-ER** (`allenai/Molmo2-ER`). Five questions are sent one after another, each with the object name and the MolmoPoint coordinates in the prompt: scene complexity, object stability, obstacles, confidence, and go or no-go. The first word of each answer is parsed. Molmo2-ER checks the scene; it plays no part in navigation.
 5. **Decision gate.** Rules in `bot/grasp_executor.py`: obstacles "yes" gives NO_GO, an unstable object gives CAUTION, low confidence gives NO_GO, a model "NoGo" gives NO_GO, and anything else gives GO. As noted above, the result does not currently gate motion.
 6. **Motion.** State machine in `bot/autonomy.py`: SCAN, PAN_CENTER (if needed), APPROACH, ALIGN, GRASP, RETREAT, DROP. APPROACH drives the stored depth distance plus a fixed offset (`APPROACH_STANDOFF_MM`) using the rear-left wheel encoder. The encoder can freeze while the robot is still rolling, and the motor driver sometimes ignores the first stop command, so stops are re-sent and DROP waits until consecutive camera frames show no motion.
 7. **Grasp.** The claw servo is commanded to a fixed angle (`GRASP_CLAW_ANGLE` in `bot/robot_controller.py`) and held closed through RETREAT.
 
 The code also computes an `approach_angle` as `atan2` of the grasp point's pixel offset from the image center. It is a direction in the image plane, not a physical gripper or chassis angle, and nothing uses it to steer. It is logged and shown in the UI.
+
+Navigation does not use Molmo2-ER. It uses MolmoPoint's point (PAN_CENTER turns toward it when depth is missing), the depth camera's distance at that point, and the wheel encoder.
 
 Non-Ai2 code still in the repo: `bot/inference_client.py` holds an older pipeline with a Claude (Anthropic API) fallback classifier, an AprilTag detector, and a Molmo-7B-D classifier (`backend/molmo_7b_d_final.py`). The live entry points create this client but never call it, so none of these run. The module still imports the `anthropic` package when it loads.
 
@@ -48,21 +50,21 @@ Non-Ai2 code still in the repo: `bot/inference_client.py` holds an older pipelin
 | Part | What is used |
 |---|---|
 | Compute | NVIDIA Jetson Orin Nano 8GB, JetPack 6.x |
-| Camera | Orbbec Astra Pro (RGB and depth over one USB connection), on a powered USB hub |
+| Camera | Orbbec Astra Pro (RGB and depth over one USB connection), plugged directly into the Jetson |
 | Microcontroller | Arduino Mega 2560, USB serial at 9600 baud |
 | Chassis | XiaoR Geek 4WD with 4 TT motors. TODO: confirm motor driver board model |
 | Odometry | One encoder, on the rear-left wheel |
 | Gripper | Swaytail metal claw driven by one hobby servo on Arduino pin 2 |
-| Power | 3S 11.1V 5200mAh LiPo, latching E-stop in the main power line, LM2596 buck converter to a shared 5V rail |
+| Power | Two separate packs. Logic: Volume Power 4S 14.8V 6500mAh LiPo, latching E-stop in its main line, LM2596 buck converter to a shared 5V rail. Drive: the 4 motors run on their own battery pack, charged with a 2670-2U USB charger |
 
 Things the code's naming does not tell you:
 
 - There is one servo, and it opens and closes the claw. Code and docs that mention a pan servo mean this same servo, so writing a "pan" angle opens the claw. Turning is done with the wheels.
-- The Jetson, the Astra Pro and the servo share the LM2596 5V rail. A servo straining at a high close angle can brown out the rail and lose its grip. The grasp angle is set low (30) for this reason. A separate servo regulator is the intended fix.
+- The Jetson, the Astra Pro and the servo share the LM2596 5V rail. The drive motors do not; they have their own pack. A servo straining at a high close angle can brown out the rail and lose its grip. The grasp angle is set low (30) for this reason. A separate servo regulator is the intended fix.
 - The Astra Pro's depth field of view is narrower than its RGB field of view, so an object near the edge of the RGB frame may have no depth reading.
 - The depth camera's minimum range is about 300mm. Once the object is in the claw it is inside that range, so RETREAT and DROP do not use depth.
 
-TODO: total build cost, pending a priced parts list.
+Parts cost: $647.43, excluding tax and shipping. Breakdown in [HARDWARE.md](HARDWARE.md#cost).
 
 ## Setup and run
 

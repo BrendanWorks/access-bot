@@ -72,7 +72,8 @@ Then `modal deploy` again.
 
 The night before a porch demo:
 
-- [ ] LiPo charged to 11.4V+ (don't store >11.4 long-term)
+- [ ] 4S LiPo charged to 15.2V+ (don't store above 15.2V long-term)
+- [ ] Motor battery pack charged (2670-2U USB charger)
 - [ ] MicroSD has logs cleared (`make clean-logs`)
 - [ ] Modal endpoint URL exported on the bot
 - [ ] `make bot-test-e2e` passes

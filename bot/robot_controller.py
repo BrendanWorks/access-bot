@@ -48,8 +48,9 @@ from .servo_controller import _pixel_x_to_pan_angle, PAN_CENTER_ANGLE
 #   65  -> released ~10cm into RETREAT; on the bench, drifted open in ~5s
 #   80  -> released at the same ~10cm, i.e. +23% force changed nothing
 #   30  -> held the bottle through ~12m of driving and 8 in-place turns
-# In-place turns counter-rotate the wheels and are the highest-current maneuver
-# available, so that is the strongest case this rail will see.
+# In-place turns are the highest-current maneuver, but the drive motors run on
+# their own battery pack, not this rail, so turns do not load it. The 12m run
+# shows the grip holds under motion, not that the rail has headroom.
 #
 # So: if grip fails, go DOWN, not up. The floor is where the jaws stop touching
 # the object at all. The real fix is a separate regulator for the servo with a

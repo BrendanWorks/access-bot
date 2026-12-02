@@ -8,12 +8,14 @@ prefer them over any older handoff doc.
 
 ## What this is
 
-AccessBot: a low-cost robot (build cost not yet documented; README has it
-as a TODO) that finds and picks up dropped objects for
+AccessBot: a low-cost robot ($647.43 in parts, excluding tax and shipping;
+see HARDWARE.md)
+that finds and picks up dropped objects for
 people who can't bend down. Jetson Orin Nano + Orbbec Astra Pro depth
 camera + Arduino Mega drivetrain/servo. Inference (MolmoPoint detection,
-Molmo2-ER grasp reasoning) runs on Modal. As of July 18 2026 the full
-IDLE→SCAN→APPROACH→ALIGN→GRASP→RETREAT→DROP→IDLE sequence works end-to-end
+Molmo2-ER scene checks) runs on Modal. Molmo2-ER does not navigate:
+navigation is MolmoPoint's point, depth distance and wheel encoders.
+As of July 18 2026 the full IDLE→SCAN→APPROACH→ALIGN→GRASP→RETREAT→DROP→IDLE sequence works end-to-end
 on hardware, with POV video recording, for an object roughly straight
 ahead. PAN_CENTER (off-center objects) is experimental, ALIGN is a no-op,
 and the Molmo2-ER GO/NO_GO result is logged but bypassed. Tag
@@ -46,9 +48,10 @@ These cost hours to discover. Trust them over what identifiers imply.
    driving the wheels (PAN_CENTER state). This caused the July 18
    grasp-retry bug (retry "panned" and dropped the held object).
 2. **Grip fails from power, not from too little squeeze.** 0 = open,
-   180 = max. The servo shares the LM2596 5V rail with the Jetson and
-   Astra Pro; high close angles draw stall current, brown out the rail,
-   and the claw lets go (seen at 65 and 80). `GRASP_CLAW_ANGLE` is 30,
+   180 = max. The servo shares the LM2596 5V rail (fed by the 4S
+   14.8V LiPo) with the Jetson and Astra Pro. The drive motors are on
+   their own separate pack, not this rail. High close angles draw stall
+   current, brown out the rail, and the claw lets go (seen at 65 and 80). `GRASP_CLAW_ANGLE` is 30,
    which held through ~12m of driving on July 25. If grip fails, go DOWN,
    not up. Real fix: a separate servo regulator. See the comment above
    `GRASP_CLAW_ANGLE` in `bot/robot_controller.py`.
@@ -58,8 +61,8 @@ These cost hours to discover. Trust them over what identifiers imply.
 4. **cv2.VideoCapture buffers frames.** Sample slower than ~30fps and you
    get seconds-old frames. Drain the buffer before any motion check.
 5. Molmo2-ER returns false `NO_GO (path_blocked)` on clear floors (known
-   false positive, autonomy proceeds anyway). MolmoPoint misses ~1 in 3
-   SEARCH calls on a clear scene; SCAN retries 3x, manual search doesn't.
+   false positive, 10 of 10 trials on December 2 2026; autonomy proceeds
+   anyway). MolmoPoint misses ~1 in 3 SEARCH calls on a clear scene; SCAN retries 3x, manual search doesn't.
 
 ## Modal apps
 
